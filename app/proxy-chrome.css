@@ -54,7 +54,7 @@ body.home-screen #proxy-chrome {
   border-bottom: none !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
-  padding: clamp(8px, 1.4vh, 14px) clamp(12px, 2.5vw, 24px) 6px;
+  padding: 28px clamp(12px, 2.5vw, 24px) 6px;
   gap: 0;
 }
 body.home-screen #proxy-chrome #url-row {
