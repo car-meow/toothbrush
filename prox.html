@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nexus Proxy</title>
+<style>
+  /* Minimal structural layout — ready for custom Nexus styling */
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: #0d0d12;
+    color: #e8e8f0;
+    font-family: system-ui, -apple-system, sans-serif;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  #proxy-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    background: #15151e;
+    border-bottom: 1px solid #262636;
+  }
+  .proxy-btn {
+    background: #222230;
+    color: #e8e8f0;
+    border: 1px solid #323248;
+    border-radius: 6px;
+    padding: 6px 10px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  .proxy-btn:hover { background: #2c2c3e; }
+  #proxy-url-form {
+    flex: 1;
+    display: flex;
+    gap: 6px;
+  }
+  #proxy-url-input {
+    flex: 1;
+    background: #0d0d14;
+    color: #e8e8f0;
+    border: 1px solid #323248;
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 13px;
+    outline: none;
+  }
+  #proxy-url-input:focus { border-color: #6c63ff; }
+  #proxy-status {
+    font-size: 12px;
+    color: #9898b0;
+    white-space: nowrap;
+  }
+  #proxy-settings {
+    display: none;
+    padding: 12px;
+    background: #181824;
+    border-bottom: 1px solid #262636;
+    gap: 16px;
+    flex-wrap: wrap;
+    align-items: center;
+    font-size: 13px;
+  }
+  #proxy-settings.open { display: flex; }
+  #proxy-settings label { display: flex; align-items: center; gap: 6px; }
+  #proxy-settings select, #proxy-settings input[type="text"] {
+    background: #0d0d14;
+    color: #e8e8f0;
+    border: 1px solid #323248;
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-size: 13px;
+  }
+  #proxy-viewport {
+    position: relative;
+    flex: 1;
+    width: 100%;
+    height: 100%;
+  }
+  #proxy-frame {
+    width: 100%;
+    height: 100%;
+    border: none;
+    background: #ffffff;
+    display: none;
+  }
+  #proxy-frame.active { display: block; }
+  #proxy-home {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 24px;
+    text-align: center;
+  }
+  #proxy-home.hidden { display: none; }
+  #proxy-error {
+    color: #ff7b7b;
+    font-size: 13px;
+    max-width: 480px;
+  }
+</style>
+</head>
+<body>
+  <header id="proxy-toolbar">
+    <button id="btn-back" class="proxy-btn" type="button" title="Back">&#8592;</button>
+    <button id="btn-forward" class="proxy-btn" type="button" title="Forward">&#8594;</button>
+    <button id="btn-reload" class="proxy-btn" type="button" title="Reload">&#8635;</button>
+    <form id="proxy-url-form">
+      <input id="proxy-url-input" type="text" placeholder="Search DuckDuckGo or enter a URL..." autocomplete="off" spellcheck="false">
+      <button class="proxy-btn" type="submit">Go</button>
+    </form>
+    <span id="proxy-status">Initializing...</span>
+    <button id="btn-settings" class="proxy-btn" type="button">Settings</button>
+  </header>
+
+  <section id="proxy-settings">
+    <label>
+      Engine:
+      <select id="opt-mode">
+        <option value="exp">Experimental (Scramjet)</option>
+        <option value="std">Standard (Ultraviolet)</option>
+      </select>
+    </label>
+    <label>
+      <input id="opt-adblock" type="checkbox"> Adblock (uses extra RAM)
+    </label>
+    <label>
+      <input id="opt-cache" type="checkbox"> Proxy Cache
+    </label>
+    <label>
+      Custom Wisp:
+      <input id="opt-wisp" type="text" placeholder="wss://example.com/wisp/">
+    </label>
+    <button id="btn-save-settings" class="proxy-btn" type="button">Apply &amp; Reconnect</button>
+  </section>
+
+  <main id="proxy-viewport">
+    <div id="proxy-home">
+      <h2>Nexus Proxy</h2>
+      <p>Enter a URL or search query above to browse.</p>
+      <div id="proxy-error"></div>
+    </div>
+    <iframe id="proxy-frame" title="Proxied Page"></iframe>
+  </main>
+
+  <script type="module">
+    import { NexusProxy, getSettings, saveSettings, decodeProxyFrameUrl } from './app/proxy-engine.mjs';
+
+    const frame = document.getElementById('proxy-frame');
+    const home = document.getElementById('proxy-home');
+    const urlForm = document.getElementById('proxy-url-form');
+    const urlInput = document.getElementById('proxy-url-input');
+    const statusEl = document.getElementById('proxy-status');
+    const errorEl = document.getElementById('proxy-error');
+    const settingsPanel = document.getElementById('proxy-settings');
+
+    const optMode = document.getElementById('opt-mode');
+    const optAdblock = document.getElementById('opt-adblock');
+    const optCache = document.getElementById('opt-cache');
+    const optWisp = document.getElementById('opt-wisp');
+
+    function syncSettingsUI() {
+      const s = getSettings();
+      optMode.value = s.mode;
+      optAdblock.checked = s.adblock;
+      optCache.checked = s.proxyCache;
+      optWisp.value = s.customWisp;
+    }
+    syncSettingsUI();
+
+    const proxy = new NexusProxy(msg => {
+      statusEl.textContent = msg;
+    });
+
+    async function navigateTo(query) {
+      errorEl.textContent = '';
+      try {
+        const target = await proxy.navigate(frame, query);
+        if (target) {
+          urlInput.value = target;
+          home.classList.add('hidden');
+          frame.classList.add('active');
+        }
+      } catch (err) {
+        errorEl.textContent = err && err.message ? err.message : String(err);
+        statusEl.textContent = 'Error';
+      }
+    }
+
+    urlForm.addEventListener('submit', e => {
+      e.preventDefault();
+      if (urlInput.value.trim()) navigateTo(urlInput.value);
+    });
+
+    document.getElementById('btn-back').addEventListener('click', () => {
+      try { frame.contentWindow.history.back(); } catch {}
+    });
+    document.getElementById('btn-forward').addEventListener('click', () => {
+      try { frame.contentWindow.history.forward(); } catch {}
+    });
+    document.getElementById('btn-reload').addEventListener('click', () => {
+      try { frame.contentWindow.location.reload(); } catch {}
+    });
+    document.getElementById('btn-settings').addEventListener('click', () => {
+      settingsPanel.classList.toggle('open');
+    });
+
+    document.getElementById('btn-save-settings').addEventListener('click', async () => {
+      const prevMode = getSettings().mode;
+      const nextMode = optMode.value;
+      saveSettings({
+        mode: nextMode,
+        adblock: optAdblock.checked,
+        proxyCache: optCache.checked,
+        customWisp: optWisp.value
+      });
+      settingsPanel.classList.remove('open');
+      if (prevMode !== nextMode) {
+        location.reload();
+        return;
+      }
+      errorEl.textContent = '';
+      try {
+        await proxy.init(true);
+      } catch (err) {
+        errorEl.textContent = err && err.message ? err.message : String(err);
+        statusEl.textContent = 'Error';
+      }
+    });
+
+    frame.addEventListener('load', () => {
+      try {
+        const decoded = decodeProxyFrameUrl(frame.contentWindow.location.href);
+        if (decoded) urlInput.value = decoded;
+      } catch {}
+    });
+
+    window.addEventListener('message', e => {
+      if (e.data && e.data.type === 'nexus:popup' && e.data.url) {
+        navigateTo(e.data.url);
+      }
+    });
+
+    // Boot engine on load
+    proxy.init().catch(err => {
+      errorEl.textContent = err && err.message ? err.message : String(err);
+      statusEl.textContent = 'Disconnected';
+    });
+  </script>
+</body>
+</html>

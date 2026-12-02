@@ -1,0 +1,1 @@
+(function(){var _b=self.__NEXUS_BASE||"/";if(_b.slice(-1)!=="/")_b+="/";var _k=atob("X05F"),_c=self[_k].codec.xor;self[atob("X19uZSRjb25maWc=")]={prefix:_b+"view/",encodeUrl:_c.encode,decodeUrl:_c.decode,handler:_b+"app/modules/core/h.js",client:_b+"app/modules/core/c.js",bundle:_b+"app/modules/core/core.js",config:_b+"app/settings.js",sw:_b+"app/modules/core/s.js"};})();

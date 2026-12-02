@@ -1,0 +1,12 @@
+{
+	"folders": [
+		{
+			"path": "."
+		}
+	],
+	"settings": {
+		"accessibility.signals.chatResponseReceived": {
+			"sound": "on"
+		}
+	}
+}
