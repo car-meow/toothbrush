@@ -1,4 +1,4 @@
-<!-- nexus-version: 4.48.2 -->
+<!-- nexus-version: 4.48.3 -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -241,7 +241,7 @@ body.chrome-autohide .online-users-bubble {
 
 <div class="nexus-version-container" style="pointer-events: auto !important;">
     <button id="nexus-updates-button" class="nexus-version-tag nexus-updates-button" type="button" aria-label="Nexus Updates" aria-haspopup="dialog" aria-controls="nexus-updates-overlay" aria-expanded="false">
-        <span class="nexus-version-label">v4.48.2</span>
+        <span class="nexus-version-label">v4.48.3</span>
         <b id="nexus-updates-badge" class="nexus-updates-badge" aria-hidden="true" hidden></b>
     </button>
 </div>
@@ -374,6 +374,14 @@ body.chrome-autohide .online-users-bubble {
             </section>
             <section id="nexus-updates-panel-ai" class="nexus-updates-panel nexus-updates-empty" role="tabpanel" aria-labelledby="nexus-updates-tab-ai" data-update-panel="ai" hidden>No updates in this section yet.</section>
             <section id="nexus-updates-panel-proxy" class="nexus-updates-panel" role="tabpanel" aria-labelledby="nexus-updates-tab-proxy" data-update-panel="proxy" hidden>
+                <div class="nexus-update-release">
+                    <div class="nexus-update-version"><span>v4.48.3</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
+                    <ul class="nexus-update-list">
+                        <li class="nexus-update-entry" data-update-notification="v4.48.3-proxy-chromebook-loading-fix"><div class="nexus-update-entry-heading"><h3>Chromebook &amp; low-end device loading fix</h3><span class="nexus-update-category-label is-bugfix">BUGFIX</span></div><p>Fixed proxy stalls and blank screens on Chromebooks and lower-performance devices. The Service Worker now activates immediately without blocking on game caches, serves core proxy runtime files cache-first, defers heavy adblock rulebook loading, syncs Nocturne-aligned browser headers and fingerprint protections, and automatically fails over from unresponsive Wisp relays.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.48.3-proxy-variable-transition"><div class="nexus-update-entry-heading"><h3>Variable loading transition &amp; tab spinner</h3><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span></div><p>Replaced the hardcoded 1-second proxy transition timer with a live check that keeps the loading screen visible until the redirect starts, and shows the loading spinner in the tab favicon until the proxied page finishes loading.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.48.3-proxy-keybinds"><div class="nexus-update-entry-heading"><h3>Proxy keyboard shortcuts</h3><span class="nexus-update-category-label is-new-feature">NEW FEATURE</span></div><p>Added keyboard shortcuts inside the proxy (including while focused on a proxied page): <code>Alt+T</code> opens a new tab, <code>Alt+W</code> closes the active tab, and <code>Alt+`</code> toggles auto-hiding the top toolbar.</p></li>
+                    </ul>
+                </div>
                 <div class="nexus-update-release">
                     <div class="nexus-update-version"><span>v4.48.2</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
                     <ul class="nexus-update-list">
