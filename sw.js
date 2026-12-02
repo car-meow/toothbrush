@@ -142,6 +142,7 @@ const ASSETS_TO_CACHE = [
     './Assets/Marked.svg',
     './Assets/Newtab.svg',
     './Assets/Refresh.svg',
+    './Assets/Search.svg',
     './Assets/Up.svg',
     './Assets/Romes.ttf',
     './Assets/SpaceGrotesk-Regular.ttf',

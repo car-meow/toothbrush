@@ -115,6 +115,44 @@
     overflow: hidden;
   }
 
+  /* Loading screen matching Nexus #page-fade-overlay */
+  #page-fade-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 999999;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: #050505;
+    opacity: 1;
+    pointer-events: none;
+    transition: opacity .35s ease;
+  }
+  #page-fade-overlay.is-loading {
+    display: flex;
+    pointer-events: auto;
+  }
+  #page-fade-overlay.fade-out {
+    display: flex;
+    opacity: 0;
+  }
+  .nexus-transition-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    color: #ffffff;
+    text-align: center;
+    font-size: clamp(17px, 2.5vw, 23px);
+    font-weight: 700;
+    text-shadow: 0 2px 8px #000000;
+  }
+  .nexus-transition-content img {
+    width: 64px;
+    height: 64px;
+    object-fit: contain;
+  }
+
   /* ---- Viewport ---- */
   #proxy-viewport {
     position: relative;
@@ -281,6 +319,12 @@
 </style>
 </head>
 <body>
+  <div id="page-fade-overlay"><div class="nexus-transition-content"><img src="Assets/loadingRoll.gif" alt=""><span class="nexus-transition-label">Loading Proxy...</span></div></div>
+  <script>
+    if (new URLSearchParams(location.search).has('url') || new URLSearchParams(location.search).has('q')) {
+      document.getElementById('page-fade-overlay').classList.add('is-loading');
+    }
+  </script>
   <div id="top-hover-zone" aria-hidden="true"></div>
   <div id="proxy-chrome" role="banner">
     <div id="tab-row">
@@ -758,6 +802,16 @@
     });
 
     if (initialUrl) {
+      const overlay = document.getElementById('page-fade-overlay');
+      if (overlay) {
+        overlay.classList.remove('fade-out');
+        overlay.classList.add('is-loading');
+        setTimeout(() => {
+          overlay.classList.remove('is-loading');
+          overlay.classList.add('fade-out');
+          setTimeout(() => { overlay.style.display = 'none'; }, 380);
+        }, 1000);
+      }
       navigateActiveTab(initialUrl);
     } else {
       proxy.init().catch(err => {

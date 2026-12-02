@@ -361,11 +361,13 @@ body.chrome-autohide #top-hover-zone {
   color: var(--proxy-muted);
 }
 
-#proxy-chrome #btn-bookmark {
+#proxy-chrome #btn-bookmark,
+#proxy-chrome #btn-search-submit {
   padding: 5px !important;
 }
 
-#proxy-chrome #btn-bookmark img {
+#proxy-chrome #btn-bookmark img,
+#proxy-chrome #btn-search-submit img {
   width: 17px;
   height: 17px;
 }
