@@ -256,11 +256,24 @@ body.chrome-autohide #top-hover-zone {
   padding: 2px 4px !important;
   border-radius: 6px !important;
   flex-shrink: 0;
+  width: 20px;
+  opacity: 1;
+  overflow: hidden;
+  transition: opacity 0.16s ease, width 0.16s ease, padding 0.16s ease, margin 0.16s ease, color 0.14s ease, background 0.14s ease;
 }
 
 #proxy-chrome .tab-close:hover {
   color: var(--proxy-text) !important;
   background: var(--proxy-tab-hover) !important;
+}
+
+#proxy-chrome #tabs-list.single-tab .tab-close {
+  opacity: 0;
+  width: 0 !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  margin-left: -8px !important;
+  pointer-events: none;
 }
 
 /* Floating icon buttons (strictly no border, no visible button box, overriding style.css) */
