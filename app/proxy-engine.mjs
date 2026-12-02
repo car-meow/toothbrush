@@ -169,7 +169,7 @@ function buildWispUrl(host) {
 export function getSettings() {
     return {
         mode: localStorage.getItem(STORAGE_KEYS.mode) === 'std' ? 'std' : 'exp',
-        adblock: localStorage.getItem(STORAGE_KEYS.adblock) === '1',
+        adblock: localStorage.getItem(STORAGE_KEYS.adblock) !== '0',
         proxyCache: localStorage.getItem(STORAGE_KEYS.cache) !== '0',
         customWisp: localStorage.getItem(STORAGE_KEYS.customWisp) || ''
     };

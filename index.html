@@ -1,4 +1,4 @@
-<!-- nexus-version: 4.47.13 -->
+<!-- nexus-version: 4.48.1 -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -6,6 +6,7 @@
 <title>New Tab</title>
 <link rel="stylesheet" href="style.css?v=96">
 <link rel="stylesheet" href="home-widgets.css?v=11">
+<link rel="stylesheet" href="app/proxy-chrome.css">
     <script src="bgm-manager.js?v=66"></script>
     <script src="nexus-transition.js?v=1"></script>
     <script>
@@ -93,6 +94,7 @@ body {
     top: clamp(12px, 2.2vw, 30px);
     left: clamp(12px, 2.2vw, 30px);
     z-index: 20;
+    transition: top 0.24s cubic-bezier(0.22, 1, 0.36, 1);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -120,6 +122,21 @@ html.light-mode .online-users-bubble {
 @media (max-width: 480px) {
     .online-users-bubble { top: 10px; left: 10px; right: auto; }
 }
+body.chrome-autohide .online-users-bubble {
+    top: clamp(12px, 2.2vw, 30px);
+}
+.home-screen::before {
+    display: none;
+}
+#ascii-bg-canvas {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    pointer-events: none;
+    z-index: 2;
+    transform: translateZ(0);
+}
 </style>
 
 <script>
@@ -134,6 +151,22 @@ html.light-mode .online-users-bubble {
 </script>
 </head>
 <body class="home-screen">
+<div id="proxy-chrome" role="banner">
+    <div id="url-row">
+        <form id="proxy-url-form">
+            <div id="ddg-badge" aria-hidden="true">
+                <img src="Assets/ddg.png" alt="">
+            </div>
+            <input id="proxy-url-input" type="text" placeholder="Type anything..." autocomplete="off" spellcheck="false">
+        </form>
+
+        <button id="btn-adblock" type="button" aria-pressed="true">
+            <span class="adblock-icon" aria-hidden="true"></span>
+            <span>Adblock</span>
+        </button>
+    </div>
+</div>
+<canvas id="ascii-bg-canvas" aria-hidden="true"></canvas>
 <div id="page-fade-overlay" class="is-loading"><div class="nexus-transition-content"><img src="Assets/loadingRoll.gif" alt=""><span class="nexus-transition-label">loading Home...</span></div></div>
 <div class="online-users-bubble" role="status" aria-live="polite" aria-label="Active Nexus users"><span id="online-users-count">—</span>&nbsp;online</div>
 
@@ -175,7 +208,7 @@ html.light-mode .online-users-bubble {
 <div class="home-container" id="menu-items-wrapper">
     <div class="title-area">
         <div class="logo-wrapper" style="pointer-events: auto !important;">
-            <img src="Assets/nexusLogo.png" id="nexus-logo" class="home-title-img" alt="Nexus" style="cursor: pointer; pointer-events: auto !important;">
+            <h1 id="nexus-logo" class="home-title-text" style="cursor: pointer; pointer-events: auto !important;">Nexus</h1>
         </div>
     </div>
     <span class="home-splash" id="splash-text"></span>
@@ -188,10 +221,6 @@ html.light-mode .online-users-bubble {
             <img src="Assets/nexus-ai.svg" alt="">
             <span>AI</span>
         </button>
-        <button id="proxy-btn" class="home-btn material-nav-btn" aria-label="Proxy" style="--expanded-width: 155px;">
-            <img src="Assets/nexus-proxy.svg" alt="">
-            <span>Proxy</span>
-        </button>
         <button id="btn-nav-chat" class="home-btn material-nav-btn" aria-label="Chat" style="--expanded-width: 150px;">
             <img src="Assets/nexus-chat.svg" alt="">
             <span>Chat</span>
@@ -199,10 +228,6 @@ html.light-mode .online-users-bubble {
         <button id="btn-nav-media" class="home-btn material-nav-btn" aria-label="Media" style="--expanded-width: 160px;">
             <img src="Assets/nexus-media.svg" alt="">
             <span>Media</span>
-        </button>
-        <button id="btn-nav-help" class="home-btn material-nav-btn" aria-label="Help" style="--expanded-width: 140px;">
-            <img src="Assets/help.svg" alt="">
-            <span>Help</span>
         </button>
         <button id="btn-nav-settings" class="home-btn material-nav-btn" aria-label="Settings" style="--expanded-width: 185px;">
             <img src="Assets/nexus-settings.svg" alt="">
@@ -213,7 +238,7 @@ html.light-mode .online-users-bubble {
 
 <div class="nexus-version-container" style="pointer-events: auto !important;">
     <button id="nexus-updates-button" class="nexus-version-tag nexus-updates-button" type="button" aria-label="Nexus Updates" aria-haspopup="dialog" aria-controls="nexus-updates-overlay" aria-expanded="false">
-        <span class="nexus-version-label">v4.47.13</span>
+        <span class="nexus-version-label">v4.48.1</span>
         <b id="nexus-updates-badge" class="nexus-updates-badge" aria-hidden="true" hidden></b>
     </button>
 </div>
@@ -345,7 +370,20 @@ html.light-mode .online-users-bubble {
                 </div>
             </section>
             <section id="nexus-updates-panel-ai" class="nexus-updates-panel nexus-updates-empty" role="tabpanel" aria-labelledby="nexus-updates-tab-ai" data-update-panel="ai" hidden>No updates in this section yet.</section>
-            <section id="nexus-updates-panel-proxy" class="nexus-updates-panel nexus-updates-empty" role="tabpanel" aria-labelledby="nexus-updates-tab-proxy" data-update-panel="proxy" hidden>No updates in this section yet.</section>
+            <section id="nexus-updates-panel-proxy" class="nexus-updates-panel" role="tabpanel" aria-labelledby="nexus-updates-tab-proxy" data-update-panel="proxy" hidden>
+                <div class="nexus-update-release">
+                    <div class="nexus-update-version"><span>v4.48.1</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
+                    <ul class="nexus-update-list">
+                        <li class="nexus-update-entry" data-update-notification="v4.48.1-proxy-homescreen-integration"><div class="nexus-update-entry-heading"><h3>Proxy integrated into homescreen</h3><span class="nexus-update-category-label is-major">MAJOR</span><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span><span class="nexus-update-category-label is-style">STYLE</span></div><p>Moved the proxy tab bar, URL/search bar, and Adblock toggle directly onto the Nexus homescreen with frosted glass styling, replacing the standalone Proxy and Help buttons. Entering a search or URL or opening a new tab launches directly into the proxy window, and homescreen widgets stay anchored cleanly below the top bar.</p></li>
+                    </ul>
+                </div>
+                <div class="nexus-update-release">
+                    <div class="nexus-update-version"><span>v4.48.0</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
+                    <ul class="nexus-update-list">
+                        <li class="nexus-update-entry" data-update-notification="v4.48.0-proxy-redesign"><div class="nexus-update-entry-heading"><h3>New Nexus Proxy</h3><span class="nexus-update-category-label is-major">MAJOR</span><span class="nexus-update-category-label is-new-feature">NEW FEATURE</span><span class="nexus-update-category-label is-style">STYLE</span></div><p>Replaced GUST with a self-hosted, dual-engine Nexus Proxy powered by Scramjet and Ultraviolet over Wisp. Includes multi-tab browsing with wheel scrolling, a New Tab page with bookmarks, a toggleable Adblock pill (on by default), an auto-hiding toolbar mode, and full support for your Nexus theme and font preferences while preserving New Tab cloaking.</p></li>
+                    </ul>
+                </div>
+            </section>
             <section id="nexus-updates-panel-chat" class="nexus-updates-panel" role="tabpanel" aria-labelledby="nexus-updates-tab-chat" data-update-panel="chat" hidden>
                 <div class="nexus-update-release">
                     <div class="nexus-update-version"><span>v4.46.22</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
@@ -372,6 +410,12 @@ html.light-mode .online-users-bubble {
                 </div>
             </section>
             <section id="nexus-updates-panel-misc" class="nexus-updates-panel" role="tabpanel" aria-labelledby="nexus-updates-tab-misc" data-update-panel="misc" hidden>
+                <div class="nexus-update-release">
+                    <div class="nexus-update-version"><span>v4.47.4</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
+                    <ul class="nexus-update-list">
+                        <li class="nexus-update-entry" data-update-notification="v4.47.4-misc-home-title-font"><div class="nexus-update-entry-heading"><h3>Home screen Nexus title font</h3><span class="nexus-update-category-label is-style">STYLE</span></div><p>Replaced the center home screen logo image with bold text rendered in the Romes font, and moved the greeting comma directly into the title.</p></li>
+                    </ul>
+                </div>
                 <div class="nexus-update-release">
                     <div class="nexus-update-version"><span>v4.46.25</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
                     <ul class="nexus-update-list">
@@ -456,5 +500,83 @@ html.light-mode .online-users-bubble {
 <script src="nexus-welcome.js?v=19"></script>
 <script src="online-presence.js?v=9" defer></script>
 <script src="home-widgets.js?v=9" defer></script>
+<script type="module">
+    import { initAsciiEffect } from './app/ascii-effect.mjs';
+
+    const ADBLOCK_KEY = 'nexus-proxy-adblock';
+    const urlForm = document.getElementById('proxy-url-form');
+    const urlInput = document.getElementById('proxy-url-input');
+    const adblockBtn = document.getElementById('btn-adblock');
+    const chromeEl = document.getElementById('proxy-chrome');
+
+    function openProxyInNewTab(query) {
+        const win = window.open('about:blank', '_blank');
+        if (!win) {
+            if (window.nexusAlert) window.nexusAlert('Pop-up blocked! Please allow pop-ups to open the proxy.');
+            else alert('Pop-up blocked! Please allow pop-ups to open the proxy.');
+            return;
+        }
+        const isDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        const iconHref = new URL(isDark ? 'Assets/newtabLight.png' : 'Assets/newtab.png', window.location.href).href;
+        win.document.title = 'New Tab';
+        const link = win.document.createElement('link');
+        link.rel = 'icon';
+        link.type = 'image/png';
+        link.href = iconHref;
+        win.document.head.appendChild(link);
+        win.document.body.style.margin = '0';
+        win.document.body.style.padding = '0';
+        win.document.body.style.overflow = 'hidden';
+
+        const iframe = win.document.createElement('iframe');
+        iframe.style.position = 'fixed';
+        iframe.style.top = '0';
+        iframe.style.left = '0';
+        iframe.style.width = '100%';
+        iframe.style.height = '100%';
+        iframe.style.border = 'none';
+        const base = window.location.href.substring(0, window.location.href.lastIndexOf('/') + 1);
+        iframe.src = query ? `${base}prox.html?url=${encodeURIComponent(query)}` : `${base}prox.html`;
+        win.document.body.appendChild(iframe);
+    }
+
+    urlForm.addEventListener('submit', e => {
+        e.preventDefault();
+        const q = urlInput.value.trim();
+        if (!q) return;
+        openProxyInNewTab(q);
+        urlInput.value = '';
+    });
+
+    function syncAdblockUI() {
+        const on = localStorage.getItem(ADBLOCK_KEY) !== '0';
+        adblockBtn.classList.toggle('off', !on);
+        adblockBtn.setAttribute('aria-pressed', String(on));
+    }
+    syncAdblockUI();
+    adblockBtn.addEventListener('click', () => {
+        const next = localStorage.getItem(ADBLOCK_KEY) === '0';
+        localStorage.setItem(ADBLOCK_KEY, next ? '1' : '0');
+        syncAdblockUI();
+    });
+    window.addEventListener('storage', syncAdblockUI);
+
+    initAsciiEffect({
+        canvas: document.getElementById('ascii-bg-canvas'),
+        container: document.body,
+        targetEl: document.getElementById('nexus-logo'),
+        headerEl: chromeEl,
+        excludeEls: () => [
+            document.querySelector('.nexus-greeting-opening'),
+            document.querySelector('.nexus-greeting-name'),
+            document.getElementById('splash-text'),
+            ...document.querySelectorAll('#menu-items-wrapper .home-btn')
+        ],
+        isHidden: () => {
+            const wrap = document.getElementById('menu-items-wrapper');
+            return document.hidden || (wrap && wrap.classList.contains('menu-hidden'));
+        }
+    });
+</script>
 </body>
 </html>

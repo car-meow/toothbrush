@@ -1,5 +1,5 @@
-// nexus-version: 4.47.14
-const CACHE_NAME = 'nexus-cache-v66';
+// nexus-version: 4.48.1
+const CACHE_NAME = 'nexus-cache-v67';
 self.__NEXUS_BASE = new URL('./', self.location).pathname;
 
 // Proxy middleware & dual-engine (Scramjet + Ultraviolet) imports
@@ -92,6 +92,8 @@ const ASSETS_TO_CACHE = [
     './settings.html',
     './prox.html',
     './app/proxy-engine.mjs',
+    './app/proxy-chrome.css',
+    './app/ascii-effect.mjs',
     './clSINGLEFILE.html',
     './stash-manifest.json',
     './balatro.html',
@@ -131,11 +133,23 @@ const ASSETS_TO_CACHE = [
     './game-title-utils.js',
     './tutorial-engine.js',
     './games.json',
+    './Assets/adblock.svg',
+    './Assets/Back.svg',
+    './Assets/ddg.png',
+    './Assets/Down.svg',
+    './Assets/Forward.svg',
+    './Assets/Mark.svg',
+    './Assets/Marked.svg',
+    './Assets/Newtab.svg',
+    './Assets/Refresh.svg',
+    './Assets/Up.svg',
+    './Assets/Romes.ttf',
     './Assets/SpaceGrotesk-Regular.ttf',
     './Assets/SpaceGrotesk-Medium.ttf',
     './Assets/SpaceGrotesk-SemiBold.ttf',
     './Assets/SpaceGrotesk-Bold.ttf',
     './Assets/Phikeqe-Regular.ttf',
+    './Assets/Romes.ttf',
     // Assets SVGs
     './Assets/AI.svg',
     './Assets/Active%20Timer.svg',

@@ -1,0 +1,411 @@
+/* Shared Proxy Top Chrome (Tab Bar + URL Bar + Adblock + Auto-hide)
+   Used identically by both prox.html and index.html. */
+
+:root {
+  --proxy-chrome-bg: #130d22;
+  --proxy-url-bg: #0d0818;
+  --proxy-text: #e2dcf0;
+  --proxy-muted: #9e93b8;
+  --proxy-border: #362854;
+  --proxy-tab-bg: rgba(255, 255, 255, 0.06);
+  --proxy-tab-hover: rgba(255, 255, 255, 0.14);
+  --proxy-tab-active-outline: #D083DE;
+  --proxy-icon-filter: brightness(0) invert(1);
+  --proxy-adblock-on: #7dff9b;
+  --proxy-adblock-off: #ff7b7b;
+}
+
+html.light-mode {
+  --proxy-chrome-bg: #ded6eb;
+  --proxy-url-bg: #ffffff;
+  --proxy-text: #140d24;
+  --proxy-muted: #4a3c66;
+  --proxy-border: #4a366e;
+  --proxy-tab-bg: rgba(20, 13, 36, 0.06);
+  --proxy-tab-hover: rgba(20, 13, 36, 0.14);
+  --proxy-tab-active-outline: #7b1fa2;
+  --proxy-icon-filter: brightness(0) invert(0.08);
+  --proxy-adblock-on: #2e9e4f;
+  --proxy-adblock-off: #d94444;
+}
+
+#proxy-chrome {
+  position: relative;
+  z-index: 40;
+  width: 100%;
+  height: auto;
+  background: var(--proxy-chrome-bg);
+  border-bottom: 1px solid var(--proxy-border);
+  padding: 8px 14px 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: stretch;
+  gap: 8px;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Frosted glass effect on the Nexus homescreen only:
+   exact match to .material-nav-btn (Windows + ChromeOS compositing safe) */
+body.home-screen #proxy-chrome {
+  background: transparent !important;
+  border-bottom: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  padding: clamp(8px, 1.4vh, 14px) clamp(12px, 2.5vw, 24px) 6px;
+  gap: 0;
+}
+body.home-screen #proxy-chrome #url-row {
+  width: min(760px, 100%);
+  max-width: 100%;
+  margin: 0 auto;
+  gap: clamp(8px, 1.4vw, 12px);
+}
+body.home-screen #proxy-chrome #proxy-url-form,
+body.home-screen #proxy-chrome #btn-adblock {
+  position: relative;
+  isolation: isolate;
+  height: clamp(34px, 4.6vh, 40px);
+  background: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2) !important;
+  transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+}
+body.home-screen #proxy-chrome #proxy-url-form::before,
+body.home-screen #proxy-chrome #btn-adblock::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--accent-btn-bg, rgba(255, 255, 255, 0.08));
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  transform: translateZ(0);
+  pointer-events: none;
+  transition: background 0.2s ease;
+}
+body.home-screen #proxy-chrome #proxy-url-form > *,
+body.home-screen #proxy-chrome #btn-adblock > * {
+  position: relative;
+  z-index: 1;
+}
+body.home-screen #proxy-chrome #proxy-url-form {
+  border: 2.5px solid var(--accent-btn-border, rgba(255, 255, 255, 0.92)) !important;
+}
+body.home-screen #proxy-chrome #proxy-url-form:hover,
+body.home-screen #proxy-chrome #proxy-url-form:focus-within {
+  border-color: var(--accent-btn-border-hover, #ffffff) !important;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3) !important;
+}
+body.home-screen #proxy-chrome #proxy-url-form:hover::before,
+body.home-screen #proxy-chrome #proxy-url-form:focus-within::before,
+body.home-screen #proxy-chrome #btn-adblock:hover::before,
+body.home-screen #proxy-chrome #btn-adblock:focus-visible::before {
+  background: var(--accent-btn-bg-hover, rgba(255, 255, 255, 0.16));
+}
+body.home-screen #proxy-chrome #btn-adblock {
+  padding: 0 clamp(10px, 1.8vw, 16px) !important;
+  font-size: clamp(12px, 1.2vw, 13px);
+}
+body.home-screen #proxy-chrome #btn-adblock:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3) !important;
+}
+
+body.chrome-autohide #proxy-chrome {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 100;
+  transform: translateY(-100%);
+}
+
+body.chrome-autohide.chrome-peek #proxy-chrome {
+  transform: translateY(0);
+}
+
+#top-hover-zone {
+  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 8px;
+  z-index: 99;
+}
+
+body.chrome-autohide #top-hover-zone {
+  display: block;
+}
+
+/* Tab Row */
+#tab-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 3px 2px;
+  scrollbar-width: none;
+}
+#tab-row::-webkit-scrollbar { display: none; }
+
+#tabs-list {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+@keyframes tabSlideIn {
+  from { opacity: 0; transform: translateX(-24px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+.tab-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  min-width: 120px;
+  max-width: 210px;
+  padding: 0 10px;
+  border-radius: 12px;
+  background: var(--proxy-tab-bg);
+  color: var(--proxy-text);
+  cursor: pointer;
+  user-select: none;
+  flex-shrink: 0;
+  border: 2px solid transparent;
+  box-sizing: border-box;
+  transition: background 0.16s ease, opacity 0.16s ease, transform 0.16s ease;
+}
+
+.tab-item.entering {
+  animation: tabSlideIn 0.2s ease-out;
+}
+
+.tab-item.closing {
+  opacity: 0;
+  transform: scale(0.92);
+  border-color: transparent !important;
+  pointer-events: none;
+}
+
+.tab-item:hover {
+  background: var(--proxy-tab-hover);
+}
+
+.tab-item.active {
+  border-color: var(--proxy-tab-active-outline);
+}
+
+.tab-favicon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  border-radius: 4px;
+  object-fit: contain;
+}
+
+.tab-favicon.mono {
+  filter: var(--proxy-icon-filter);
+}
+
+.tab-title {
+  flex: 1;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#proxy-chrome .tab-close,
+#proxy-chrome .tab-close:hover {
+  background: transparent !important;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  color: var(--proxy-muted) !important;
+  cursor: pointer;
+  font-size: 15px;
+  line-height: 1;
+  padding: 2px 4px !important;
+  border-radius: 6px !important;
+  flex-shrink: 0;
+}
+
+#proxy-chrome .tab-close:hover {
+  color: var(--proxy-text) !important;
+  background: var(--proxy-tab-hover) !important;
+}
+
+/* Floating icon buttons (strictly no border, no visible button box, overriding style.css) */
+#proxy-chrome .floating-icon-btn,
+#proxy-chrome .floating-icon-btn:hover,
+#proxy-chrome .floating-icon-btn:focus-visible {
+  background: transparent !important;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  padding: 6px !important;
+  margin: 0 !important;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px !important;
+  flex-shrink: 0;
+  opacity: 0.86;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+#proxy-chrome .floating-icon-btn:hover {
+  opacity: 1;
+  transform: scale(1.06);
+}
+
+#proxy-chrome .floating-icon-btn img {
+  width: 18px;
+  height: 18px;
+  display: block;
+  filter: var(--proxy-icon-filter);
+}
+
+#proxy-chrome #btn-new-tab {
+  padding: 6px !important;
+}
+
+#proxy-chrome #btn-new-tab img {
+  width: 16px;
+  height: 16px;
+}
+
+/* URL Row */
+#url-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+#nav-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+#proxy-chrome #proxy-url-form {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  background: var(--proxy-url-bg);
+  border: 1.5px solid var(--proxy-border);
+  border-radius: 9999px;
+  padding: 0 10px 0 6px;
+  gap: 8px;
+  box-sizing: border-box;
+  transition: border-color 0.16s ease;
+}
+
+#proxy-chrome #proxy-url-form:focus-within {
+  border-color: var(--proxy-tab-active-outline);
+}
+
+#proxy-chrome #ddg-badge {
+  width: 28px;
+  height: 28px;
+  padding: 3px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+#proxy-chrome #ddg-badge img {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  border-radius: 50%;
+  display: block;
+  filter: none !important;
+}
+
+#proxy-chrome #proxy-url-input {
+  flex: 1;
+  min-width: 0;
+  height: 100% !important;
+  margin: 0 !important;
+  padding: 0 4px !important;
+  line-height: normal !important;
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+  color: var(--proxy-text) !important;
+  font-size: 13.5px;
+}
+
+#proxy-chrome #proxy-url-input::placeholder {
+  color: var(--proxy-muted);
+}
+
+#proxy-chrome #btn-bookmark {
+  padding: 5px !important;
+}
+
+#proxy-chrome #btn-bookmark img {
+  width: 17px;
+  height: 17px;
+}
+
+/* Adblock Pill */
+#proxy-chrome #btn-adblock,
+#proxy-chrome #btn-adblock:hover {
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px !important;
+  border-radius: 9999px !important;
+  background: var(--proxy-url-bg) !important;
+  color: var(--proxy-adblock-on) !important;
+  border: 3px solid var(--proxy-adblock-on) !important;
+  box-shadow: none !important;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  transition: border-color 0.16s ease, color 0.16s ease, opacity 0.16s ease;
+}
+
+#proxy-chrome #btn-adblock.off,
+#proxy-chrome #btn-adblock.off:hover {
+  border-color: var(--proxy-adblock-off) !important;
+  color: var(--proxy-adblock-off) !important;
+}
+
+#proxy-chrome #btn-adblock:hover {
+  opacity: 0.9;
+}
+
+#proxy-chrome #btn-adblock .adblock-icon {
+  width: 17px;
+  height: 17px;
+  display: block;
+  background-color: currentColor;
+  -webkit-mask: url('../Assets/adblock.svg') center/contain no-repeat;
+  mask: url('../Assets/adblock.svg') center/contain no-repeat;
+}

@@ -62,6 +62,7 @@
     let columns = 1;
     let rows = 1;
     let safeZone = null;
+    let chromeZone = null;
     let isEditing = false;
     let holdRaf = 0;
     let holdStart = 0;
@@ -215,6 +216,9 @@
         unitHeight = availableHeight / rows;
         system.style.setProperty('--widget-unit-width', `${unitWidth}px`);
         system.style.setProperty('--widget-unit-height', `${unitHeight}px`);
+        const urlRow = document.querySelector('#proxy-chrome #url-row');
+        const chromeBottom = urlRow ? Math.ceil(urlRow.getBoundingClientRect().bottom) : 0;
+        system.style.setProperty('--widget-chrome-bottom', `${chromeBottom}px`);
         system.style.setProperty('--widget-columns', columns);
         system.style.setProperty('--widget-rows', rows);
         grid.style.left = `${GRID_PADDING}px`;
@@ -222,7 +226,21 @@
         grid.style.width = `${availableWidth}px`;
         grid.style.height = `${availableHeight}px`;
         safeZone = measureSafeZone();
+        chromeZone = measureChromeZone();
         renderGridCells();
+    }
+
+    function measureChromeZone() {
+        const urlRow = document.querySelector('#proxy-chrome #url-row');
+        if (!urlRow || !urlRow.getClientRects().length) return null;
+        const r = urlRow.getBoundingClientRect();
+        const pad = 10;
+        return {
+            left: Math.max(0, r.left - pad),
+            top: Math.max(0, r.top - pad),
+            right: Math.min(window.innerWidth, r.right + pad),
+            bottom: Math.min(window.innerHeight, r.bottom + pad)
+        };
     }
 
     function measureSafeZone() {
@@ -243,12 +261,17 @@
     }
 
     function zoneBlocksCell(col, row) {
-        if (!safeZone) return false;
         const left = GRID_PADDING + col * unitWidth;
         const top = GRID_PADDING + row * unitHeight;
         const right = left + unitWidth;
         const bottom = top + unitHeight;
-        return left < safeZone.right && right > safeZone.left && top < safeZone.bottom && bottom > safeZone.top;
+        if (safeZone && left < safeZone.right && right > safeZone.left && top < safeZone.bottom && bottom > safeZone.top) {
+            return true;
+        }
+        if (chromeZone && left < chromeZone.right && right > chromeZone.left && top < chromeZone.bottom && bottom > chromeZone.top) {
+            return true;
+        }
+        return false;
     }
 
     function renderGridCells() {
@@ -845,5 +868,10 @@
         sanitizePositions();
         if (!readStorage(STORAGE_KEY)) saveState();
         notifyOnlineWidgetChange();
+    }, { once: true });
+
+    window.addEventListener('load', () => {
+        dimensions();
+        if (state) sanitizePositions(false);
     }, { once: true });
 })();

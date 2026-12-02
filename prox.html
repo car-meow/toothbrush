@@ -6,8 +6,16 @@
 <title>New Tab</title>
 <link rel="icon" id="dynamic-favicon" type="image/png" href="Assets/newtab.png">
 <link rel="shortcut icon" type="image/png" href="Assets/newtab.png">
+<link rel="stylesheet" href="app/proxy-chrome.css">
 <script>
   (function () {
+    try {
+      var storage = window.nexusStorage || window.localStorage;
+      var font = storage.getItem('tb_font_choice') || 'google-sans-flex';
+      if (font === 'space-grotesk') document.documentElement.setAttribute('data-font', 'space-grotesk');
+      else if (font === 'phikeqe') document.documentElement.setAttribute('data-font', 'phikeqe');
+      if (storage.getItem('tb_theme') === 'light') document.documentElement.classList.add('light-mode');
+    } catch (e) {}
     try {
       var mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
       var iconEl = document.getElementById('dynamic-favicon');
@@ -23,257 +31,739 @@
   })();
 </script>
 <style>
-  /* Minimal structural layout — ready for custom Nexus styling */
-  *, *::before, *::after { box-sizing: border-box; }
+  @font-face {
+    font-family: 'Google Sans Flex';
+    src: url('Assets/GoogleSansFlex-VariableFont_ROND,opsz,slnt,wdth,wght.ttf') format('truetype');
+    font-weight: 100 1000;
+    font-style: normal;
+    font-display: swap;
+  }
+  @font-face {
+    font-family: 'Space Grotesk';
+    src: url('Assets/SpaceGrotesk-Regular.ttf') format('truetype');
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+  }
+  @font-face {
+    font-family: 'Space Grotesk';
+    src: url('Assets/SpaceGrotesk-Medium.ttf') format('truetype');
+    font-weight: 500;
+    font-style: normal;
+    font-display: swap;
+  }
+  @font-face {
+    font-family: 'Space Grotesk';
+    src: url('Assets/SpaceGrotesk-SemiBold.ttf') format('truetype');
+    font-weight: 600;
+    font-style: normal;
+    font-display: swap;
+  }
+  @font-face {
+    font-family: 'Space Grotesk';
+    src: url('Assets/SpaceGrotesk-Bold.ttf') format('truetype');
+    font-weight: 700;
+    font-style: normal;
+    font-display: swap;
+  }
+  @font-face {
+    font-family: 'Phikeqe';
+    src: url('Assets/Phikeqe-Regular.ttf') format('truetype');
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+  }
+  @font-face {
+    font-family: 'Romes';
+    src: url('Assets/Romes.ttf') format('truetype');
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+  }
+
+  :root {
+    --app-font: 'Google Sans Flex', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --bg-color: #0b0713;
+    --text-color: #e2dcf0;
+    --newtab-bg: url('Assets/performanceBG.jpg');
+    --title-color: #ffffff;
+  }
+
+  html[data-font="space-grotesk"] { --app-font: 'Space Grotesk', sans-serif; }
+  html[data-font="phikeqe"] { --app-font: 'Phikeqe', sans-serif; }
+
+  html.light-mode {
+    --bg-color: #ede8f5;
+    --text-color: #140d24;
+    --newtab-bg: url('Assets/performanceBGlight.jpg');
+    --title-color: #140d24;
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+    font-family: var(--app-font);
+  }
+
   html, body {
     margin: 0;
     padding: 0;
     height: 100%;
-    background: #0d0d12;
-    color: #e8e8f0;
-    font-family: system-ui, -apple-system, sans-serif;
+    background: var(--bg-color);
+    color: var(--text-color);
     display: flex;
     flex-direction: column;
     overflow: hidden;
   }
-  #proxy-toolbar {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 12px;
-    background: #15151e;
-    border-bottom: 1px solid #262636;
-  }
-  .proxy-btn {
-    background: #222230;
-    color: #e8e8f0;
-    border: 1px solid #323248;
-    border-radius: 6px;
-    padding: 6px 10px;
-    cursor: pointer;
-    font-size: 13px;
-  }
-  .proxy-btn:hover { background: #2c2c3e; }
-  #proxy-url-form {
-    flex: 1;
-    display: flex;
-    gap: 6px;
-  }
-  #proxy-url-input {
-    flex: 1;
-    background: #0d0d14;
-    color: #e8e8f0;
-    border: 1px solid #323248;
-    border-radius: 6px;
-    padding: 6px 10px;
-    font-size: 13px;
-    outline: none;
-  }
-  #proxy-url-input:focus { border-color: #6c63ff; }
-  #proxy-status {
-    font-size: 12px;
-    color: #9898b0;
-    white-space: nowrap;
-  }
-  #proxy-settings {
-    display: none;
-    padding: 12px;
-    background: #181824;
-    border-bottom: 1px solid #262636;
-    gap: 16px;
-    flex-wrap: wrap;
-    align-items: center;
-    font-size: 13px;
-  }
-  #proxy-settings.open { display: flex; }
-  #proxy-settings label { display: flex; align-items: center; gap: 6px; }
-  #proxy-settings select, #proxy-settings input[type="text"] {
-    background: #0d0d14;
-    color: #e8e8f0;
-    border: 1px solid #323248;
-    border-radius: 6px;
-    padding: 4px 8px;
-    font-size: 13px;
-  }
+
+  /* ---- Viewport ---- */
   #proxy-viewport {
     position: relative;
     flex: 1;
     width: 100%;
-    height: 100%;
+    min-height: 0;
   }
-  #proxy-frame {
+
+  .proxy-frame {
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
     border: none;
     background: #ffffff;
     display: none;
   }
-  #proxy-frame.active { display: block; }
+  .proxy-frame.active {
+    display: block;
+  }
+
+  /* ---- New Tab Page ---- */
   #proxy-home {
     position: absolute;
     inset: 0;
+    background-image: var(--newtab-bg);
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    overflow-y: auto;
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
-    gap: 12px;
-    padding: 24px;
-    text-align: center;
+    padding: 0 24px 64px;
   }
-  #proxy-home.hidden { display: none; }
-  #proxy-error {
-    color: #ff7b7b;
-    font-size: 13px;
-    max-width: 480px;
+  #proxy-home.hidden {
+    display: none;
+  }
+
+  #proxy-home.empty {
+    justify-content: center;
+    padding-bottom: 48px;
+  }
+  #proxy-home.has-bookmarks {
+    justify-content: flex-start;
+    padding-top: clamp(72px, 14vh, 140px);
+  }
+
+  #ascii-bg-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  #nexus-hero {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  #nexus-wordmark {
+    font-family: 'Romes', sans-serif;
+    font-weight: 700;
+    font-synthesis: weight;
+    font-size: clamp(6rem, 14vw, 10.5rem);
+    letter-spacing: 0.03em;
+    color: var(--title-color);
+    margin: 0;
+    user-select: none;
+    text-align: center;
+    text-shadow: 0 4px 24px rgba(0, 0, 0, 0.35);
+  }
+
+  #nexus-proxy-label {
+    display: block;
+    margin: 10px 0 0;
+    font-size: clamp(1.35rem, 2.8vw, 2.1rem);
+    font-weight: 700;
+    color: var(--title-color);
+    letter-spacing: 0.04em;
+    user-select: none;
+    text-align: center;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  }
+
+  /* Bookmarks Grid: 4 per row, floating items, no background card */
+  #bookmarks-grid {
+    position: relative;
+    z-index: 2;
+    display: none;
+    width: 100%;
+    max-width: 540px;
+    margin-top: 34px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 24px 20px;
+  }
+  #proxy-home.has-bookmarks #bookmarks-grid {
+    display: grid;
+  }
+
+  .bookmark-item {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    text-decoration: none;
+    color: var(--text-color);
+    padding: 4px;
+    border-radius: 14px;
+    transition: transform 0.15s ease;
+  }
+  .bookmark-item:hover {
+    transform: translateY(-2px);
+  }
+
+  .bookmark-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    object-fit: contain;
+    display: block;
+  }
+
+  .bookmark-label {
+    width: 100%;
+    max-width: 110px;
+    font-size: 12px;
+    font-weight: 500;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .bookmark-remove {
+    position: absolute;
+    top: -4px;
+    right: 4px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: none;
+    background: var(--proxy-chrome-bg);
+    color: var(--text-color);
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+    opacity: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: opacity 0.15s ease;
+  }
+  .bookmark-item:hover .bookmark-remove {
+    opacity: 0.9;
   }
 </style>
 </head>
 <body>
-  <header id="proxy-toolbar">
-    <button id="btn-back" class="proxy-btn" type="button" title="Back">&#8592;</button>
-    <button id="btn-forward" class="proxy-btn" type="button" title="Forward">&#8594;</button>
-    <button id="btn-reload" class="proxy-btn" type="button" title="Reload">&#8635;</button>
-    <form id="proxy-url-form">
-      <input id="proxy-url-input" type="text" placeholder="Search DuckDuckGo or enter a URL..." autocomplete="off" spellcheck="false">
-      <button class="proxy-btn" type="submit">Go</button>
-    </form>
-    <span id="proxy-status">Initializing...</span>
-    <button id="btn-settings" class="proxy-btn" type="button">Settings</button>
-  </header>
+  <div id="top-hover-zone" aria-hidden="true"></div>
+  <div id="proxy-chrome" role="banner">
+    <div id="tab-row">
+      <div id="tabs-list"></div>
+      <button id="btn-new-tab" class="floating-icon-btn" type="button" title="New Tab" aria-label="New Tab">
+        <img src="Assets/Newtab.svg" alt="New Tab">
+      </button>
+    </div>
 
-  <section id="proxy-settings">
-    <label>
-      Engine:
-      <select id="opt-mode">
-        <option value="exp">Experimental (Scramjet)</option>
-        <option value="std">Standard (Ultraviolet)</option>
-      </select>
-    </label>
-    <label>
-      <input id="opt-adblock" type="checkbox"> Adblock (uses extra RAM)
-    </label>
-    <label>
-      <input id="opt-cache" type="checkbox"> Proxy Cache
-    </label>
-    <label>
-      Custom Wisp:
-      <input id="opt-wisp" type="text" placeholder="wss://example.com/wisp/">
-    </label>
-    <button id="btn-save-settings" class="proxy-btn" type="button">Apply &amp; Reconnect</button>
-  </section>
+    <div id="url-row">
+      <div id="nav-controls">
+        <button id="btn-back" class="floating-icon-btn" type="button" title="Back" aria-label="Back">
+          <img src="Assets/Back.svg" alt="Back">
+        </button>
+        <button id="btn-forward" class="floating-icon-btn" type="button" title="Forward" aria-label="Forward">
+          <img src="Assets/Forward.svg" alt="Forward">
+        </button>
+        <button id="btn-reload" class="floating-icon-btn" type="button" title="Refresh" aria-label="Refresh">
+          <img src="Assets/Refresh.svg" alt="Refresh">
+        </button>
+        <button id="btn-home" class="floating-icon-btn" type="button" title="Home" aria-label="Home">
+          <img src="Assets/media-back-arrow.svg" alt="Home">
+        </button>
+      </div>
+
+      <form id="proxy-url-form">
+        <div id="ddg-badge" aria-hidden="true">
+          <img src="Assets/ddg.png" alt="">
+        </div>
+        <input id="proxy-url-input" type="text" placeholder="Type anything..." autocomplete="off" spellcheck="false">
+        <button id="btn-bookmark" class="floating-icon-btn" type="button" title="Bookmark" aria-label="Bookmark">
+          <img id="bookmark-icon-img" src="Assets/Mark.svg" alt="Bookmark">
+        </button>
+      </form>
+
+      <button id="btn-adblock" type="button" aria-pressed="true">
+        <span class="adblock-icon" aria-hidden="true"></span>
+        <span>Adblock</span>
+      </button>
+
+      <button id="btn-toggle-chrome" class="floating-icon-btn" type="button" title="Auto-hide toolbar" aria-label="Auto-hide toolbar">
+        <img id="toggle-chrome-icon" src="Assets/Up.svg" alt="Hide toolbar">
+      </button>
+    </div>
+  </div>
 
   <main id="proxy-viewport">
-    <div id="proxy-home">
-      <h2>Nexus Proxy</h2>
-      <p>Enter a URL or search query above to browse.</p>
-      <div id="proxy-error"></div>
+    <div id="proxy-home" class="empty">
+      <canvas id="ascii-bg-canvas" aria-hidden="true"></canvas>
+      <div id="nexus-hero">
+        <h1 id="nexus-wordmark">Nexus</h1>
+        <p id="nexus-proxy-label">~ Proxy ~</p>
+      </div>
+      <div id="bookmarks-grid"></div>
     </div>
-    <iframe id="proxy-frame" title="Proxied Page"></iframe>
   </main>
 
   <script type="module">
     import { NexusProxy, getSettings, saveSettings, decodeProxyFrameUrl } from './app/proxy-engine.mjs';
+    import { initAsciiEffect } from './app/ascii-effect.mjs';
 
-    const frame = document.getElementById('proxy-frame');
-    const home = document.getElementById('proxy-home');
+    const BOOKMARKS_KEY = 'nexus-proxy-bookmarks';
+    const storage = window.nexusStorage || window.localStorage;
+
+    const tabRowEl = document.getElementById('tab-row');
+    const tabsListEl = document.getElementById('tabs-list');
+    const viewportEl = document.getElementById('proxy-viewport');
+    const homeEl = document.getElementById('proxy-home');
+    const proxyLabelEl = document.getElementById('nexus-proxy-label');
+    const bookmarksGridEl = document.getElementById('bookmarks-grid');
     const urlForm = document.getElementById('proxy-url-form');
     const urlInput = document.getElementById('proxy-url-input');
-    const statusEl = document.getElementById('proxy-status');
-    const errorEl = document.getElementById('proxy-error');
-    const settingsPanel = document.getElementById('proxy-settings');
+    const bookmarkBtn = document.getElementById('btn-bookmark');
+    const bookmarkIconImg = document.getElementById('bookmark-icon-img');
+    const adblockBtn = document.getElementById('btn-adblock');
+    const chromeEl = document.getElementById('proxy-chrome');
+    const topHoverZoneEl = document.getElementById('top-hover-zone');
+    const toggleChromeBtn = document.getElementById('btn-toggle-chrome');
+    const toggleChromeIcon = document.getElementById('toggle-chrome-icon');
 
-    const optMode = document.getElementById('opt-mode');
-    const optAdblock = document.getElementById('opt-adblock');
-    const optCache = document.getElementById('opt-cache');
-    const optWisp = document.getElementById('opt-wisp');
-
-    function syncSettingsUI() {
-      const s = getSettings();
-      optMode.value = s.mode;
-      optAdblock.checked = s.adblock;
-      optCache.checked = s.proxyCache;
-      optWisp.value = s.customWisp;
+    function applyPreferences() {
+      const font = storage.getItem('tb_font_choice') || 'google-sans-flex';
+      if (font === 'space-grotesk') document.documentElement.setAttribute('data-font', 'space-grotesk');
+      else if (font === 'phikeqe') document.documentElement.setAttribute('data-font', 'phikeqe');
+      else document.documentElement.removeAttribute('data-font');
+      document.documentElement.classList.toggle('light-mode', storage.getItem('tb_theme') === 'light');
     }
-    syncSettingsUI();
+    window.addEventListener('storage', applyPreferences);
 
-    const proxy = new NexusProxy(msg => {
-      statusEl.textContent = msg;
+    // Bookmarks persistence
+    function loadBookmarks() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(BOOKMARKS_KEY) || '[]');
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveBookmarks(list) {
+      localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(list));
+    }
+
+    function faviconForUrl(targetUrl) {
+      try {
+        const u = new URL(targetUrl);
+        return 'https://www.google.com/s2/favicons?domain=' + encodeURIComponent(u.hostname) + '&sz=64';
+      } catch {
+        return 'Assets/Proxy.svg';
+      }
+    }
+
+    function renderBookmarks() {
+      const list = loadBookmarks();
+      bookmarksGridEl.innerHTML = '';
+      homeEl.classList.toggle('empty', list.length === 0);
+      homeEl.classList.toggle('has-bookmarks', list.length > 0);
+
+      list.forEach((bm, idx) => {
+        const item = document.createElement('div');
+        item.className = 'bookmark-item';
+        item.title = bm.title || bm.url;
+
+        const img = document.createElement('img');
+        img.className = 'bookmark-icon';
+        img.src = bm.icon || faviconForUrl(bm.url);
+        img.alt = '';
+        img.onerror = () => { img.src = 'Assets/Proxy.svg'; };
+
+        const label = document.createElement('span');
+        label.className = 'bookmark-label';
+        label.textContent = bm.title || bm.url;
+
+        const rm = document.createElement('button');
+        rm.className = 'bookmark-remove';
+        rm.type = 'button';
+        rm.textContent = '×';
+        rm.title = 'Remove bookmark';
+        rm.addEventListener('click', e => {
+          e.stopPropagation();
+          const next = loadBookmarks();
+          next.splice(idx, 1);
+          saveBookmarks(next);
+          renderBookmarks();
+          updateBookmarkIcon();
+        });
+
+        item.addEventListener('click', () => navigateActiveTab(bm.url));
+        item.append(img, label, rm);
+        bookmarksGridEl.appendChild(item);
+      });
+    }
+
+    // Multi-tab state
+    let nextTabId = 1;
+    const tabs = [];
+    let activeTabId = null;
+
+    function getActiveTab() {
+      return tabs.find(t => t.id === activeTabId) || null;
+    }
+
+    function isBookmarked(url) {
+      if (!url) return false;
+      return loadBookmarks().some(b => b.url === url);
+    }
+
+    function updateBookmarkIcon() {
+      const tab = getActiveTab();
+      const marked = tab && !tab.isNewTab && isBookmarked(tab.url);
+      bookmarkIconImg.src = marked ? 'Assets/Marked.svg' : 'Assets/Mark.svg';
+    }
+
+    function renderTabs(animateTabId = null) {
+      tabsListEl.innerHTML = '';
+      for (const tab of tabs) {
+        const el = document.createElement('div');
+        el.dataset.tabId = String(tab.id);
+        el.className = 'tab-item' + (tab.id === activeTabId ? ' active' : '') + (tab.id === animateTabId ? ' entering' : '');
+
+        const fav = document.createElement('img');
+        fav.className = 'tab-favicon' + (tab.isNewTab ? ' mono' : '');
+        fav.src = tab.isNewTab ? 'Assets/Proxy.svg' : (tab.favicon || faviconForUrl(tab.url));
+        fav.alt = '';
+        fav.onerror = () => {
+          fav.src = 'Assets/Proxy.svg';
+          fav.classList.add('mono');
+        };
+
+        const title = document.createElement('span');
+        title.className = 'tab-title';
+        title.textContent = tab.isNewTab ? 'New Tab' : (tab.title || tab.url || 'Loading...');
+
+        const closeBtn = document.createElement('button');
+        closeBtn.className = 'tab-close';
+        closeBtn.type = 'button';
+        closeBtn.textContent = '×';
+        closeBtn.title = 'Close tab';
+        closeBtn.addEventListener('click', e => {
+          e.stopPropagation();
+          closeTab(tab.id);
+        });
+
+        el.addEventListener('click', () => switchTab(tab.id));
+        el.append(fav, title, closeBtn);
+        tabsListEl.appendChild(el);
+      }
+    }
+
+    function createTab(animate = true, showProxyLabel = false) {
+      const iframe = document.createElement('iframe');
+      iframe.className = 'proxy-frame';
+      iframe.title = 'Proxied Page';
+      viewportEl.appendChild(iframe);
+
+      const tab = {
+        id: nextTabId++,
+        isNewTab: true,
+        showProxyLabel,
+        url: '',
+        title: 'New Tab',
+        favicon: 'Assets/Proxy.svg',
+        iframe
+      };
+
+      iframe.addEventListener('load', () => {
+        if (tab.isNewTab) return;
+        try {
+          const decoded = decodeProxyFrameUrl(iframe.contentWindow.location.href);
+          if (decoded) {
+            tab.url = decoded;
+            tab.favicon = faviconForUrl(decoded);
+          }
+          const docTitle = iframe.contentDocument && iframe.contentDocument.title;
+          if (docTitle) tab.title = docTitle;
+          else if (tab.url) tab.title = new URL(tab.url).hostname;
+        } catch {}
+        if (tab.id === activeTabId) {
+          urlInput.value = tab.url;
+          updateBookmarkIcon();
+        }
+        renderTabs();
+      });
+
+      tabs.push(tab);
+      switchTab(tab.id, animate ? tab.id : null);
+      return tab;
+    }
+
+    function switchTab(id, animateTabId = null) {
+      activeTabId = id;
+      const active = getActiveTab();
+      for (const t of tabs) {
+        t.iframe.classList.toggle('active', t.id === id && !t.isNewTab);
+      }
+      if (active) {
+        homeEl.classList.toggle('hidden', !active.isNewTab);
+        proxyLabelEl.classList.toggle('visible', !!active.showProxyLabel && active.isNewTab);
+        urlInput.value = active.isNewTab ? '' : active.url;
+      }
+      updateBookmarkIcon();
+      renderTabs(animateTabId);
+      if (animateTabId) {
+        tabRowEl.scrollLeft = tabRowEl.scrollWidth;
+      }
+    }
+
+    function closeTab(id) {
+      const idx = tabs.findIndex(t => t.id === id);
+      if (idx === -1) return;
+      if (tabs.length === 1) {
+        const only = tabs[0];
+        only.isNewTab = true;
+        only.url = '';
+        only.title = 'New Tab';
+        only.favicon = 'Assets/Proxy.svg';
+        only.iframe.src = 'about:blank';
+        switchTab(only.id);
+        return;
+      }
+      const tabEl = tabsListEl.querySelector(`.tab-item[data-tab-id="${id}"]`);
+      const wasActive = activeTabId === id;
+      if (wasActive) {
+        const remaining = tabs.filter(t => t.id !== id);
+        const fallback = remaining[Math.min(idx, remaining.length - 1)];
+        activeTabId = fallback.id;
+        for (const t of remaining) {
+          t.iframe.classList.toggle('active', t.id === fallback.id && !t.isNewTab);
+        }
+        homeEl.classList.toggle('hidden', !fallback.isNewTab);
+        proxyLabelEl.classList.toggle('visible', !!fallback.showProxyLabel && fallback.isNewTab);
+        urlInput.value = fallback.isNewTab ? '' : fallback.url;
+        updateBookmarkIcon();
+        const fallbackEl = tabsListEl.querySelector(`.tab-item[data-tab-id="${fallback.id}"]`);
+        if (fallbackEl) fallbackEl.classList.add('active');
+      }
+      const finishClose = () => {
+        const curIdx = tabs.findIndex(t => t.id === id);
+        if (curIdx === -1) return;
+        const [removed] = tabs.splice(curIdx, 1);
+        removed.iframe.remove();
+        renderTabs();
+      };
+      if (tabEl) {
+        tabEl.classList.remove('active');
+        tabEl.classList.add('closing');
+        setTimeout(finishClose, 160);
+      } else {
+        finishClose();
+      }
+    }
+
+    // Native mouse-wheel horizontal scrolling on tab row without Shift
+    tabRowEl.addEventListener('wheel', e => {
+      if (e.deltaY !== 0) {
+        e.preventDefault();
+        tabRowEl.scrollLeft += e.deltaY;
+      }
+    }, { passive: false });
+
+    // Auto-hide top chrome (Up.svg <-> Down.svg)
+    let autoHideEnabled = false;
+    let hideTimer = null;
+
+    function showChromePeek() {
+      if (!autoHideEnabled) return;
+      if (hideTimer) {
+        clearTimeout(hideTimer);
+        hideTimer = null;
+      }
+      document.body.classList.add('chrome-peek');
+    }
+
+    function scheduleChromeHide() {
+      if (!autoHideEnabled) return;
+      if (hideTimer) clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => {
+        document.body.classList.remove('chrome-peek');
+        hideTimer = null;
+      }, 100);
+    }
+
+    toggleChromeBtn.addEventListener('click', () => {
+      autoHideEnabled = !autoHideEnabled;
+      document.body.classList.toggle('chrome-autohide', autoHideEnabled);
+      document.body.classList.remove('chrome-peek');
+      if (hideTimer) {
+        clearTimeout(hideTimer);
+        hideTimer = null;
+      }
+      toggleChromeIcon.src = autoHideEnabled ? 'Assets/Down.svg' : 'Assets/Up.svg';
+      toggleChromeBtn.title = autoHideEnabled ? 'Pin toolbar' : 'Auto-hide toolbar';
     });
 
-    async function navigateTo(query) {
-      errorEl.textContent = '';
+    topHoverZoneEl.addEventListener('mouseenter', showChromePeek);
+    chromeEl.addEventListener('mouseenter', showChromePeek);
+    chromeEl.addEventListener('mouseleave', scheduleChromeHide);
+    document.addEventListener('mousemove', e => {
+      if (!autoHideEnabled) return;
+      if (e.clientY <= 6) showChromePeek();
+    });
+
+    // Adblock toggle (ON by default)
+    function syncAdblockUI() {
+      const on = getSettings().adblock;
+      adblockBtn.classList.toggle('off', !on);
+      adblockBtn.setAttribute('aria-pressed', String(on));
+    }
+    syncAdblockUI();
+
+    adblockBtn.addEventListener('click', () => {
+      const next = !getSettings().adblock;
+      saveSettings({ adblock: next });
+      syncAdblockUI();
+    });
+
+    // Proxy engine
+    const proxy = new NexusProxy();
+
+    async function navigateActiveTab(query) {
+      const tab = getActiveTab();
+      if (!tab) return;
       try {
-        const target = await proxy.navigate(frame, query);
-        if (target) {
-          urlInput.value = target;
-          home.classList.add('hidden');
-          frame.classList.add('active');
-        }
+        const target = await proxy.navigate(tab.iframe, query);
+        if (!target) return;
+        tab.isNewTab = false;
+        tab.url = target;
+        tab.title = new URL(target).hostname;
+        tab.favicon = faviconForUrl(target);
+        urlInput.value = target;
+        homeEl.classList.add('hidden');
+        tab.iframe.classList.add('active');
+        updateBookmarkIcon();
+        renderTabs();
       } catch (err) {
-        errorEl.textContent = err && err.message ? err.message : String(err);
-        statusEl.textContent = 'Error';
+        console.error('Proxy navigation error:', err);
       }
     }
 
     urlForm.addEventListener('submit', e => {
       e.preventDefault();
-      if (urlInput.value.trim()) navigateTo(urlInput.value);
+      if (urlInput.value.trim()) navigateActiveTab(urlInput.value);
     });
+
+    document.getElementById('btn-new-tab').addEventListener('click', () => createTab(true, true));
 
     document.getElementById('btn-back').addEventListener('click', () => {
-      try { frame.contentWindow.history.back(); } catch {}
+      const tab = getActiveTab();
+      if (!tab || tab.isNewTab) return;
+      try { tab.iframe.contentWindow.history.back(); } catch {}
     });
+
     document.getElementById('btn-forward').addEventListener('click', () => {
-      try { frame.contentWindow.history.forward(); } catch {}
+      const tab = getActiveTab();
+      if (!tab || tab.isNewTab) return;
+      try { tab.iframe.contentWindow.history.forward(); } catch {}
     });
+
     document.getElementById('btn-reload').addEventListener('click', () => {
-      try { frame.contentWindow.location.reload(); } catch {}
-    });
-    document.getElementById('btn-settings').addEventListener('click', () => {
-      settingsPanel.classList.toggle('open');
-    });
-
-    document.getElementById('btn-save-settings').addEventListener('click', async () => {
-      const prevMode = getSettings().mode;
-      const nextMode = optMode.value;
-      saveSettings({
-        mode: nextMode,
-        adblock: optAdblock.checked,
-        proxyCache: optCache.checked,
-        customWisp: optWisp.value
-      });
-      settingsPanel.classList.remove('open');
-      if (prevMode !== nextMode) {
-        location.reload();
-        return;
-      }
-      errorEl.textContent = '';
-      try {
-        await proxy.init(true);
-      } catch (err) {
-        errorEl.textContent = err && err.message ? err.message : String(err);
-        statusEl.textContent = 'Error';
-      }
+      const tab = getActiveTab();
+      if (!tab || tab.isNewTab) return;
+      try { tab.iframe.contentWindow.location.reload(); } catch {}
     });
 
-    frame.addEventListener('load', () => {
-      try {
-        const decoded = decodeProxyFrameUrl(frame.contentWindow.location.href);
-        if (decoded) urlInput.value = decoded;
-      } catch {}
+    document.getElementById('btn-home').addEventListener('click', () => {
+      const tab = getActiveTab();
+      if (!tab) return;
+      tab.isNewTab = true;
+      tab.url = '';
+      tab.title = 'New Tab';
+      tab.favicon = 'Assets/Proxy.svg';
+      tab.iframe.src = 'about:blank';
+      switchTab(tab.id);
+    });
+
+    bookmarkBtn.addEventListener('click', () => {
+      const tab = getActiveTab();
+      if (!tab || tab.isNewTab || !tab.url) return;
+      const list = loadBookmarks();
+      const idx = list.findIndex(b => b.url === tab.url);
+      if (idx >= 0) {
+        list.splice(idx, 1);
+      } else {
+        list.push({
+          url: tab.url,
+          title: tab.title || tab.url,
+          icon: tab.favicon || faviconForUrl(tab.url)
+        });
+      }
+      saveBookmarks(list);
+      renderBookmarks();
+      updateBookmarkIcon();
     });
 
     window.addEventListener('message', e => {
       if (e.data && e.data.type === 'nexus:popup' && e.data.url) {
-        navigateTo(e.data.url);
+        createTab(true, false);
+        navigateActiveTab(e.data.url);
       }
     });
 
-    // Boot engine on load
-    proxy.init().catch(err => {
-      errorEl.textContent = err && err.message ? err.message : String(err);
-      statusEl.textContent = 'Disconnected';
+    // Boot
+    renderBookmarks();
+    const initialParams = new URLSearchParams(location.search);
+    const initialUrl = (initialParams.get('url') || initialParams.get('q') || '').trim();
+    createTab(false, false);
+
+    initAsciiEffect({
+      canvas: document.getElementById('ascii-bg-canvas'),
+      container: homeEl,
+      targetEl: document.getElementById('nexus-wordmark'),
+      headerEl: chromeEl,
+      excludeEls: () => [document.getElementById('nexus-proxy-label')],
+      isHidden: () => homeEl.classList.contains('hidden')
     });
+
+    if (initialUrl) {
+      navigateActiveTab(initialUrl);
+    } else {
+      proxy.init().catch(err => {
+        console.error('Proxy init error:', err);
+      });
+    }
   </script>
 </body>
 </html>

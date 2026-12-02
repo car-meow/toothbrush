@@ -92,20 +92,76 @@
     pointer-events: auto !important;
 }
 
-/* Time, date, and active users use a clear outline instead of a filled glass pill. */
+/* All homescreen widgets match .material-nav-btn frosted glass across Windows & ChromeOS */
+body.home-screen .online-users-bubble,
 .home-widget #nexus-local-time,
 .home-widget #nexus-local-date,
-.home-widget .online-users-bubble {
-    border-color: rgba(255, 255, 255, .92) !important;
+.home-widget .online-users-bubble,
+.home-widget .nexus-version-tag,
+.home-widget .home-widget-native-pill {
+    position: relative !important;
+    isolation: isolate;
+    border: 2.5px solid var(--accent-btn-border, rgba(255, 255, 255, 0.92)) !important;
+    border-radius: 999px !important;
     background: transparent !important;
-    box-shadow: none !important;
-    -webkit-backdrop-filter: blur(10px) !important;
-    backdrop-filter: blur(10px) !important;
+    color: var(--accent-btn-text, #ffffff) !important;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
 }
-html.light-mode .home-widget #nexus-local-time,
-html.light-mode .home-widget #nexus-local-date,
-html.light-mode .home-widget .online-users-bubble {
-    border-color: rgba(20, 13, 36, .9) !important;
+body.home-screen .online-users-bubble {
+    position: fixed !important;
+}
+body.home-screen .home-widget .online-users-bubble {
+    position: relative !important;
+}
+
+body.home-screen .online-users-bubble::before,
+.home-widget #nexus-local-time::before,
+.home-widget #nexus-local-date::before,
+.home-widget .online-users-bubble::before,
+.home-widget .nexus-version-tag::before,
+.home-widget .home-widget-native-pill::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--accent-btn-bg, rgba(255, 255, 255, 0.08));
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    transform: translateZ(0);
+    pointer-events: none;
+    transition: background 0.2s ease;
+}
+
+body.home-screen .online-users-bubble > *,
+.home-widget #nexus-local-time > *,
+.home-widget #nexus-local-date > *,
+.home-widget .online-users-bubble > *,
+.home-widget .nexus-version-tag > *:not(.nexus-updates-badge),
+.home-widget .home-widget-native-pill > * {
+    position: relative;
+    z-index: 1;
+}
+.home-widget .nexus-version-tag .nexus-updates-badge {
+    z-index: 2;
+}
+
+.home-widget .nexus-version-tag:hover,
+.home-widget .nexus-version-tag:focus-visible,
+.home-widget .home-widget-native-pill:hover,
+.home-widget .home-widget-native-pill:focus-visible {
+    border-color: var(--accent-btn-border-hover, #ffffff) !important;
+    background: transparent !important;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3) !important;
+}
+
+.home-widget .nexus-version-tag:hover::before,
+.home-widget .nexus-version-tag:focus-visible::before,
+.home-widget .home-widget-native-pill:hover::before,
+.home-widget .home-widget-native-pill:focus-visible::before {
+    background: var(--accent-btn-bg-hover, rgba(255, 255, 255, 0.16));
 }
 
 body.home-screen .home-widget .nexus-version-container {
@@ -154,16 +210,15 @@ body.home-screen .home-widget .nexus-version-container {
 }
 
 html.light-mode .home-widget-native-pill {
-    border-color: #3c393d;
-    background: #fff;
-    color: #171717;
-    box-shadow: 0 4px 18px rgba(0, 0, 0, .12);
+    border-color: var(--accent-btn-border, #140d24) !important;
+    background: transparent !important;
+    color: var(--accent-btn-text, #140d24) !important;
 }
 
 html.light-mode .home-widget-native-pill:hover,
 html.light-mode .home-widget-native-pill:focus-visible {
-    background: #fff;
-    box-shadow: 0 7px 22px rgba(0, 0, 0, .2);
+    background: transparent !important;
+    border-color: var(--accent-btn-border-hover, #000000) !important;
 }
 
 .home-widget-theme-toggle { gap: 8px; }
@@ -250,7 +305,7 @@ html.light-mode .home-widget-hold-ring {
 .home-widget-toolbar {
     position: fixed;
     z-index: 7;
-    top: max(16px, env(safe-area-inset-top));
+    top: calc(var(--widget-chrome-bottom, 0px) + 12px);
     left: 50%;
     display: flex;
     align-items: center;
@@ -295,11 +350,11 @@ html.light-mode .home-widget-manager-close:hover { background: rgba(20, 20, 24, 
 
 .home-widget-manager {
     position: fixed;
-    z-index: 8;
+    z-index: 50;
     inset: 0;
     display: grid;
     place-items: center;
-    padding: 16px;
+    padding: calc(var(--widget-grid-top, 16px) + 8px) 16px 16px;
     background: rgba(0, 0, 0, .24);
     -webkit-backdrop-filter: blur(7px);
     backdrop-filter: blur(7px);
@@ -312,7 +367,7 @@ html.light-mode .home-widget-manager-close:hover { background: rgba(20, 20, 24, 
     display: flex;
     flex-direction: column;
     width: min(560px, calc(100vw - 32px));
-    max-height: min(660px, calc(100vh - 32px));
+    max-height: min(660px, calc(100vh - var(--widget-grid-top, 16px) - 24px));
     overflow: hidden;
     border: 1px solid rgba(255, 255, 255, .2);
     border-radius: 18px;

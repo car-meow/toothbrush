@@ -239,13 +239,14 @@
                 logo._greetingMeasure = null;
             }
             logo.style.display = '';
+            logo.textContent = 'Nexus';
             greetingProfileId = null;
             return;
         }
         if (!greeting) {
             greeting = document.createElement('div');
             greeting.className = 'nexus-greeting';
-            greeting.innerHTML = '<div class="nexus-greeting-opening"></div><div class="nexus-greeting-logo-row"><span class="nexus-greeting-comma" aria-hidden="true">,</span></div><div class="nexus-greeting-name"></div>';
+            greeting.innerHTML = '<div class="nexus-greeting-opening"></div><div class="nexus-greeting-logo-row"></div><div class="nexus-greeting-name"></div>';
             logo.parentElement.insertBefore(greeting, logo);
         }
         const visitKey = `tb_home_profile_visits_${profile.id}`;
@@ -273,6 +274,7 @@
         name.textContent = `${profile.username}!`;
         name.classList.toggle('nexus-rainbow-text', !!(window.NexusProfile && NexusProfile.hasRainbowEffectFor(profile.username)));
         logo.style.display = '';
+        logo.textContent = 'Nexus,';
         logoRow.insertBefore(logo, logoRow.firstChild);
         if (!logo._greetingMeasure) {
             logo._greetingMeasure = () => {
@@ -284,6 +286,11 @@
             };
             window.addEventListener('resize', logo._greetingMeasure, { passive: true });
             logo.addEventListener('load', logo._greetingMeasure);
+            if (document.fonts && document.fonts.ready) {
+                document.fonts.ready.then(() => {
+                    if (logo._greetingMeasure) logo._greetingMeasure();
+                });
+            }
         }
         logo._greetingMeasure();
     }
