@@ -1,5 +1,5 @@
-// nexus-version: 4.48.2
-const CACHE_NAME = 'nexus-cache-v68';
+// nexus-version: 4.48.3
+const CACHE_NAME = 'nexus-cache-v69';
 self.__NEXUS_BASE = new URL('./', self.location).pathname;
 
 // Proxy middleware & dual-engine (Scramjet + Ultraviolet) imports
@@ -197,25 +197,32 @@ const ASSETS_TO_CACHE = [
     './Assets/performanceBGlight.jpg'
 ];
 
-// Install Event - Pre-cache Core Assets
+const PROXY_CORE_ASSETS = [
+    './prox.html',
+    './app/proxy-engine.mjs',
+    './app/proxy-chrome.css',
+    './app/ascii-effect.mjs',
+    './edu/res/rt.js?v=8',
+    './edu/res/rt.wasm?v=8',
+    './edu/core/controller.api.js?v=8.8e29',
+    './edu/core/controller.inject.js?v=8.8e29',
+    './app/modules/io/index.mjs?v=4',
+    './Assets/loadingRoll.gif',
+    './Assets/Proxy.svg'
+];
+
+// Install Event - Activate immediately without blocking on 100+ game assets
 self.addEventListener('install', event => {
+    self.skipWaiting();
     event.waitUntil(
         caches.open(CACHE_NAME)
-            .then(cache => {
-                // Promise.allSettled avoids a single request fail block-breaking the entire SW load
-                return Promise.allSettled(
-                    ASSETS_TO_CACHE.map(url => {
-                        return cache.add(url).catch(err => {
-                            console.error(`Failed to cache asset: ${url}`, err);
-                        });
-                    })
-                );
-            })
-            .then(() => self.skipWaiting())
+            .then(cache => Promise.allSettled(
+                PROXY_CORE_ASSETS.map(url => cache.add(url).catch(() => {}))
+            ))
     );
 });
 
-// Activate Event - Clean Up Old Caches
+// Activate Event - Clean Up Old Caches and claim clients immediately
 self.addEventListener('activate', event => {
     event.waitUntil(
         caches.keys().then(cacheNames => {
@@ -226,7 +233,16 @@ self.addEventListener('activate', event => {
                     }
                 })
             );
-        }).then(() => self.clients.claim())
+        }).then(() => self.clients.claim()).then(() => {
+            // Warm remaining shell/app assets in background so low-end devices aren't stalled
+            caches.open(CACHE_NAME).then(cache => {
+                ASSETS_TO_CACHE.forEach(url => {
+                    cache.match(url).then(hit => {
+                        if (!hit) cache.add(url).catch(() => {});
+                    }).catch(() => {});
+                });
+            }).catch(() => {});
+        })
     );
 });
 
@@ -355,6 +371,25 @@ self.addEventListener('fetch', event => {
                 headers: { 'Content-Type': 'application/wasm' }
             });
         }));
+        return;
+    }
+
+    // Cache-first for versioned proxy runtime files (prevents blocking sync XHR on rt.wasm)
+    if (url.origin === self.location.origin &&
+        (url.pathname.includes('/edu/') || url.pathname.includes('/app/modules/')) &&
+        url.search.includes('v=')) {
+        event.respondWith(
+            caches.match(event.request).then(cached => {
+                if (cached) return cached;
+                return fetch(event.request).then(networkResponse => {
+                    if (networkResponse && networkResponse.status === 200) {
+                        const copy = networkResponse.clone();
+                        caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy));
+                    }
+                    return networkResponse;
+                });
+            })
+        );
         return;
     }
 

@@ -103,24 +103,42 @@ export function decodeProxyFrameUrl(frameSrc) {
     return '';
 }
 
-function loadScriptOnce(src, checkGlobal) {
+function lockGlobal(name) {
+    try {
+        const val = self[name];
+        if (val == null) return;
+        Object.defineProperty(self, name, {
+            configurable: true,
+            enumerable: true,
+            get: () => val,
+            set: () => {}
+        });
+    } catch {}
+}
+
+function loadScriptOnce(src, checkGlobal, lockName) {
     return new Promise((resolve, reject) => {
-        if (checkGlobal && checkGlobal()) return resolve();
+        const finish = () => {
+            if (lockName) lockGlobal(lockName);
+            resolve();
+        };
+        if (checkGlobal && checkGlobal()) return finish();
         for (const s of document.scripts) {
             if (s.src && s.src.includes(src) && (!checkGlobal || checkGlobal())) {
-                return resolve();
+                return finish();
             }
         }
         const el = document.createElement('script');
         el.src = src;
         el.async = true;
+        el.fetchPriority = 'high';
         const timer = setTimeout(() => {
             el.onload = el.onerror = null;
             reject(new Error('Timeout loading ' + src));
         }, 10000);
         el.onload = () => {
             clearTimeout(timer);
-            if (!checkGlobal || checkGlobal()) resolve();
+            if (!checkGlobal || checkGlobal()) finish();
             else reject(new Error('Global missing after loading ' + src));
         };
         el.onerror = () => {
@@ -211,35 +229,61 @@ async function ensureServiceWorker() {
         scope: BASE_PATH,
         updateViaCache: 'none'
     });
-    await navigator.serviceWorker.ready;
 
-    const claim = () => {
-        const target = reg.active || reg.waiting || reg.installing;
-        if (target) {
-            try { target.postMessage({ type: 'nocturne-claim' }); } catch {}
-        }
+    const hasController = () => (navigator.serviceWorker.controller?.scriptURL || '').indexOf('sw.js') !== -1;
+    const sendClaim = target => {
+        try {
+            if (target) target.postMessage({ type: 'nocturne-claim' });
+        } catch {}
     };
+    const waitForController = timeoutMs => new Promise(resolve => {
+        if (hasController()) return resolve(true);
+        const timer = setTimeout(done, timeoutMs);
+        function done() {
+            clearTimeout(timer);
+            navigator.serviceWorker.removeEventListener('controllerchange', onChange);
+            resolve(hasController());
+        }
+        function onChange() {
+            if (hasController()) done();
+            else sendClaim(reg.waiting || reg.installing || reg.active);
+        }
+        navigator.serviceWorker.addEventListener('controllerchange', onChange);
+        sendClaim(reg.installing);
+        sendClaim(reg.waiting);
+        sendClaim(reg.active);
+        onChange();
+    });
 
-    if (!navigator.serviceWorker.controller) {
-        claim();
-        await new Promise(resolve => {
-            const timer = setTimeout(resolve, 3000);
-            navigator.serviceWorker.addEventListener('controllerchange', () => {
-                clearTimeout(timer);
-                resolve();
-            }, { once: true });
-        });
+    await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Service Worker ready timeout')), 8000))
+    ]);
+
+    sendClaim(reg.active || reg.waiting || reg.installing);
+    await waitForController(3000);
+
+    if (!hasController()) {
+        let reloaded = false;
+        try { reloaded = sessionStorage.getItem('sj-sw-claim') === '1'; } catch {}
+        if (!reloaded) {
+            try { sessionStorage.setItem('sj-sw-claim', '1'); } catch {}
+            location.reload();
+            await new Promise(() => {});
+        }
+        await waitForController(5000);
     }
 
-    if (!navigator.serviceWorker.controller) {
+    if (!hasController()) {
         throw new Error('Service Worker did not take control. Reload the page to activate.');
     }
+    try { sessionStorage.removeItem('sj-sw-claim'); } catch {}
 
     syncWorkerFlags();
     return navigator.serviceWorker.controller;
 }
 
-async function resolveWispServer() {
+async function resolveWispServer(excludeHost = '') {
     const custom = (localStorage.getItem(STORAGE_KEYS.customWisp) || '').trim();
     if (custom) {
         const u = new URL(custom);
@@ -252,14 +296,16 @@ async function resolveWispServer() {
     }
 
     const last = localStorage.getItem(STORAGE_KEYS.lastWisp);
-    if (last && await testWisp(last, 1800)) {
+    if (last && last !== excludeHost && await testWisp(last, 2000)) {
         return last;
     }
 
-    const candidates = PUBLIC_WISP_HOSTS.map(buildWispUrl);
+    const candidates = PUBLIC_WISP_HOSTS
+        .map(buildWispUrl)
+        .filter(url => url !== excludeHost);
     try {
         const winner = await Promise.any(
-            candidates.map(url => testWisp(url, 2200).then(ok => {
+            candidates.map(url => testWisp(url, 2500).then(ok => {
                 if (!ok) throw new Error('unreachable');
                 return url;
             }))
@@ -268,6 +314,49 @@ async function resolveWispServer() {
         return winner;
     } catch {
         throw new Error('Could not connect to any public Wisp server. Try a custom Wisp URL in Settings.');
+    }
+}
+
+function wrapTransportHeaders(transport) {
+    try {
+        const defaults = [
+            ['user-agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36'],
+            ['sec-ch-ua', '"Chromium";v="130", "Google Chrome";v="130", "Not?A_Brand";v="99"'],
+            ['sec-ch-ua-mobile', '?0'],
+            ['sec-ch-ua-platform', '"Windows"'],
+            ['accept-language', 'en-US,en;q=0.9']
+        ];
+        const origRequest = transport.request.bind(transport);
+        transport.request = async function (url, method, body, headers, signal) {
+            const list = Array.isArray(headers) ? [...headers] : headers ? [...Object.entries(headers)] : [];
+            const seen = new Set(list.map(pair => (Array.isArray(pair) ? pair[0] : '').toLowerCase()));
+            for (const pair of defaults) {
+                if (!seen.has(pair[0])) list.push(pair);
+            }
+            return origRequest(url, method, body, list, signal);
+        };
+    } catch {}
+}
+
+async function probeTunnel(transport, timeoutMs = 3500) {
+    try {
+        await Promise.race([
+            (async () => {
+                if (!transport.ready) await transport.init();
+                const res = await transport.request(
+                    new URL('https://www.gstatic.com/generate_204'),
+                    'GET',
+                    null,
+                    [],
+                    undefined
+                );
+                try { res && res.body && res.body.cancel && res.body.cancel(); } catch {}
+            })(),
+            new Promise((_, reject) => setTimeout(() => reject(new Error('probe timeout')), timeoutMs))
+        ]);
+        return true;
+    } catch {
+        return false;
     }
 }
 
@@ -285,6 +374,42 @@ function buildScramjetPlugins(ctlModule) {
         });
     }
 
+    let noiseSeed = 0;
+    try {
+        const saved = sessionStorage.getItem('_v');
+        if (saved) noiseSeed = parseInt(saved, 36) || 0;
+        else {
+            const arr = new Uint32Array(1);
+            crypto.getRandomValues(arr);
+            noiseSeed = arr[0] >>> 0;
+            sessionStorage.setItem('_v', noiseSeed.toString(36));
+        }
+    } catch {}
+
+    function prng(x) {
+        x = Math.imul(x ^ (x >>> 16), 0x45d9f3b);
+        x = Math.imul(x ^ (x >>> 16), 0x45d9f3b);
+        return ((x ^ (x >>> 16)) >>> 0) / 0x100000000;
+    }
+
+    function markNative(fn, name) {
+        try {
+            const str = 'function ' + (name || fn.name || '') + '() { [native code] }';
+            Object.defineProperty(fn, 'toString', {
+                value: function () { return str; },
+                writable: false,
+                enumerable: false,
+                configurable: true
+            });
+        } catch {}
+    }
+
+    function defineGetter(obj, prop, val) {
+        try {
+            Object.defineProperty(obj, prop, { get: () => val, configurable: true });
+        } catch {}
+    }
+
     class WebRtcRelayPlugin extends ManagedPlugin {
         dependencies = [];
         get name() { return 'wr'; }
@@ -299,7 +424,105 @@ function buildScramjetPlugins(ctlModule) {
                 if (Orig.generateCertificate) {
                     Wrapped.generateCertificate = Orig.generateCertificate.bind(Orig);
                 }
+                markNative(Wrapped, 'RTCPeerConnection');
                 win.RTCPeerConnection = win.webkitRTCPeerConnection = win.mozRTCPeerConnection = Wrapped;
+            }, this);
+        }
+    }
+
+    class CanvasNoisePlugin extends ManagedPlugin {
+        dependencies = [];
+        get name() { return 'cn'; }
+        install(frame) {
+            onPreInit(frame, win => {
+                const ctxProto = win.CanvasRenderingContext2D && win.CanvasRenderingContext2D.prototype;
+                if (!ctxProto) return;
+                const origGetImageData = ctxProto.getImageData;
+                ctxProto.getImageData = function (...args) {
+                    const img = origGetImageData.apply(this, args);
+                    for (let i = 0; i < img.data.length; i += 4) {
+                        const r = prng(noiseSeed ^ (i >>> 2));
+                        if (r < 0.02) img.data[i] = Math.max(0, Math.min(255, img.data[i] + (r < 0.01 ? 1 : -1)));
+                    }
+                    return img;
+                };
+                markNative(ctxProto.getImageData, 'getImageData');
+
+                const canvasProto = win.HTMLCanvasElement && win.HTMLCanvasElement.prototype;
+                if (canvasProto) {
+                    const origToDataURL = canvasProto.toDataURL;
+                    canvasProto.toDataURL = function (...args) {
+                        const ctx = this.getContext && this.getContext('2d');
+                        if (ctx) {
+                            const data = ctx.getImageData(0, 0, this.width, this.height);
+                            ctx.putImageData(data, 0, 0);
+                        }
+                        return origToDataURL.apply(this, args);
+                    };
+                    markNative(canvasProto.toDataURL, 'toDataURL');
+                }
+            }, this);
+        }
+    }
+
+    const SAFE_FONTS = new Set([
+        'Arial', 'Helvetica', 'Times New Roman', 'Times', 'Courier New', 'Courier',
+        'Verdana', 'Georgia', 'Impact', 'Trebuchet MS', 'Comic Sans MS',
+        'sans-serif', 'serif', 'monospace'
+    ]);
+
+    class FontFaceSetPlugin extends ManagedPlugin {
+        dependencies = [];
+        get name() { return 'fs'; }
+        install(frame) {
+            onPreInit(frame, win => {
+                const ffsProto = win.FontFaceSet && win.FontFaceSet.prototype;
+                if (!ffsProto) return;
+                const origCheck = ffsProto.check;
+                ffsProto.check = function (font, ...rest) {
+                    const m = String(font).match(/(?:^|[\s,])["']?([A-Za-z][^"',]*)["']?/);
+                    return SAFE_FONTS.has(m ? m[1].trim() : '') ? true : origCheck.call(this, font, ...rest);
+                };
+                markNative(ffsProto.check, 'check');
+            }, this);
+        }
+    }
+
+    class NativeToStringPlugin extends ManagedPlugin {
+        dependencies = [];
+        get name() { return 'nv'; }
+        install(frame) {
+            onPreInit(frame, win => {
+                const orig = win.Function && win.Function.prototype && win.Function.prototype.toString;
+                if (!orig) return;
+                win.Function.prototype.toString = function () {
+                    if (this.__nc_n) return 'function ' + this.__nc_n + '() { [native code] }';
+                    return orig.call(this);
+                };
+            }, this);
+        }
+    }
+
+    class IdentitySpoofPlugin extends ManagedPlugin {
+        dependencies = [];
+        get name() { return 'id'; }
+        install(frame) {
+            onPreInit(frame, win => {
+                const nav = win.navigator;
+                const scr = win.screen;
+                defineGetter(nav, 'userAgent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36');
+                defineGetter(nav, 'appVersion', '5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36');
+                defineGetter(nav, 'platform', 'Win32');
+                defineGetter(nav, 'hardwareConcurrency', 8);
+                if ('deviceMemory' in nav) defineGetter(nav, 'deviceMemory', 8);
+                defineGetter(nav, 'languages', Object.freeze(['en-US', 'en']));
+                defineGetter(nav, 'language', 'en-US');
+                defineGetter(scr, 'width', 1920);
+                defineGetter(scr, 'height', 1080);
+                defineGetter(scr, 'availWidth', 1920);
+                defineGetter(scr, 'availHeight', 1040);
+                defineGetter(scr, 'colorDepth', 24);
+                defineGetter(scr, 'pixelDepth', 24);
             }, this);
         }
     }
@@ -340,7 +563,14 @@ function buildScramjetPlugins(ctlModule) {
         }
     }
 
-    return [new WebRtcRelayPlugin(), new PopupInterceptPlugin()];
+    return [
+        new WebRtcRelayPlugin(),
+        new CanvasNoisePlugin(),
+        new FontFaceSetPlugin(),
+        new NativeToStringPlugin(),
+        new IdentitySpoofPlugin(),
+        new PopupInterceptPlugin()
+    ];
 }
 
 export class NexusProxy {
@@ -388,14 +618,16 @@ export class NexusProxy {
         const ioUrl = BASE_PATH + 'app/modules/io/index.mjs?v=' + IO_VER;
 
         const [, ioMod] = await Promise.all([
-            loadScriptOnce(rtUrl, () => !!self.$_rt).then(() =>
+            loadScriptOnce(rtUrl, () => !!self.$_rt, '$_rt').then(() =>
                 loadScriptOnce(ctlUrl, () => !!findScramjetController())
             ),
             import(ioUrl)
         ]);
 
         const Epoxy = ioMod.default;
-        const transport = new Epoxy({ wisp: this.wispUrl });
+        let transport = new Epoxy({ wisp: this.wispUrl });
+        wrapTransportHeaders(transport);
+
         const ctlMod = findScramjetController();
         if (!ctlMod || typeof ctlMod.Controller !== 'function') {
             throw new Error('Scramjet controller failed to load.');
@@ -421,16 +653,44 @@ export class NexusProxy {
         ]);
         this.sjController.setTransport(transport);
 
-        navigator.serviceWorker.addEventListener('controllerchange', () => {
+        const syncControllerPort = () => {
             const ctrl = navigator.serviceWorker.controller;
             if (!ctrl || !this.sjController) return;
-            this.sjController.serviceWorkerController = ctrl;
-            this.sjController.guardServiceWorkerRevive = false;
-            if (typeof this.sjController.setupMessagePort === 'function') {
-                this.sjController.setupMessagePort();
-            }
+            try {
+                this.sjController.serviceWorkerController = ctrl;
+                this.sjController.guardServiceWorkerRevive = false;
+                if (typeof this.sjController.setupMessagePort === 'function') {
+                    this.sjController.setupMessagePort();
+                }
+            } catch {}
             syncWorkerFlags();
-        });
+        };
+        navigator.serviceWorker.addEventListener('controllerchange', syncControllerPort);
+        syncControllerPort();
+
+        // Verify Wisp tunnel actually proxies HTTPS; if a cached public Wisp is dead, fail over once.
+        if (!getSettings().customWisp) {
+            setTimeout(async () => {
+                const ok = await probeTunnel(transport);
+                if (!ok && this.sjController) {
+                    const bad = this.wispUrl;
+                    try {
+                        if (localStorage.getItem(STORAGE_KEYS.lastWisp) === bad) {
+                            localStorage.removeItem(STORAGE_KEYS.lastWisp);
+                        }
+                        const alt = await resolveWispServer(bad);
+                        if (alt && alt !== bad) {
+                            this.wispUrl = alt;
+                            const nextTransport = new Epoxy({ wisp: alt });
+                            wrapTransportHeaders(nextTransport);
+                            transport = nextTransport;
+                            this.sjController.setTransport(nextTransport);
+                            this.onStatus('Connected (' + new URL(alt).host + ')');
+                        }
+                    } catch {}
+                }
+            }, 300);
+        }
     }
 
     async _initUltraviolet() {
@@ -481,7 +741,11 @@ export class NexusProxy {
             let frame = this.sjFrames.get(iframe);
             if (!frame) {
                 const plugins = buildScramjetPlugins(findScramjetController());
-                frame = this.sjController.createFrame(iframe, plugins.length ? { plugins } : undefined);
+                try {
+                    frame = this.sjController.createFrame(iframe, plugins.length ? { plugins } : undefined);
+                } catch {
+                    frame = this.sjController.createFrame(iframe, undefined);
+                }
                 this.sjFrames.set(iframe, frame);
             }
             frame.go(target);

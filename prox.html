@@ -377,13 +377,14 @@
       <div id="nexus-hero">
         <h1 id="nexus-wordmark">Nexus</h1>
         <p id="nexus-proxy-label">~ Proxy ~</p>
+        <p id="proxy-error" style="display:none;margin:14px 0 0;padding:8px 14px;border-radius:10px;background:rgba(255,90,90,0.16);border:1px solid rgba(255,110,110,0.45);color:#ffd5d5;font-size:13px;max-width:480px;text-align:center;"></p>
       </div>
       <div id="bookmarks-grid"></div>
     </div>
   </main>
 
   <script type="module">
-    import { NexusProxy, getSettings, saveSettings, decodeProxyFrameUrl } from './app/proxy-engine.mjs';
+    import { NexusProxy, getSettings, saveSettings, decodeProxyFrameUrl, normalizeUrl } from './app/proxy-engine.mjs';
     import { initAsciiEffect } from './app/ascii-effect.mjs';
 
     const BOOKMARKS_KEY = 'nexus-proxy-bookmarks';
@@ -394,6 +395,7 @@
     const viewportEl = document.getElementById('proxy-viewport');
     const homeEl = document.getElementById('proxy-home');
     const proxyLabelEl = document.getElementById('nexus-proxy-label');
+    const proxyErrorEl = document.getElementById('proxy-error');
     const bookmarksGridEl = document.getElementById('bookmarks-grid');
     const urlForm = document.getElementById('proxy-url-form');
     const urlInput = document.getElementById('proxy-url-input');
@@ -506,8 +508,13 @@
         el.className = 'tab-item' + (tab.id === activeTabId ? ' active' : '') + (tab.id === animateTabId ? ' entering' : '');
 
         const fav = document.createElement('img');
-        fav.className = 'tab-favicon' + (tab.isNewTab ? ' mono' : '');
-        fav.src = tab.isNewTab ? 'Assets/Proxy.svg' : (tab.favicon || faviconForUrl(tab.url));
+        if (tab.isLoading) {
+          fav.className = 'tab-favicon';
+          fav.src = 'Assets/loadingRoll.gif';
+        } else {
+          fav.className = 'tab-favicon' + (tab.isNewTab ? ' mono' : '');
+          fav.src = tab.isNewTab ? 'Assets/Proxy.svg' : (tab.favicon || faviconForUrl(tab.url));
+        }
         fav.alt = '';
         fav.onerror = () => {
           fav.src = 'Assets/Proxy.svg';
@@ -543,6 +550,7 @@
       const tab = {
         id: nextTabId++,
         isNewTab: true,
+        isLoading: false,
         showProxyLabel,
         url: '',
         title: 'New Tab',
@@ -550,10 +558,32 @@
         iframe
       };
 
+      const attachFrameListeners = () => {
+        try {
+          const cw = iframe.contentWindow;
+          if (!cw || cw.__nexusBound) return;
+          cw.__nexusBound = true;
+          cw.addEventListener('keydown', handleProxyKeybind, true);
+          cw.addEventListener('beforeunload', () => {
+            if (tab.isNewTab) return;
+            tab.isLoading = true;
+            renderTabs();
+          });
+        } catch {}
+      };
+
       iframe.addEventListener('load', () => {
         if (tab.isNewTab) return;
+        let href = '';
         try {
-          const decoded = decodeProxyFrameUrl(iframe.contentWindow.location.href);
+          href = iframe.contentWindow.location.href || '';
+        } catch {}
+        if (href === 'about:blank') return;
+
+        tab.isLoading = false;
+        attachFrameListeners();
+        try {
+          const decoded = decodeProxyFrameUrl(href);
           if (decoded) {
             tab.url = decoded;
             tab.favicon = faviconForUrl(decoded);
@@ -598,6 +628,7 @@
       if (tabs.length === 1) {
         const only = tabs[0];
         only.isNewTab = true;
+        only.isLoading = false;
         only.url = '';
         only.title = 'New Tab';
         only.favicon = 'Assets/Proxy.svg';
@@ -667,7 +698,7 @@
       }, 100);
     }
 
-    toggleChromeBtn.addEventListener('click', () => {
+    function toggleAutoHideChrome() {
       autoHideEnabled = !autoHideEnabled;
       document.body.classList.toggle('chrome-autohide', autoHideEnabled);
       document.body.classList.remove('chrome-peek');
@@ -677,7 +708,26 @@
       }
       toggleChromeIcon.src = autoHideEnabled ? 'Assets/Down.svg' : 'Assets/Up.svg';
       toggleChromeBtn.title = autoHideEnabled ? 'Pin toolbar' : 'Auto-hide toolbar';
-    });
+    }
+
+    toggleChromeBtn.addEventListener('click', toggleAutoHideChrome);
+
+    function handleProxyKeybind(e) {
+      if (!e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.code === 'KeyT' || e.key === 't' || e.key === 'T') {
+        e.preventDefault();
+        createTab(true, true);
+        urlInput.focus();
+      } else if (e.code === 'KeyW' || e.key === 'w' || e.key === 'W') {
+        e.preventDefault();
+        if (activeTabId != null) closeTab(activeTabId);
+      } else if (e.code === 'Backquote' || e.key === '`') {
+        e.preventDefault();
+        toggleAutoHideChrome();
+      }
+    }
+
+    window.addEventListener('keydown', handleProxyKeybind, true);
 
     topHoverZoneEl.addEventListener('mouseenter', showChromePeek);
     chromeEl.addEventListener('mouseenter', showChromePeek);
@@ -701,11 +751,38 @@
       syncAdblockUI();
       const tab = getActiveTab();
       if (tab && !tab.isNewTab) {
+        tab.isLoading = true;
+        renderTabs();
         setTimeout(() => {
           try { tab.iframe.contentWindow.location.reload(); } catch {}
         }, 30);
       }
     });
+
+    function showProxyError(msg) {
+      if (!proxyErrorEl) return;
+      proxyErrorEl.textContent = msg || 'Proxy connection failed. Please try again.';
+      proxyErrorEl.style.display = msg ? 'block' : 'none';
+    }
+
+    let overlayHidden = false;
+    function hideInitialOverlay() {
+      if (overlayHidden) return;
+      const overlay = document.getElementById('page-fade-overlay');
+      if (!overlay || !overlay.classList.contains('is-loading')) return;
+      overlayHidden = true;
+      overlay.classList.remove('is-loading');
+      overlay.classList.add('fade-out');
+      setTimeout(() => { overlay.style.display = 'none'; }, 380);
+    }
+
+    function hasRedirectStarted(tab) {
+      if (!tab || tab.isNewTab) return false;
+      if (!homeEl.classList.contains('hidden')) return false;
+      if (!tab.iframe.classList.contains('active')) return false;
+      const src = tab.iframe.getAttribute('src') || tab.iframe.src || '';
+      return !!src && src !== 'about:blank';
+    }
 
     // Proxy engine
     const proxy = new NexusProxy();
@@ -713,9 +790,22 @@
     async function navigateActiveTab(query) {
       const tab = getActiveTab();
       if (!tab) return;
+      showProxyError('');
+      const previewTarget = normalizeUrl(query);
+      if (!previewTarget) return;
+
+      tab.isLoading = true;
+      tab.url = previewTarget;
+      try { tab.title = new URL(previewTarget).hostname; } catch { tab.title = previewTarget; }
+      renderTabs();
+
       try {
         const target = await proxy.navigate(tab.iframe, query);
-        if (!target) return;
+        if (!target) {
+          tab.isLoading = false;
+          renderTabs();
+          return;
+        }
         tab.isNewTab = false;
         tab.url = target;
         tab.title = new URL(target).hostname;
@@ -724,9 +814,32 @@
         homeEl.classList.add('hidden');
         tab.iframe.classList.add('active');
         updateBookmarkIcon();
+
+        // If the proxied document already finished loading synchronously/from cache, clear loadingRoll
+        try {
+          const cw = tab.iframe.contentWindow;
+          const doc = tab.iframe.contentDocument;
+          if (cw && cw.location.href !== 'about:blank' && doc && doc.readyState === 'complete') {
+            const decoded = decodeProxyFrameUrl(cw.location.href);
+            if (decoded) {
+              tab.isLoading = false;
+              tab.url = decoded;
+              tab.favicon = faviconForUrl(decoded);
+              urlInput.value = decoded;
+            }
+          }
+        } catch {}
+
         renderTabs();
+        if (hasRedirectStarted(tab)) {
+          hideInitialOverlay();
+        }
       } catch (err) {
         console.error('Proxy navigation error:', err);
+        tab.isLoading = false;
+        renderTabs();
+        hideInitialOverlay();
+        showProxyError(err && err.message ? err.message : 'Failed to load proxy.');
       }
     }
 
@@ -735,7 +848,10 @@
       if (urlInput.value.trim()) navigateActiveTab(urlInput.value);
     });
 
-    document.getElementById('btn-new-tab').addEventListener('click', () => createTab(true, true));
+    document.getElementById('btn-new-tab').addEventListener('click', () => {
+      createTab(true, true);
+      urlInput.focus();
+    });
 
     document.getElementById('btn-back').addEventListener('click', () => {
       const tab = getActiveTab();
@@ -752,6 +868,8 @@
     document.getElementById('btn-reload').addEventListener('click', () => {
       const tab = getActiveTab();
       if (!tab || tab.isNewTab) return;
+      tab.isLoading = true;
+      renderTabs();
       try { tab.iframe.contentWindow.location.reload(); } catch {}
     });
 
@@ -759,6 +877,7 @@
       const tab = getActiveTab();
       if (!tab) return;
       tab.isNewTab = true;
+      tab.isLoading = false;
       tab.url = '';
       tab.title = 'New Tab';
       tab.favicon = 'Assets/Proxy.svg';
@@ -812,16 +931,27 @@
       if (overlay) {
         overlay.classList.remove('fade-out');
         overlay.classList.add('is-loading');
-        setTimeout(() => {
-          overlay.classList.remove('is-loading');
-          overlay.classList.add('fade-out');
-          setTimeout(() => { overlay.style.display = 'none'; }, 380);
-        }, 1000);
       }
-      navigateActiveTab(initialUrl);
+      const initialTab = getActiveTab();
+      // Poll until the New Tab page is hidden and redirect/navigation into the frame has started
+      const checkRedirectTimer = setInterval(() => {
+        if (overlayHidden) {
+          clearInterval(checkRedirectTimer);
+          return;
+        }
+        if (hasRedirectStarted(initialTab)) {
+          clearInterval(checkRedirectTimer);
+          hideInitialOverlay();
+        }
+      }, 50);
+      navigateActiveTab(initialUrl).finally(() => {
+        clearInterval(checkRedirectTimer);
+        hideInitialOverlay();
+      });
     } else {
       proxy.init().catch(err => {
         console.error('Proxy init error:', err);
+        showProxyError(err && err.message ? err.message : 'Failed to initialize proxy.');
       });
     }
   </script>

@@ -29,8 +29,14 @@ self.addEventListener("message", function (event) {
     var data = event.data || {};
     if (data.type === "nocturne-adblock") {
         self.__nocAdblock = !!data.on;
-        if (self.__nocAdblock && !__nocAbState.engine) {
-            try { __nocAbLoad(); } catch (e) {}
+        if (self.__nocAdblock && !__nocAbState.engine && !__nocAbState.loading) {
+            // Defer heavy 5.4MB rulebook deserialization slightly so initial page
+            // navigation isn't stalled on low-end devices (short host list runs meanwhile).
+            setTimeout(function () {
+                if (self.__nocAdblock && !__nocAbState.engine) {
+                    try { __nocAbLoad(); } catch (e) {}
+                }
+            }, 1500);
         }
     }
 });
