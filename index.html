@@ -567,6 +567,10 @@ body.chrome-autohide .online-users-bubble {
         const next = localStorage.getItem(ADBLOCK_KEY) === '0';
         localStorage.setItem(ADBLOCK_KEY, next ? '1' : '0');
         syncAdblockUI();
+        try {
+            const sw = navigator.serviceWorker && navigator.serviceWorker.controller;
+            if (sw) sw.postMessage({ type: 'nocturne-adblock', on: next });
+        } catch (e) {}
     });
     window.addEventListener('storage', syncAdblockUI);
 

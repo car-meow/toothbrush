@@ -699,6 +699,12 @@
       const next = !getSettings().adblock;
       saveSettings({ adblock: next });
       syncAdblockUI();
+      const tab = getActiveTab();
+      if (tab && !tab.isNewTab) {
+        setTimeout(() => {
+          try { tab.iframe.contentWindow.location.reload(); } catch {}
+        }, 30);
+      }
     });
 
     // Proxy engine
