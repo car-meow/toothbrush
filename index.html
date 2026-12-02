@@ -1,4 +1,4 @@
-<!-- nexus-version: 4.48.1 -->
+<!-- nexus-version: 4.48.2 -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -241,7 +241,7 @@ body.chrome-autohide .online-users-bubble {
 
 <div class="nexus-version-container" style="pointer-events: auto !important;">
     <button id="nexus-updates-button" class="nexus-version-tag nexus-updates-button" type="button" aria-label="Nexus Updates" aria-haspopup="dialog" aria-controls="nexus-updates-overlay" aria-expanded="false">
-        <span class="nexus-version-label">v4.48.1</span>
+        <span class="nexus-version-label">v4.48.2</span>
         <b id="nexus-updates-badge" class="nexus-updates-badge" aria-hidden="true" hidden></b>
     </button>
 </div>
@@ -374,6 +374,12 @@ body.chrome-autohide .online-users-bubble {
             </section>
             <section id="nexus-updates-panel-ai" class="nexus-updates-panel nexus-updates-empty" role="tabpanel" aria-labelledby="nexus-updates-tab-ai" data-update-panel="ai" hidden>No updates in this section yet.</section>
             <section id="nexus-updates-panel-proxy" class="nexus-updates-panel" role="tabpanel" aria-labelledby="nexus-updates-tab-proxy" data-update-panel="proxy" hidden>
+                <div class="nexus-update-release">
+                    <div class="nexus-update-version"><span>v4.48.2</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
+                    <ul class="nexus-update-list">
+                        <li class="nexus-update-entry" data-update-notification="v4.48.2-proxy-youtube-http2-fix"><div class="nexus-update-entry-heading"><h3>YouTube &amp; HTTP/2 proxy fix</h3><span class="nexus-update-category-label is-bugfix">BUGFIX</span></div><p>Fixed an HTTP/2 protocol error in the proxy transport that prevented YouTube and other strict HTTP/2 sites from loading. Requests now sanitize HTTP/2-incompatible headers and automatically fall back to HTTP/1.1 when an HTTP/2 stream reset occurs.</p></li>
+                    </ul>
+                </div>
                 <div class="nexus-update-release">
                     <div class="nexus-update-version"><span>v4.48.1</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
                     <ul class="nexus-update-list">

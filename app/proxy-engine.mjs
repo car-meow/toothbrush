@@ -6,7 +6,7 @@ const BASE_PATH = BASE_URL.pathname; // '/' or '/toothbrush/'
 
 const SJ_VER = '8';
 const CTL_VER = '8.8e29';
-const IO_VER = '3';
+const IO_VER = '4';
 
 const PUBLIC_WISP_HOSTS = [
     'ao.soccer',
