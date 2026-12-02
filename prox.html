@@ -3,7 +3,25 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Nexus Proxy</title>
+<title>New Tab</title>
+<link rel="icon" id="dynamic-favicon" type="image/png" href="Assets/newtab.png">
+<link rel="shortcut icon" type="image/png" href="Assets/newtab.png">
+<script>
+  (function () {
+    try {
+      var mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+      var iconEl = document.getElementById('dynamic-favicon');
+      var update = function (dark) {
+        if (iconEl) iconEl.href = dark ? 'Assets/newtabLight.png' : 'Assets/newtab.png';
+      };
+      if (mq) {
+        update(mq.matches);
+        if (mq.addEventListener) mq.addEventListener('change', function (e) { update(e.matches); });
+        else if (mq.addListener) mq.addListener(function (e) { update(e.matches); });
+      }
+    } catch (e) {}
+  })();
+</script>
 <style>
   /* Minimal structural layout — ready for custom Nexus styling */
   *, *::before, *::after { box-sizing: border-box; }

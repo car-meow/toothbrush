@@ -173,7 +173,14 @@
             proxyBtn.onclick = () => {
                 const win = window.open('about:blank', '_blank');
                 if (win) {
-                    win.document.title = "GUST Browser";
+                    const isDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+                    const iconHref = new URL(isDark ? 'Assets/newtabLight.png' : 'Assets/newtab.png', window.location.href).href;
+                    win.document.title = "New Tab";
+                    const link = win.document.createElement('link');
+                    link.rel = 'icon';
+                    link.type = 'image/png';
+                    link.href = iconHref;
+                    win.document.head.appendChild(link);
                     win.document.body.style.margin = '0';
                     win.document.body.style.padding = '0';
                     win.document.body.style.overflow = 'hidden';
