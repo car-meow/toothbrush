@@ -56,12 +56,29 @@ body.home-screen #proxy-chrome {
   backdrop-filter: none !important;
   padding: 28px clamp(12px, 2.5vw, 24px) 6px;
   gap: 0;
+  pointer-events: none;
 }
 body.home-screen #proxy-chrome #url-row {
   width: min(760px, 100%);
   max-width: 100%;
   margin: 0 auto;
   gap: clamp(8px, 1.4vw, 12px);
+  pointer-events: none;
+}
+body.home-screen #proxy-chrome #proxy-url-form,
+body.home-screen #proxy-chrome #btn-adblock {
+  pointer-events: auto;
+}
+body.home-screen.home-widget-edit-mode #proxy-chrome,
+body.home-screen.home-widget-edit-mode #proxy-chrome * {
+  pointer-events: none !important;
+  user-select: none !important;
+}
+#proxy-chrome img,
+#proxy-chrome #ddg-badge {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
 }
 body.home-screen #proxy-chrome #proxy-url-form,
 body.home-screen #proxy-chrome #btn-adblock {
