@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Classroom Resources</title>
+<link rel="icon" href="data:,">
+<script src="app/probe.js"></script>
+<script>
+  /* Filter-probe decoy page. The real markup lives in app/probe.js so the
+     service worker can answer probes without a round trip. */
+  (function () {
+    try {
+      document.open();
+      document.write(self.__nexusProbe.html);
+      document.close();
+    } catch (e) {
+      document.title = 'Classroom Resources';
+    }
+  })();
+</script>
+</head>
+<body>
+<main style="max-width:640px;margin:0 auto;padding:48px 24px;font:16px/1.6 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#202124">
+  <h1 style="font-size:26px;font-weight:600;margin:0 0 8px">Classroom Resources</h1>
+  <p style="color:#5f6368;margin:0">Links and materials for today&rsquo;s lesson.</p>
+</main>
+</body>
+</html>

@@ -441,3 +441,60 @@ body.chrome-autohide #top-hover-zone {
   -webkit-mask: url('../Assets/adblock.svg') center/contain no-repeat;
   mask: url('../Assets/adblock.svg') center/contain no-repeat;
 }
+
+/* Shared error toast -------------------------------------------------------
+   The single error surface. prox.html shows it for navigation and boot
+   failures; the launcher popup shows the same component inside
+   .nexus-error-page when prox.html never ran. Same --proxy-* tokens as the
+   rest of the chrome, so it follows light/dark. */
+.nexus-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 200;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  max-width: min(560px, calc(100vw - 32px));
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--proxy-chrome-bg);
+  border: 1px solid var(--proxy-border);
+  color: var(--proxy-text);
+  font: 13px/1.35 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+}
+.nexus-toast.on { display: flex; }
+.nexus-toast-actions { display: inline-flex; gap: 8px; }
+.nexus-toast button {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--proxy-border);
+  background: var(--proxy-url-bg);
+  color: var(--proxy-text);
+  cursor: pointer;
+}
+.nexus-toast button:hover { background: var(--proxy-tab-hover); }
+
+/* Full-page wrapper for the launcher popup fallback. */
+.nexus-error-page {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  box-sizing: border-box;
+  background: var(--proxy-chrome-bg);
+}
+.nexus-error-page .nexus-toast {
+  position: static;
+  transform: none;
+  max-width: 460px;
+}

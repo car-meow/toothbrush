@@ -7,11 +7,13 @@ const BASE_PATH = BASE_URL.pathname; // '/' or '/toothbrush/'
 const SJ_VER = '8';
 const CTL_VER = '8.8e29';
 const IO_VER = '4';
+// Fallback sources for the Scramjet runtime scripts, tried in order after the
+// local copy. raw.githubusercontent is deliberately absent: it serves JS as
+// text/plain with nosniff, so a <script> tag refuses to execute it.
 const SCRAMJET_SCRIPT_MIRRORS = [
     'https://cdn.jsdelivr.net/gh/devmidnightst/noc-cdn@main/',
-    'https://raw.githubusercontent.com/devmidnightst/noc-cdn/main/',
     'https://cdn.statically.io/gh/devmidnightst/noc-cdn/main/',
-    'https://raw.githack.com/devmidnightst/noc-cdn/main/'
+    'https://cdn.jsdelivr.net/gh/car-meow/toothbrush@main/'
 ];
 
 const PUBLIC_WISP_HOSTS = [
@@ -28,6 +30,20 @@ const STORAGE_KEYS = {
     customWisp: 'nexus-proxy-wisp',
     lastWisp: 'nexus-proxy-wisp-last'
 };
+
+// Diagnostics bus. prox.html owns the buffer and the panel; this only appends,
+// so the engine works whether or not the diagnostic UI is present.
+function diag(kind, msg, extra) {
+    try {
+        const list = self.__nexusDiagEvents || (self.__nexusDiagEvents = []);
+        list.push({ t: Date.now(), kind, msg: String(msg), extra: extra || undefined });
+        if (list.length > 250) list.splice(0, list.length - 250);
+    } catch {}
+}
+
+function hostOfUrl(url) {
+    try { return new URL(url).host.toLowerCase(); } catch { return ''; }
+}
 
 // Base64-XOR codec matching app/proxy-path.js
 function encodeB64Xor(url) {
@@ -138,10 +154,13 @@ function loadScriptOnce(src, checkGlobal, fallbacks = [], lockName = '') {
         let index = 0;
         const tryNext = () => {
             if (index >= sources.length) {
+                diag('asset', 'all sources failed ' + src);
                 reject(new Error('Failed to load Scramjet script: ' + src));
                 return;
             }
             const source = sources[index++];
+            const startedAt = Date.now();
+            diag('asset', 'load ' + source, { attempt: index });
             const el = document.createElement('script');
             el.src = source;
             el.async = true;
@@ -150,15 +169,19 @@ function loadScriptOnce(src, checkGlobal, fallbacks = [], lockName = '') {
             }
             const timer = setTimeout(() => {
                 el.onload = el.onerror = null;
+                diag('asset', 'timeout ' + source, { attempt: index, ms: Date.now() - startedAt });
                 tryNext();
-            }, 7000);
+            }, source === src ? 6000 : 4000);
             el.onload = () => {
                 clearTimeout(timer);
-                if (!checkGlobal || checkGlobal()) finish();
+                const ready = !checkGlobal || !!checkGlobal();
+                diag('asset', (ready ? 'loaded ' : 'loaded without global ') + source, { ms: Date.now() - startedAt });
+                if (ready) finish();
                 else tryNext();
             };
             el.onerror = () => {
                 clearTimeout(timer);
+                diag('asset', 'error ' + source, { ms: Date.now() - startedAt });
                 tryNext();
             };
             document.head.appendChild(el);
@@ -202,8 +225,11 @@ function testWisp(url, timeoutMs = 2000) {
 }
 
 function buildWispUrl(host) {
-    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    return `${proto}//${host}/wisp/`;
+    // The public relays are TLS-only: ws:// gets a 3xx redirect, and a browser
+    // does not complete a WebSocket handshake across that redirect. This page
+    // is normally https, but a http:// origin (LAN IP, local test) would fail
+    // every relay with only a redirect to show for it.
+    return `wss://${host}/wisp/`;
 }
 
 export function getSettings() {
@@ -312,14 +338,21 @@ async function resolveWispServer(excludeHost = '') {
         if (u.protocol !== 'wss:' && u.protocol !== 'ws:') {
             throw new Error('Custom Wisp URL must start with wss:// or ws://');
         }
+        const t0 = Date.now();
         const ok = await testWisp(custom, 3000);
+        diag('wisp', (ok ? 'ok ' : 'fail ') + custom, { ms: Date.now() - t0, custom: true });
         if (!ok) throw new Error('Custom Wisp server did not respond: ' + custom);
         return custom;
     }
 
+    // excludeHost is a hostname, so compare hosts rather than raw URLs.
+    const excluded = String(excludeHost || '').toLowerCase();
     const last = localStorage.getItem(STORAGE_KEYS.lastWisp);
-    if (last && last !== excludeHost && await testWisp(last, 2000)) {
-        return last;
+    if (last && hostOfUrl(last) !== excluded) {
+        const t0 = Date.now();
+        const ok = await testWisp(last, 2500);
+        diag('wisp', (ok ? 'ok ' : 'fail ') + last, { ms: Date.now() - t0, last: true });
+        if (ok) return last;
     }
 
     const hosts = [...PUBLIC_WISP_HOSTS];
@@ -329,7 +362,7 @@ async function resolveWispServer(excludeHost = '') {
     }
     const candidates = hosts
         .map(buildWispUrl)
-        .filter(url => url !== last && url !== excludeHost);
+        .filter(url => url !== last && hostOfUrl(url) !== excluded);
     if (!candidates.length) {
         throw new Error('Could not connect to any public Wisp server. Try a custom Wisp URL in Settings.');
     }
@@ -337,7 +370,11 @@ async function resolveWispServer(excludeHost = '') {
     return new Promise((resolve, reject) => {
         let remaining = candidates.length;
         for (const url of candidates) {
-            testWisp(url, 2000).then(ok => {
+            // 3s, not 2s: a managed network can need longer than 2s for a
+            // WebSocket handshake, and a false negative skips a working relay.
+            const t0 = Date.now();
+            testWisp(url, 3000).then(ok => {
+                diag('wisp', (ok ? 'ok ' : 'fail ') + url, { ms: Date.now() - t0 });
                 if (ok) {
                     try { localStorage.setItem(STORAGE_KEYS.lastWisp, url); } catch {}
                     resolve(url);
@@ -430,6 +467,10 @@ export class NexusProxy {
         this.sjFrames = new WeakMap();
         this.bmConnection = null;
         this._initPromise = null;
+        this.Epoxy = null;
+        this.lastHealth = null;
+        this.needsHealth = false;
+        this._healthPromise = null;
     }
 
     async init(forceReconnect = false) {
@@ -443,11 +484,16 @@ export class NexusProxy {
 
     async _boot() {
         this.mode = getSettings().mode;
+        diag('boot', 'mode ' + this.mode);
         this.onStatus('Starting Service Worker...');
+        const t0 = Date.now();
         const swController = await ensureServiceWorker();
+        diag('boot', 'service worker ready', { ms: Date.now() - t0, script: swController.scriptURL });
 
         this.onStatus('Connecting to Wisp relay...');
         this.wispUrl = await resolveWispServer();
+        this.lastHealth = { at: Date.now(), ok: true, wisp: this.wispUrl, ms: 0 };
+        diag('boot', 'transport selected: ' + this.wispUrl);
         if (this.mode === 'exp') {
             this.onStatus('Loading Scramjet runtime...');
             await this._initScramjet(swController);
@@ -455,6 +501,7 @@ export class NexusProxy {
             this.onStatus('Connected (' + new URL(this.wispUrl).host + ')');
             await this._initUltraviolet();
         }
+        diag('boot', 'proxy ready');
         return this.wispUrl;
     }
 
@@ -464,7 +511,10 @@ export class NexusProxy {
         const injUrl = BASE_PATH + 'edu/core/controller.inject.js?v=' + CTL_VER;
         const wasmUrl = BASE_PATH + 'edu/res/rt.wasm?v=' + SJ_VER;
         const ioUrl = BASE_PATH + 'app/modules/io/index.mjs?v=' + IO_VER;
+        diag('asset', 'runtime paths', { rt: rtUrl, ctl: ctlUrl, inject: injUrl, wasm: wasmUrl, io: ioUrl });
 
+        const importStartedAt = Date.now();
+        diag('asset', 'import ' + ioUrl);
         const [, ioMod] = await Promise.all([
             loadScriptOnce(
                 rtUrl,
@@ -480,8 +530,10 @@ export class NexusProxy {
             ),
             import(ioUrl)
         ]);
+        diag('asset', 'imported ' + ioUrl, { ms: Date.now() - importStartedAt });
 
         const Epoxy = ioMod.default;
+        this.Epoxy = Epoxy;
         const transport = new Epoxy({ wisp: this.wispUrl });
 
         const ctlMod = findScramjetController();
@@ -508,6 +560,7 @@ export class NexusProxy {
             new Promise((_, reject) => setTimeout(() => reject(new Error('Scramjet init timeout')), 10000))
         ]);
         this.sjController.setTransport(transport);
+        diag('boot', 'scramjet controller ready');
 
         const syncControllerPort = () => {
             const ctrl = navigator.serviceWorker.controller;
@@ -529,7 +582,9 @@ export class NexusProxy {
     async _initUltraviolet() {
         const netMod = await import(BASE_PATH + 'app/modules/net/index.mjs');
         const BareMuxConnection = netMod._NMC || netMod.BareMuxConnection || netMod.default;
-        this.bmConnection = new BareMuxConnection(BASE_PATH + 'app/worker.js');
+        if (!this.bmConnection) {
+            this.bmConnection = new BareMuxConnection(BASE_PATH + 'app/worker.js');
+        }
 
         const ioUrl = BASE_PATH + 'app/modules/io/index.mjs?v=' + IO_VER;
         const transportCode = `
@@ -563,6 +618,60 @@ export class NexusProxy {
         `;
 
         await this.bmConnection.setManualTransport(transportCode, [{ wisp: this.wispUrl }]);
+        diag('boot', 'ultraviolet transport ready');
+    }
+
+    // Exp-mode transport health check: a single Wisp handshake with a deadline.
+    // Used by the watchdog and by the periodic poll in prox.html.
+    async checkTransport(timeoutMs = 2500) {
+        if (!this.wispUrl) return false;
+        if (this._healthPromise) return this._healthPromise;
+        this._healthPromise = (async () => {
+            const t0 = Date.now();
+            const ok = await testWisp(this.wispUrl, timeoutMs);
+            const ms = Date.now() - t0;
+            this.lastHealth = { at: Date.now(), ok, wisp: this.wispUrl, ms };
+            diag('health', (ok ? 'ok ' : 'FAILED ') + this.wispUrl, { ms });
+            return ok;
+        })().finally(() => { this._healthPromise = null; });
+        return this._healthPromise;
+    }
+
+    async _applyTransport() {
+        if (this.mode === 'exp') {
+            if (!this.sjController || !this.Epoxy) {
+                throw new Error('The Scramjet runtime is not ready.');
+            }
+            this.sjController.setTransport(new this.Epoxy({ wisp: this.wispUrl }));
+            return;
+        }
+        await this._initUltraviolet();
+    }
+
+    // Replace the transport with the next Wisp that answers. Only reports
+    // failure when every candidate is unreachable.
+    async reconnect() {
+        const failedHost = hostOfUrl(this.wispUrl);
+        diag('health', 'reconnecting, excluding ' + (failedHost || 'none'));
+        const next = await resolveWispServer(failedHost);
+        if (next === this.wispUrl) throw new Error('No alternate Wisp relay responded.');
+        this.wispUrl = next;
+        await this._applyTransport();
+        this.lastHealth = { at: Date.now(), ok: true, wisp: next, ms: 0 };
+        diag('health', 'transport replaced: ' + next);
+        return next;
+    }
+
+    async ensureHealth() {
+        if (!this.wispUrl) return false;
+        if (await this.checkTransport()) return true;
+        try {
+            await this.reconnect();
+            return true;
+        } catch (err) {
+            diag('health', 'reconnect failed: ' + (err && err.message ? err.message : err));
+            return false;
+        }
     }
 
     async navigate(iframe, input) {
@@ -570,6 +679,14 @@ export class NexusProxy {
         if (!target) return '';
         await this.init();
 
+        // Only pay for a health check after a failure or a dropped transport.
+        if (this.mode === 'exp' && this.needsHealth) {
+            this.needsHealth = false;
+            const ok = await this.ensureHealth();
+            if (!ok) throw new Error('The proxy transport is not responding. Retry, or open Diagnostics.');
+        }
+
+        diag('nav', 'navigate ' + target, { mode: this.mode });
         if (this.mode === 'exp') {
             let frame = this.sjFrames.get(iframe);
             if (!frame) {

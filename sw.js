@@ -1,5 +1,5 @@
-// nexus-version: 4.48.5
-const CACHE_NAME = 'nexus-cache-v71';
+// nexus-version: 4.49.0
+const CACHE_NAME = 'nexus-cache-v72';
 self.__NEXUS_BASE = new URL('./', self.location).pathname;
 
 // Proxy middleware & dual-engine (Scramjet + Ultraviolet) imports
@@ -8,6 +8,8 @@ importScripts(
     './app/adblock-engine.js',
     './app/adblock.js',
     './app/proxy-escape.js',
+    './app/probe.js',
+    './app/proxy-errors.js',
     './app/proxy-cache.js',
     './app/proxy-priority.js',
     './edu/core/controller.sw.js?v=8.8e29',
@@ -16,6 +18,9 @@ importScripts(
     './app/settings.js',
     './app/modules/core/s.js'
 );
+
+// Single owner for the busy/error strings, shared with prox.html.
+const ERR = self.__nexusProxyErrors;
 
 // Initialize Ultraviolet SW instance (Standard mode)
 let _uvSw = null;
@@ -60,15 +65,15 @@ function __nocSwWait(e) {
 function __nocSwBusy(e) {
     const h = { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' };
     if (e.request.mode !== 'navigate') {
-        return new Response('Still connecting. Try that page again.', { status: 503, headers: h });
+        return new Response(ERR.BUSY + '. Try that page again.', { status: 503, headers: h });
     }
     return new Response(
         '<!doctype html><meta charset=utf-8><title>Connecting</title>' +
         '<body style="background:#0b0a14;color:#cfcfe6;font:14px system-ui,sans-serif;padding:24px">' +
-        'Still connecting. Retrying...' +
+        ERR.BUSY + '. Retrying...' +
         '<script>try{var k="noc-sc-retry",v=(sessionStorage.getItem(k)||"0|0").split("|"),n=+v[0];' +
         'if(Date.now()-(+v[1])>60000)n=0;if(n<3){sessionStorage.setItem(k,(n+1)+"|"+Date.now());' +
-        'setTimeout(function(){location.reload()},1500)}else{document.body.textContent="Still connecting. Try that page again."}}catch(x){}<\/script>',
+        'setTimeout(function(){location.reload()},1500)}else{document.body.textContent="' + ERR.BUSY + '. Try that page again."}}catch(x){}<\/script>',
         { status: 503, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } }
     );
 }
@@ -197,6 +202,49 @@ const ASSETS_TO_CACHE = [
     './Assets/performanceBGlight.jpg'
 ];
 
+// CDN mirror used only when the local copy of a runtime asset is slow or missing.
+// NOTE: this is a branch URL, so jsDelivr may serve a copy up to its cache TTL
+// behind the deploy. The runtime files are version-checked against each other,
+// so a stale mix surfaces as a visible boot error rather than silent corruption;
+// pin @main to a commit SHA here if that ever becomes a problem.
+const CDN_BASE = 'https://cdn.jsdelivr.net/gh/car-meow/toothbrush@main/';
+
+function diagToClients(kind, msg, extra) {
+    try {
+        self.clients.matchAll({ includeUncontrolled: true }).then(list => {
+            for (const c of list) {
+                c.postMessage({ type: 'nexus-diag', kind, msg, extra: extra || null });
+            }
+        }).catch(() => {});
+    } catch (err) {}
+}
+
+// Fetch with a hard deadline. TLS-inspecting filters can stall a request
+// indefinitely, and a stall never fires onerror, so a timer is the only signal.
+function fetchWithDeadline(request, ms) {
+    return new Promise(resolve => {
+        let settled = false;
+        const done = value => {
+            if (settled) return;
+            settled = true;
+            resolve(value);
+        };
+        const controller = new AbortController();
+        const timer = setTimeout(() => {
+            try { controller.abort(); } catch (err) {}
+            done(null);
+        }, ms);
+        fetch(request, { signal: controller.signal }).then(res => {
+            clearTimeout(timer);
+            if (res && res.ok) done(res);
+            else done(null);
+        }).catch(() => {
+            clearTimeout(timer);
+            done(null);
+        });
+    });
+}
+
 const PROXY_CORE_ASSETS = [
     './prox.html',
     './app/proxy-engine.mjs',
@@ -211,14 +259,20 @@ const PROXY_CORE_ASSETS = [
     './Assets/Proxy.svg'
 ];
 
-// Install Event - Activate immediately without blocking on 100+ game assets
+// Install Event - Activate immediately without blocking on 100+ game assets.
+// Every pre-cache entry gets its own deadline: one stalled response would
+// otherwise hold install open forever, the worker would never activate, and
+// the fetch-handler CDN fallback below could never run at all.
 self.addEventListener('install', event => {
     self.skipWaiting();
     event.waitUntil(
-        caches.open(CACHE_NAME)
-            .then(cache => Promise.allSettled(
-                PROXY_CORE_ASSETS.map(url => cache.add(url).catch(() => {}))
-            ))
+        caches.open(CACHE_NAME).then(cache => {
+            const addWithDeadline = url => Promise.race([
+                cache.add(url).catch(() => {}),
+                new Promise(resolve => setTimeout(resolve, 5000))
+            ]);
+            return Promise.allSettled(PROXY_CORE_ASSETS.map(addWithDeadline));
+        })
     );
 });
 
@@ -286,6 +340,20 @@ self.addEventListener('fetch', event => {
     const url = new URL(event.request.url);
     if (!url.protocol.startsWith('http')) return;
 
+    // Filter-probe decoy: a classroom filter framing the proxy from a known
+    // probe host gets an ordinary page instead of the proxy app. `?__probe=1`
+    // on a navigation forces the same page, for manual checks.
+    const probe = self.__nexusProbe;
+    if (probe && event.request.mode === 'navigate') {
+        if (url.searchParams.has('__probe') || probe.matches(event.request.referrer)) {
+            event.respondWith(new Response(probe.html, {
+                status: 200,
+                headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }
+            }));
+            return;
+        }
+    }
+
     const isProxy = url.origin === self.location.origin &&
         self.__nocIsProxyPath && self.__nocIsProxyPath(url.pathname);
 
@@ -309,7 +377,7 @@ self.addEventListener('fetch', event => {
                 try {
                     return await _uvSw.fetch(event);
                 } catch (err) {
-                    return new Response('Could not load that page.', {
+                    return new Response(ERR.FAILED + '.', {
                         status: 502,
                         headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }
                     });
@@ -322,6 +390,15 @@ self.addEventListener('fetch', event => {
             if (!ok) return __nocSwBusy(event);
 
             const rc = __nocRc();
+            // A routed request that never settles is the one failure mode a
+            // completed-resource observer cannot see. Report (do not abort) it
+            // after 5s so the diagnostics panel can name it.
+            const stuckTimer = setTimeout(() => {
+                diagToClients('stuck', 'still pending after 5s: ' + url.pathname, {
+                    host: url.host,
+                    search: url.search.slice(0, 80)
+                });
+            }, 5000);
             try {
                 const run = () => self.__nocPrioritize
                     ? self.__nocPrioritize(event, () => rc.route(event))
@@ -333,10 +410,12 @@ self.addEventListener('fetch', event => {
                     ? self.__nocCosmetic(event.request, res)
                     : res;
             } catch (err) {
-                return new Response('Could not load that page.', {
+                return new Response(ERR.FAILED + '.', {
                     status: 502,
                     headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }
                 });
+            } finally {
+                clearTimeout(stuckTimer);
             }
         })());
         return;
@@ -374,22 +453,39 @@ self.addEventListener('fetch', event => {
         return;
     }
 
-    // Cache-first for versioned proxy runtime files (prevents blocking sync XHR on rt.wasm)
+    // Cache-first for versioned proxy runtime files (prevents blocking sync XHR on rt.wasm).
+    // A miss is raced against a 6s deadline and then answered from the CDN mirror, so a
+    // stalled local fetch cannot hold up the controller, the inject script or rt.wasm.
     if (url.origin === self.location.origin &&
         (url.pathname.includes('/edu/') || url.pathname.includes('/app/modules/')) &&
         url.search.includes('v=')) {
-        event.respondWith(
-            caches.match(event.request).then(cached => {
-                if (cached) return cached;
-                return fetch(event.request).then(networkResponse => {
-                    if (networkResponse && networkResponse.status === 200) {
-                        const copy = networkResponse.clone();
-                        caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy));
-                    }
-                    return networkResponse;
-                });
-            })
-        );
+        event.respondWith((async () => {
+            const cached = await caches.match(event.request).catch(() => null);
+            if (cached) return cached;
+
+            const fresh = await fetchWithDeadline(event.request, 6000);
+            if (fresh) {
+                const copy = fresh.clone();
+                caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy)).catch(() => {});
+                return fresh;
+            }
+
+            const rel = url.pathname.slice(self.__NEXUS_BASE.length);
+            const mirror = CDN_BASE + rel + url.search;
+            diagToClients('cdn', 'local asset stalled or missing, using CDN', { path: rel });
+            const alt = await fetchWithDeadline(new Request(mirror), 8000);
+            if (alt) {
+                const copy = alt.clone();
+                caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy)).catch(() => {});
+                return alt;
+            }
+
+            diagToClients('cdn', 'asset unavailable locally and on CDN', { path: rel });
+            return new Response('Proxy asset unavailable.', {
+                status: 504,
+                headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }
+            });
+        })());
         return;
     }
 

@@ -562,6 +562,45 @@ body.chrome-autohide .online-users-bubble {
         const base = window.location.href.substring(0, window.location.href.lastIndexOf('/') + 1);
         iframe.src = query ? `${base}prox.html?url=${encodeURIComponent(query)}` : `${base}prox.html`;
         win.document.body.appendChild(iframe);
+
+        // If prox.html's module graph never runs (blocked or stalled before it
+        // could boot) the popup would stay blank forever. prox.html sets this
+        // flag as soon as its module starts; otherwise show a retry here.
+        const openedAt = Date.now();
+        const watchdog = setInterval(() => {
+            if (win.closed || win.__nexusProxyAlive) {
+                clearInterval(watchdog);
+                return;
+            }
+            if (Date.now() - openedAt < 18000) return;
+            clearInterval(watchdog);
+            try {
+                const doc = win.document;
+                doc.body.innerHTML = '';
+                // The same stylesheet and toast component as the proxy page, so
+                // this fallback is not a second error surface.
+                const css = doc.createElement('link');
+                css.rel = 'stylesheet';
+                css.href = new URL('app/proxy-chrome.css', window.location.href).href;
+                doc.head.appendChild(css);
+                const page = doc.createElement('div');
+                page.className = 'nexus-error-page';
+                const toast = doc.createElement('div');
+                toast.className = 'nexus-toast on';
+                toast.textContent = 'The proxy tab did not start. Its code may have been blocked before it could load.';
+                const retry = doc.createElement('button');
+                retry.type = 'button';
+                retry.textContent = 'Retry';
+                // Retry the proxy page itself, not the launcher behind it.
+                retry.onclick = () => {
+                    try { win.location.href = iframe.src; }
+                    catch (e) { location.reload(); }
+                };
+                toast.appendChild(retry);
+                page.appendChild(toast);
+                doc.body.appendChild(page);
+            } catch (e) {}
+        }, 1000);
     }
 
     urlForm.addEventListener('submit', e => {
