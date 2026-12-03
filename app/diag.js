@@ -67,21 +67,44 @@
       var d = Date.now() - ts;
       return d < 1000 ? 'now' : (d < 60000 ? Math.round(d / 1000) + 's' : Math.round(d / 60000) + 'm');
     }
-    function frameInfo() {
+    // One inspector pass per refresh: innerText, media rects and hit-testing
+    // are not free on a low-end device.
+    function frameSnapshot() {
       try {
         var t = document.querySelector('.proxy-frame.active');
-        if (!t) return 'no active frame';
-        var doc = t.contentDocument;
-        // textContent, not innerText: this runs on a timer and innerText forces
-        // layout inside the proxied document.
-        var text = doc && doc.body ? (doc.body.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 90) : '';
-        return (doc && doc.readyState || '?') + ' | ' + (doc && doc.title || '') + ' | ' + (text || '(empty)');
+        if (!t) return { info: 'no active frame', paint: null };
+        var I = window.__nexusInspectFrame;
+        if (!I) return { info: 'inspector missing', paint: null };
+        var i = I(t);
+        if (!i.readable) return { info: i.error || 'frame unreadable', paint: null };
+        return {
+          info: i.ready + ' | ' + (i.title || '(no title)') + ' | text ' + i.text +
+            ' | media ' + i.media + ' | ' + (i.blank ? 'BLANK' : 'content') +
+            ' | ' + (i.href || '').slice(0, 90),
+          paint: { paint: i.paint, doc: i.doc, hit: i.hit, frameCovers: i.frameCovers }
+        };
       } catch (e) {
-        return 'frame unreadable: ' + e.message;
+        return { info: 'frame unreadable: ' + e.message, paint: null };
       }
+    }
+    function fmtPaint(p) {
+      if (!p) return 'none';
+      if (p.error) return p.error;
+      var a = p.paint || {};
+      var d = p.doc || {};
+      var h = d.html || {};
+      var b = d.body || {};
+      return (a.rect || '?') + ' | ' + (a.display || '?') + '/' + (a.visibility || '?') + '/' + (a.opacity || '?') +
+        ' | top ' + (a.top || '?') + ' | hiddenBy ' + (a.hiddenBy || 'none') +
+        ' | html ' + (h.display || '?') + '/' + (h.visibility || '?') + '/' + (h.opacity || '?') +
+        ' | body ' + (b.display || '?') + '/' + (b.visibility || '?') + '/' + (b.opacity || '?') +
+        ' | hit ' + (p.hit || '?') +
+        ' | covers ' + (a.covers && a.covers.length ? a.covers.map(function (c) { return c.el; }).join(',') : 'none') +
+        ' | frame covers ' + (p.frameCovers && p.frameCovers.length ? p.frameCovers.map(function (c) { return c.el; }).join(',') : 'none');
     }
     function snapshot() {
       var p = window.__nexusProxy;
+      var fs = frameSnapshot();
       return {
         url: location.href,
         ua: navigator.userAgent,
@@ -91,7 +114,8 @@
         health: p && p.lastHealth
           ? (p.lastHealth.ok ? 'ok' : 'FAILED') + ' ' + ago(p.lastHealth.at) + (p.lastHealth.ms ? ' (' + p.lastHealth.ms + 'ms)' : '')
           : 'not checked',
-        frame: frameInfo(),
+        frame: fs.info,
+        paint: fs.paint,
         online: navigator.onLine,
         visible: document.visibilityState,
         events: (window.__nexusDiagEvents || []).slice(-45)
@@ -106,6 +130,7 @@
         'wisp    ' + s.wisp,
         'health  ' + s.health,
         'frame   ' + s.frame,
+        'paint   ' + fmtPaint(s.paint),
         'online  ' + s.online + ' | ' + s.visible,
         '',
         '-- events (newest last) --'

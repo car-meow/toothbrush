@@ -458,6 +458,26 @@ function buildScramjetPlugins(ctlModule) {
     return [new WebRtcRelayPlugin(), new PopupInterceptPlugin()];
 }
 
+// A single proxied request can hang forever on a stalled network, and the
+// controller can only show its error page if the promise settles. Cap the wait
+// for response headers; bodies still stream normally after that. The transport
+// does not honour abort signals, so this settles the promise, not the socket.
+const PROXY_REQUEST_TIMEOUT = 25000;
+
+function createTransport(EpoxyClass, wisp) {
+    class NexusTransport extends EpoxyClass {
+        request(url, method, body, headers, signal) {
+            let timer;
+            const timeout = new Promise((_, reject) => {
+                timer = setTimeout(() => reject(new Error('Proxy request timed out')), PROXY_REQUEST_TIMEOUT);
+            });
+            return Promise.race([super.request(url, method, body, headers, signal), timeout])
+                .finally(() => clearTimeout(timer));
+        }
+    }
+    return new NexusTransport({ wisp });
+}
+
 export class NexusProxy {
     constructor(onStatus) {
         this.onStatus = typeof onStatus === 'function' ? onStatus : () => {};
@@ -534,7 +554,7 @@ export class NexusProxy {
 
         const Epoxy = ioMod.default;
         this.Epoxy = Epoxy;
-        const transport = new Epoxy({ wisp: this.wispUrl });
+        const transport = createTransport(Epoxy, this.wispUrl);
 
         const ctlMod = findScramjetController();
         if (!ctlMod || typeof ctlMod.Controller !== 'function') {
@@ -567,7 +587,9 @@ export class NexusProxy {
             if (!ctrl || !this.sjController) return;
             try {
                 this.sjController.serviceWorkerController = ctrl;
-                this.sjController.guardServiceWorkerRevive = false;
+                // Leave guardServiceWorkerRevive to the controller: it clears
+                // it 5s after ready, so an early revive cannot close a port
+                // that is still being set up on a slow device.
                 if (typeof this.sjController.setupMessagePort === 'function') {
                     this.sjController.setupMessagePort();
                 }
@@ -606,7 +628,16 @@ export class NexusProxy {
             }
             class NexusEpoxy extends Epoxy {
                 async request(r, m, b, h, s) {
-                    const res = await super.request(r, m, b, toEntries(h), s);
+                    let timer;
+                    const timeout = new Promise((_, reject) => {
+                        timer = setTimeout(() => reject(new Error('Proxy request timed out')), 25000);
+                    });
+                    let res;
+                    try {
+                        res = await Promise.race([super.request(r, m, b, toEntries(h), s), timeout]);
+                    } finally {
+                        clearTimeout(timer);
+                    }
                     res.headers = toObject(res.headers);
                     return res;
                 }
@@ -622,8 +653,10 @@ export class NexusProxy {
     }
 
     // Transport health check: a single Wisp handshake with a deadline. Used by
-    // the watchdog and by the periodic poll in prox.html, in both modes.
-    async checkTransport(timeoutMs = 2500) {
+    // the watchdog and by a retry after a failure, in both modes. Never on a
+    // timer while a page is open: a second handshake can fail while the live
+    // relay is still working, which is not a dropped transport.
+    async checkTransport(timeoutMs = 6000) {
         if (!this.wispUrl) return false;
         if (this._healthPromise) return this._healthPromise;
         this._healthPromise = (async () => {
@@ -642,7 +675,7 @@ export class NexusProxy {
             if (!this.sjController || !this.Epoxy) {
                 throw new Error('The Scramjet runtime is not ready.');
             }
-            this.sjController.setTransport(new this.Epoxy({ wisp: this.wispUrl }));
+            this.sjController.setTransport(createTransport(this.Epoxy, this.wispUrl));
             return;
         }
         await this._initUltraviolet();
@@ -664,7 +697,11 @@ export class NexusProxy {
 
     async ensureHealth() {
         if (!this.wispUrl) return false;
-        if (await this.checkTransport()) return true;
+        // Two attempts with a generous deadline: one stalled handshake is not
+        // evidence that the relay carrying this page is dead.
+        if (await this.checkTransport(6000)) return true;
+        await new Promise(resolve => setTimeout(resolve, 400));
+        if (await this.checkTransport(6000)) return true;
         try {
             await this.reconnect();
             return true;
@@ -683,15 +720,23 @@ export class NexusProxy {
         // Both modes use a Wisp relay, and _applyTransport can replace it in
         // either one, so this is not mode-gated.
         if (this.needsHealth) {
-            const ok = await this.ensureHealth();
-            // Keep the flag set on failure: the error asks the user to retry,
-            // and that retry has to re-run the failover instead of navigating
-            // over the same dead relay.
-            if (!ok) throw new Error('The proxy transport is not responding. Retry, or open Diagnostics.');
+            // An unreachable alternate is not a reason to block the attempt:
+            // the page load itself is the real test, and the watchdog reports
+            // a genuine failure without a second false alarm in front of it.
             this.needsHealth = false;
+            this.preflighting = true;
+            let ok = false;
+            try {
+                ok = await this.ensureHealth();
+            } finally {
+                this.preflighting = false;
+            }
+            if (!ok) diag('health', 'no alternate relay answered; navigating anyway');
         }
 
         diag('nav', 'navigate ' + target, { mode: this.mode });
+        // The UI watchdog counts from here, not from the retry's health check.
+        this.lastNavigateAt = Date.now();
         if (this.mode === 'exp') {
             let frame = this.sjFrames.get(iframe);
             if (!frame) {

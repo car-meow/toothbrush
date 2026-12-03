@@ -33,6 +33,7 @@
 </script>
 <script src="app/probe.js"></script>
 <script src="app/proxy-errors.js"></script>
+<script src="app/proxy-inspect.js"></script>
 <script src="app/diag.js"></script>
 <style>
   @font-face {
@@ -693,6 +694,8 @@
         if (tab.id === activeTabId) showProxyError('');
         tab.isLoading = false;
         attachFrameListeners();
+        // A background load must not cancel the active tab's pending check.
+        if (tab.id === activeTabId) scheduleFrameCheck(tab, iframe);
         try {
           const decoded = decodeProxyFrameUrl(href);
           if (decoded) {
@@ -720,11 +723,21 @@
       const active = getActiveTab();
       for (const t of tabs) {
         t.iframe.classList.toggle('active', t.id === id && !t.isNewTab);
+        // Only the active frame may carry the emergency display override; an
+        // inactive frame has to stay hidden by the .active rule.
+        if (t.id !== id || t.isNewTab) t.iframe.style.removeProperty('display');
       }
       if (active) {
         homeEl.classList.toggle('hidden', !active.isNewTab);
         proxyLabelEl.classList.toggle('visible', !!active.showProxyLabel && active.isNewTab);
         urlInput.value = active.isNewTab ? '' : active.url;
+        if (!active.isNewTab) {
+          // A frame that loaded while it was in the background never had its
+          // content checked. A frame that is still loading (or stuck on
+          // about:blank) needs its watchdog restarted, or it stays a spinner.
+          if (active.isLoading) startNavWatchdog(active, active.url);
+          else scheduleFrameCheck(active, active.iframe);
+        }
       }
       updateBookmarkIcon();
       renderTabs(animateTabId);
@@ -755,6 +768,7 @@
         activeTabId = fallback.id;
         for (const t of remaining) {
           t.iframe.classList.toggle('active', t.id === fallback.id && !t.isNewTab);
+          if (t.id !== fallback.id) t.iframe.style.removeProperty('display');
         }
         homeEl.classList.toggle('hidden', !fallback.isNewTab);
         proxyLabelEl.classList.toggle('visible', !!fallback.showProxyLabel && fallback.isNewTab);
@@ -895,6 +909,95 @@
       setTimeout(() => { overlay.style.display = 'none'; }, 380);
     }
 
+    // "Loaded" is not "visible". A frame can finish loading with no readable
+    // content, or with its html/body hidden by injected CSS, and the old code
+    // treated that as success. Inspect after the load settles, try to undo
+    // document-level hiding, and only report it when it is still blank.
+    let blankCheckSeq = 0;
+    let blankCheckTimer = null;
+
+    function stopBlankCheck() {
+      blankCheckSeq++;
+      if (blankCheckTimer) {
+        clearTimeout(blankCheckTimer);
+        blankCheckTimer = null;
+      }
+    }
+
+    function framePaintHidden(p) {
+      return !!p && (p.display === 'none' || p.visibility !== 'visible' || parseFloat(p.opacity) === 0 || p.offscreen || !!p.hiddenBy);
+    }
+
+    function framePaintCovered(p) {
+      if (!p) return false;
+      if (p.top && !/^iframe\b/.test(p.top) && !p.topOwnUI) return true;
+      return !!(p.covers && p.covers.length);
+    }
+
+    function scheduleFrameCheck(tab, iframe) {
+      stopBlankCheck();
+      const seq = blankCheckSeq;
+      const I = window.__nexusInspectFrame;
+      if (!I) return;
+
+      const run = (delay, final) => {
+        blankCheckTimer = setTimeout(() => {
+          if (seq !== blankCheckSeq) return;
+          if (tab !== getActiveTab() || tab.isLoading || tab.isNewTab) return;
+          let info = null;
+          try { info = I(iframe); } catch (e) { return; }
+          if (!info || !info.readable || info.href === 'about:blank') return;
+          const p = info.paint || {};
+          const frameHidden = framePaintHidden(p);
+          const covered = framePaintCovered(p) || !!(info.frameCovers && info.frameCovers.length);
+          if (!info.blank && !frameHidden && !covered) return;
+          const label = info.blank ? (final ? 'still blank' : 'loaded blank') : (frameHidden ? 'frame hidden' : 'frame covered');
+
+          diag('frame', label + ' (' + (delay === 2000 ? 2000 : 6000) + 'ms)', {
+            href: info.href.slice(0, 140),
+            ready: info.ready,
+            title: info.title.slice(0, 80),
+            text: info.text,
+            media: info.media,
+            doc: info.doc,
+            paint: info.paint,
+            hit: info.hit,
+            frameCovers: info.frameCovers
+          });
+
+          let changed = [];
+          try { changed = I.fixHidden ? I.fixHidden(iframe) : []; } catch (e) {}
+          if (changed.length) {
+            let after = null;
+            try { after = I(iframe); } catch (e) {}
+            diag('frame', 'visibility override applied: ' + changed.join(','), {
+              doc: after && after.doc,
+              paint: after && after.paint
+            });
+          }
+
+          if (!final) {
+            run(4000, true);
+            return;
+          }
+          let after = null;
+          try { after = I(iframe); } catch (e) {}
+          const ap = (after && after.paint) || {};
+          const stillHidden = framePaintHidden(ap);
+          const stillCovered = framePaintCovered(ap) || !!(after && after.frameCovers && after.frameCovers.length);
+          if (!after || after.blank) {
+            showProxyError('The page loaded, but nothing was visible. Retry, or open Diagnostics.', { retry: true });
+          } else if (stillHidden) {
+            showProxyError('The page is loaded, but the frame is hidden on this device. Retry, or open Diagnostics.', { retry: true });
+          } else if (stillCovered) {
+            showProxyError('The page is loaded, but another element is covering it on this device. Retry, or open Diagnostics.', { retry: true });
+          }
+        }, delay);
+      };
+
+      run(2000, false);
+    }
+
     function hasRedirectStarted(tab) {
       if (!tab || tab.isNewTab) return false;
       if (!homeEl.classList.contains('hidden')) return false;
@@ -924,7 +1027,13 @@
       const startedAt = Date.now();
       navWatchdog = setInterval(() => {
         if (tab !== getActiveTab() || !tab.isLoading) { stopNavWatchdog(); return; }
-        const elapsed = Date.now() - startedAt;
+        // A relay check is not page-load time, and it can be slow on a managed
+        // network. Do not let the 18s deadline run during it.
+        if (proxy.preflighting) return;
+        // A retry may spend several seconds checking the relay before it even
+        // starts the frame; that time is not page-load time.
+        const navStartedAt = Math.max(startedAt, proxy.lastNavigateAt || 0);
+        const elapsed = Date.now() - navStartedAt;
         let ready = '';
         let text = '';
         try {
@@ -938,13 +1047,20 @@
         const swError = E ? E.message(text, '') : '';
         const busy = !!swError;
         if (!busy && elapsed < NAV_DEADLINE) return;
-        if (!busy && ready === 'complete' && text) { stopNavWatchdog(); return; }
+        // "complete with text" is not enough: scripts alone produce text but no
+        // visible page. Ask the inspector before calling this a success.
+        let frameInfo = null;
+        if (!busy && ready === 'complete' && text) {
+          const I = window.__nexusInspectFrame;
+          try { frameInfo = I ? I(tab.iframe) : null; } catch (e) {}
+          if (!frameInfo || !frameInfo.blank) { stopNavWatchdog(); return; }
+        }
         stopNavWatchdog();
         tab.isLoading = false;
         renderTabs();
         hideInitialOverlay();
-        const why = swError || (ready === 'complete' ? 'The page loaded empty.' : 'The page did not load in time.');
-        diag('watchdog', why, { url: target, elapsed, ready, text });
+        const why = swError || (ready === 'complete' ? 'The page loaded, but nothing was visible.' : 'The page did not load in time.');
+        diag('watchdog', why, { url: target, elapsed, ready, text, frame: frameInfo });
         proxy.needsHealth = true;
         showProxyError(why + ' Retry, or open Diagnostics.', { retry: true });
         proxy.checkTransport().then(ok => diag('health', 'check after watchdog: ' + (ok ? 'ok' : 'fail')));
@@ -959,22 +1075,10 @@
       navigateActiveTab(tab.url);
     };
 
-    // Exp-mode transport poll: one Wisp handshake every 45s while a proxied tab
-    // is visible. Catches a relay that died after boot without adding latency
-    // to every navigation.
-    let lastHealthPoll = 0;
-    setInterval(() => {
-      if (document.visibilityState !== 'visible') return;
-      const tab = getActiveTab();
-      if (!tab || tab.isNewTab || !proxy.wispUrl) return;
-      if (Date.now() - lastHealthPoll < 45000) return;
-      lastHealthPoll = Date.now();
-      proxy.checkTransport().then(ok => {
-        if (ok) return;
-        proxy.needsHealth = true;
-        showProxyError('Proxy transport dropped. Retry to reconnect.', { retry: true });
-      });
-    }, 15000);
+    // No background transport poll. A second Wisp handshake can fail while the
+    // open relay is still carrying traffic, and treating that as a dropped
+    // transport replaced a working relay. Health is checked only after a page
+    // actually fails (watchdog/retry), and a single miss is not enough to swap.
 
     async function navigateActiveTab(query) {
       const tab = getActiveTab();
@@ -983,6 +1087,7 @@
       const previewTarget = normalizeUrl(query);
       if (!previewTarget) return;
 
+      stopBlankCheck();
       tab.isLoading = true;
       tab.url = previewTarget;
       try { tab.title = new URL(previewTarget).hostname; } catch { tab.title = previewTarget; }

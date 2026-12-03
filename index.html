@@ -1,4 +1,4 @@
-<!-- nexus-version: 4.48.5 -->
+<!-- nexus-version: 4.48.6 -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -241,7 +241,7 @@ body.chrome-autohide .online-users-bubble {
 
 <div class="nexus-version-container" style="pointer-events: auto !important;">
     <button id="nexus-updates-button" class="nexus-version-tag nexus-updates-button" type="button" aria-label="Nexus Updates" aria-haspopup="dialog" aria-controls="nexus-updates-overlay" aria-expanded="false">
-        <span class="nexus-version-label">v4.48.5</span>
+        <span class="nexus-version-label">v4.48.6</span>
         <b id="nexus-updates-badge" class="nexus-updates-badge" aria-hidden="true" hidden></b>
     </button>
 </div>
@@ -374,6 +374,15 @@ body.chrome-autohide .online-users-bubble {
             </section>
             <section id="nexus-updates-panel-ai" class="nexus-updates-panel nexus-updates-empty" role="tabpanel" aria-labelledby="nexus-updates-tab-ai" data-update-panel="ai" hidden>No updates in this section yet.</section>
             <section id="nexus-updates-panel-proxy" class="nexus-updates-panel" role="tabpanel" aria-labelledby="nexus-updates-tab-proxy" data-update-panel="proxy" hidden>
+                <div class="nexus-update-release">
+                    <div class="nexus-update-version"><span>v4.48.6</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
+                    <ul class="nexus-update-list">
+                        <li class="nexus-update-entry" data-update-notification="v4.48.6-proxy-blank-frame-detection"><div class="nexus-update-entry-heading"><h3>Blank frame detection</h3><span class="nexus-update-category-label is-bugfix">BUGFIX</span></div><p>A finished load is no longer treated as a working page. The proxy now checks whether the frame actually painted text or media, tries to undo document-level hiding (html/body made invisible by injected CSS), and reports &quot;The page loaded, but nothing was visible&quot; with Retry and Diagnostics when it is still blank.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.48.6-proxy-no-false-transport-drop"><div class="nexus-update-entry-heading"><h3>No more false transport drops</h3><span class="nexus-update-category-label is-bugfix">BUGFIX</span></div><p>Removed the background relay poll that could say &quot;Proxy transport dropped&quot; while the open relay was still fine. A relay is now tested only after a page actually fails, needs two missed handshakes before it is replaced, and never blocks the retry.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.48.6-proxy-slow-network-patience"><div class="nexus-update-entry-heading"><h3>Slow-network patience</h3><span class="nexus-update-category-label is-bugfix">BUGFIX</span></div><p>The worker waits up to 8 seconds for the proxy controller before showing its retry page, wakes a controller that has not registered yet during a slow boot, and gives up on a hung request after 25 seconds so an error can appear instead of a page that never finishes.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.48.6-proxy-diagnostics-paint"><div class="nexus-update-entry-heading"><h3>Diagnostics show what the frame shows</h3><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span></div><p>The Diag panel now reports the frame's visible text, href, size, computed display/visibility/opacity, the element covering it and whether html/body are hidden. The tab icon is fetched from Google directly, so it can appear even when the proxied page is blank.</p></li>
+                    </ul>
+                </div>
                 <div class="nexus-update-release">
                     <div class="nexus-update-version"><span>v4.48.5</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
                     <ul class="nexus-update-list">

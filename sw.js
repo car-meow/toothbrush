@@ -1,5 +1,5 @@
-// nexus-version: 4.49.0
-const CACHE_NAME = 'nexus-cache-v72';
+// nexus-version: 4.49.1
+const CACHE_NAME = 'nexus-cache-v73';
 self.__NEXUS_BASE = new URL('./', self.location).pathname;
 
 // Proxy middleware & dual-engine (Scramjet + Ultraviolet) imports
@@ -50,13 +50,40 @@ function __nocSwReady(e) {
     }
 }
 
+// A controller that has not registered yet (a frozen or very slow boot) can be
+// woken while a request waits, the same way Nocturne's worker does. Once a
+// controller has registered, reviving is unsafe: setupMessagePort() closes the
+// live port.
+let __nocLastRevive = 0;
+const __nocKnownControllers = new Set();
+function __nocSwRevive() {
+    // Nocturne's worker only revives when it has never seen a controller:
+    // setupMessagePort() closes the live port, so reviving a working controller
+    // mid-request would be worse than the stall it tries to fix.
+    if (__nocKnownControllers.size > 0) return;
+    const now = Date.now();
+    if (now - __nocLastRevive < 900) return;
+    __nocLastRevive = now;
+    try {
+        self.clients.matchAll({ type: 'window' }).then(list => {
+            for (const c of list) {
+                try { c.postMessage({ $controller$swrevive: {} }); } catch (err) {}
+            }
+        }).catch(() => {});
+    } catch (err) {}
+}
+
 function __nocSwWait(e) {
-    const max = e.request.mode === 'navigate' ? 5000 : 12000;
+    // 8s for a navigation (Nocturne's worker waits 8s); a managed device can
+    // take several seconds to boot the controller, and a premature "Connecting"
+    // page was indistinguishable from a blank frame.
+    const max = e.request.mode === 'navigate' ? 8000 : 12000;
     return new Promise(resolve => {
         const t0 = Date.now();
         (function tick() {
             if (__nocSwReady(e)) return resolve(true);
             if (Date.now() - t0 > max) return resolve(false);
+            __nocSwRevive();
             setTimeout(tick, Date.now() - t0 < 2000 ? 40 : 150);
         })();
     });
@@ -79,7 +106,11 @@ function __nocSwBusy(e) {
 }
 
 self.addEventListener('message', event => {
-    const t = event.data && event.data.type;
+    const data = event.data || {};
+    if (data.$controller$init && typeof data.$controller$init === 'object') {
+        try { __nocKnownControllers.add(data.$controller$init.id); } catch (err) {}
+    }
+    const t = data.type;
     if (t === 'nocturne-claim' || t === 'nocturne-skip-waiting') {
         self.skipWaiting();
         if (event.waitUntil) event.waitUntil(self.clients.claim());
@@ -248,6 +279,7 @@ function fetchWithDeadline(request, ms) {
 const PROXY_CORE_ASSETS = [
     './prox.html',
     './app/proxy-engine.mjs',
+    './app/proxy-inspect.js',
     './app/proxy-chrome.css',
     './app/ascii-effect.mjs',
     './edu/res/rt.js?v=8',
