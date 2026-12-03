@@ -1143,6 +1143,9 @@
     } else {
       proxy.init().catch(err => {
         console.error('Proxy init error:', err);
+        // Drop the loading overlay first: it sits above the toast, so a failed
+        // boot would otherwise stay black until the 22s guard fires.
+        hideInitialOverlay();
         showProxyError(err && err.message ? err.message : 'Failed to initialize proxy.', { retry: true });
       });
     }

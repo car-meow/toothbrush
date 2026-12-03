@@ -1,10 +1,9 @@
-/* Nexus proxy diagnostics + boot guard (TEMPORARY) --------------------------
-   Classic script on purpose: it has to keep working when app/proxy-engine.mjs
-   (or any module) fails to load, which is one of the ways prox.html ends up as
-   a black screen.
+/* Nexus proxy diagnostics panel (TEMPORARY) ---------------------------------
+   Classic script on purpose: it stays useful when app/proxy-engine.mjs (or any
+   module) fails to load, so the panel can still report what happened.
 
-   Temporary surface only: the panel and the 22s boot guard. The error toast
-   itself is permanent and lives in app/proxy-errors.js.
+   Temporary surface only: the panel. The error toast and the boot guard are
+   permanent and live in app/proxy-errors.js.
 
    Remove by deleting this file, app/diag.css, their two tags in prox.html and
    the TEMPORARY markup blocks. */
@@ -51,42 +50,6 @@
   window.addEventListener('unhandledrejection', function (e) {
     log('reject', (e.reason && (e.reason.message || e.reason)) || 'unhandled rejection');
   });
-
-  // ---- boot guard ----------------------------------------------------------
-  // The overlay is only removed from inside the ES module, so a stalled boot
-  // would otherwise leave a black screen. On timeout: drop the overlay and use
-  // the single error toast.
-  var timer = null;
-  var guard = {
-    done: function () {
-      if (timer) { clearTimeout(timer); timer = null; }
-    },
-    dismiss: function () {
-      if (timer) { clearTimeout(timer); timer = null; }
-      var overlay = document.getElementById('page-fade-overlay');
-      if (!overlay) return;
-      overlay.dataset.dismissed = '1';
-      overlay.classList.remove('is-loading', 'fade-out');
-      overlay.style.display = 'none';
-    },
-    fail: function (msg) {
-      log('boot', 'boot guard fired: ' + (msg || ''));
-      guard.dismiss();
-      var E = window.__nexusProxyErrors;
-      if (E && E.showError) E.showError(msg || 'The proxy did not finish starting.', { retry: true });
-    }
-  };
-  window.__nexusBootGuard = guard;
-
-  var params = new URLSearchParams(location.search);
-  if (params.has('url') || params.has('q')) {
-    timer = setTimeout(function () {
-      var overlay = document.getElementById('page-fade-overlay');
-      if (overlay && overlay.classList.contains('is-loading')) {
-        guard.fail('The proxy did not finish starting in 22 seconds.');
-      }
-    }, 22000);
-  }
 
   // ---- diagnostics panel ---------------------------------------------------
   function initPanel() {

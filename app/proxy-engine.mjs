@@ -621,8 +621,8 @@ export class NexusProxy {
         diag('boot', 'ultraviolet transport ready');
     }
 
-    // Exp-mode transport health check: a single Wisp handshake with a deadline.
-    // Used by the watchdog and by the periodic poll in prox.html.
+    // Transport health check: a single Wisp handshake with a deadline. Used by
+    // the watchdog and by the periodic poll in prox.html, in both modes.
     async checkTransport(timeoutMs = 2500) {
         if (!this.wispUrl) return false;
         if (this._healthPromise) return this._healthPromise;
@@ -680,10 +680,15 @@ export class NexusProxy {
         await this.init();
 
         // Only pay for a health check after a failure or a dropped transport.
-        if (this.mode === 'exp' && this.needsHealth) {
-            this.needsHealth = false;
+        // Both modes use a Wisp relay, and _applyTransport can replace it in
+        // either one, so this is not mode-gated.
+        if (this.needsHealth) {
             const ok = await this.ensureHealth();
+            // Keep the flag set on failure: the error asks the user to retry,
+            // and that retry has to re-run the failover instead of navigating
+            // over the same dead relay.
             if (!ok) throw new Error('The proxy transport is not responding. Retry, or open Diagnostics.');
+            this.needsHealth = false;
         }
 
         diag('nav', 'navigate ' + target, { mode: this.mode });
