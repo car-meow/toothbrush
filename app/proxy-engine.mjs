@@ -7,6 +7,12 @@ const BASE_PATH = BASE_URL.pathname; // '/' or '/toothbrush/'
 const SJ_VER = '8';
 const CTL_VER = '8.8e29';
 const IO_VER = '4';
+const SCRAMJET_SCRIPT_MIRRORS = [
+    'https://cdn.jsdelivr.net/gh/devmidnightst/noc-cdn@main/',
+    'https://raw.githubusercontent.com/devmidnightst/noc-cdn/main/',
+    'https://cdn.statically.io/gh/devmidnightst/noc-cdn/main/',
+    'https://raw.githack.com/devmidnightst/noc-cdn/main/'
+];
 
 const PUBLIC_WISP_HOSTS = [
     'ao.soccer',
@@ -103,31 +109,61 @@ export function decodeProxyFrameUrl(frameSrc) {
     return '';
 }
 
-function loadScriptOnce(src, checkGlobal) {
+function lockGlobal(name) {
+    try {
+        const value = self[name];
+        if (value == null) return;
+        Object.defineProperty(self, name, {
+            configurable: true,
+            enumerable: true,
+            get: () => value,
+            set: () => {}
+        });
+    } catch {}
+}
+
+function loadScriptOnce(src, checkGlobal, fallbacks = [], lockName = '') {
     return new Promise((resolve, reject) => {
-        if (checkGlobal && checkGlobal()) return resolve();
+        const finish = () => {
+            if (lockName) lockGlobal(lockName);
+            resolve();
+        };
+        if (checkGlobal && checkGlobal()) return finish();
         for (const s of document.scripts) {
             if (s.src && s.src.includes(src) && (!checkGlobal || checkGlobal())) {
-                return resolve();
+                return finish();
             }
         }
-        const el = document.createElement('script');
-        el.src = src;
-        el.async = true;
-        const timer = setTimeout(() => {
-            el.onload = el.onerror = null;
-            reject(new Error('Timeout loading ' + src));
-        }, 10000);
-        el.onload = () => {
-            clearTimeout(timer);
-            if (!checkGlobal || checkGlobal()) resolve();
-            else reject(new Error('Global missing after loading ' + src));
+        const sources = [src, ...fallbacks];
+        let index = 0;
+        const tryNext = () => {
+            if (index >= sources.length) {
+                reject(new Error('Failed to load Scramjet script: ' + src));
+                return;
+            }
+            const source = sources[index++];
+            const el = document.createElement('script');
+            el.src = source;
+            el.async = true;
+            if (source === src || index === sources.length) {
+                el.fetchPriority = 'high';
+            }
+            const timer = setTimeout(() => {
+                el.onload = el.onerror = null;
+                tryNext();
+            }, 7000);
+            el.onload = () => {
+                clearTimeout(timer);
+                if (!checkGlobal || checkGlobal()) finish();
+                else tryNext();
+            };
+            el.onerror = () => {
+                clearTimeout(timer);
+                tryNext();
+            };
+            document.head.appendChild(el);
         };
-        el.onerror = () => {
-            clearTimeout(timer);
-            reject(new Error('Failed to load ' + src));
-        };
-        document.head.appendChild(el);
+        tryNext();
     });
 }
 
@@ -144,14 +180,18 @@ function findScramjetController() {
 function testWisp(url, timeoutMs = 2000) {
     return new Promise(resolve => {
         let settled = false;
+        let ws;
         const done = ok => {
             if (settled) return;
             settled = true;
             resolve(ok);
         };
-        const timer = setTimeout(() => done(false), timeoutMs);
+        const timer = setTimeout(() => {
+            try { ws?.close(); } catch {}
+            done(false);
+        }, timeoutMs);
         try {
-            const ws = new WebSocket(url);
+            ws = new WebSocket(url);
             ws.onopen = () => { clearTimeout(timer); ws.close(); done(true); };
             ws.onerror = () => { clearTimeout(timer); done(false); };
         } catch {
@@ -277,92 +317,36 @@ async function resolveWispServer(excludeHost = '') {
         return custom;
     }
 
-    // Prefer Nocturne's own relay first. A WebSocket handshake alone is not
-    // enough to prove a relay can carry proxied HTTPS requests; the selected
-    // relay is checked with the Epoxy transport before the first navigation.
-    const primary = buildWispUrl(PUBLIC_WISP_HOSTS[0]);
-    if (primary !== excludeHost && await testWisp(primary, 2500)) {
-        localStorage.setItem(STORAGE_KEYS.lastWisp, primary);
-        return primary;
-    }
-
     const last = localStorage.getItem(STORAGE_KEYS.lastWisp);
-    if (last && last !== primary && last !== excludeHost && await testWisp(last, 2000)) {
+    if (last && last !== excludeHost && await testWisp(last, 2000)) {
         return last;
     }
 
-    const candidates = PUBLIC_WISP_HOSTS
+    const hosts = [...PUBLIC_WISP_HOSTS];
+    const currentHostIndex = hosts.indexOf(location.hostname.toLowerCase());
+    if (currentHostIndex > 0) {
+        hosts.unshift(...hosts.splice(currentHostIndex, 1));
+    }
+    const candidates = hosts
         .map(buildWispUrl)
-        .filter(url => url !== primary && url !== excludeHost);
-    try {
-        const winner = await Promise.any(
-            candidates.map(url => testWisp(url, 2500).then(ok => {
-                if (!ok) throw new Error('unreachable');
-                return url;
-            }))
-        );
-        localStorage.setItem(STORAGE_KEYS.lastWisp, winner);
-        return winner;
-    } catch {
+        .filter(url => url !== last && url !== excludeHost);
+    if (!candidates.length) {
         throw new Error('Could not connect to any public Wisp server. Try a custom Wisp URL in Settings.');
     }
-}
 
-async function probeTunnel(transport, timeoutMs = 3500) {
-    const controller = new AbortController();
-    let timer;
-    try {
-        const request = (async () => {
-            if (!transport.ready) await transport.init();
-            return transport.request(
-                new URL('https://ao.soccer/'),
-                'GET',
-                null,
-                [],
-                controller.signal
-            );
-        })();
-        const timeout = new Promise((_, reject) => {
-            timer = setTimeout(() => {
-                controller.abort();
-                reject(new Error('Wisp tunnel probe timed out'));
-            }, timeoutMs);
-        });
-        const response = await Promise.race([request, timeout]);
-        try { await response?.body?.cancel(); } catch {}
-        return Number(response?.status) >= 200 && Number(response?.status) < 500;
-    } catch {
-        return false;
-    } finally {
-        clearTimeout(timer);
-    }
-}
-
-async function createVerifiedTransport(Epoxy, preferredUrl) {
-    const custom = (localStorage.getItem(STORAGE_KEYS.customWisp) || '').trim();
-    const last = localStorage.getItem(STORAGE_KEYS.lastWisp);
-    const candidates = custom
-        ? [custom]
-        : [...new Set([
-            preferredUrl,
-            buildWispUrl(PUBLIC_WISP_HOSTS[0]),
-            last,
-            ...PUBLIC_WISP_HOSTS.map(buildWispUrl)
-        ].filter(Boolean))];
-
-    for (const url of candidates) {
-        if (url !== preferredUrl && !await testWisp(url, 1800)) continue;
-        const transport = new Epoxy({ wisp: url });
-        if (await probeTunnel(transport)) {
-            if (!custom) localStorage.setItem(STORAGE_KEYS.lastWisp, url);
-            return { url, transport };
+    return new Promise((resolve, reject) => {
+        let remaining = candidates.length;
+        for (const url of candidates) {
+            testWisp(url, 2000).then(ok => {
+                if (ok) {
+                    try { localStorage.setItem(STORAGE_KEYS.lastWisp, url); } catch {}
+                    resolve(url);
+                } else if (--remaining === 0) {
+                    reject(new Error('Could not connect to any public Wisp server. Try a custom Wisp URL in Settings.'));
+                }
+            });
         }
-        if (!custom && localStorage.getItem(STORAGE_KEYS.lastWisp) === url) {
-            localStorage.removeItem(STORAGE_KEYS.lastWisp);
-        }
-    }
-
-    throw new Error('No Wisp relay completed an HTTPS request. Check the relay connection and try again.');
+    });
 }
 
 function buildScramjetPlugins(ctlModule) {
@@ -465,7 +449,7 @@ export class NexusProxy {
         this.onStatus('Connecting to Wisp relay...');
         this.wispUrl = await resolveWispServer();
         if (this.mode === 'exp') {
-            this.onStatus('Verifying Wisp relay...');
+            this.onStatus('Loading Scramjet runtime...');
             await this._initScramjet(swController);
         } else {
             this.onStatus('Connected (' + new URL(this.wispUrl).host + ')');
@@ -482,16 +466,23 @@ export class NexusProxy {
         const ioUrl = BASE_PATH + 'app/modules/io/index.mjs?v=' + IO_VER;
 
         const [, ioMod] = await Promise.all([
-            loadScriptOnce(rtUrl, () => !!self.$_rt).then(() =>
-                loadScriptOnce(ctlUrl, () => !!findScramjetController())
+            loadScriptOnce(
+                rtUrl,
+                () => !!self.$_rt,
+                SCRAMJET_SCRIPT_MIRRORS.map(base => base + 'rt.js'),
+                '$_rt'
+            ).then(() =>
+                loadScriptOnce(
+                    ctlUrl,
+                    () => !!findScramjetController(),
+                    SCRAMJET_SCRIPT_MIRRORS.map(base => base + 'controller.api.js')
+                )
             ),
             import(ioUrl)
         ]);
 
         const Epoxy = ioMod.default;
-        const { url: workingWispUrl, transport } = await createVerifiedTransport(Epoxy, this.wispUrl);
-        this.wispUrl = workingWispUrl;
-        this.onStatus('Connected (' + new URL(workingWispUrl).host + ')');
+        const transport = new Epoxy({ wisp: this.wispUrl });
 
         const ctlMod = findScramjetController();
         if (!ctlMod || typeof ctlMod.Controller !== 'function') {

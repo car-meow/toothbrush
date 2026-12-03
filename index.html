@@ -1,4 +1,4 @@
-<!-- nexus-version: 4.48.4 -->
+<!-- nexus-version: 4.48.5 -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -241,7 +241,7 @@ body.chrome-autohide .online-users-bubble {
 
 <div class="nexus-version-container" style="pointer-events: auto !important;">
     <button id="nexus-updates-button" class="nexus-version-tag nexus-updates-button" type="button" aria-label="Nexus Updates" aria-haspopup="dialog" aria-controls="nexus-updates-overlay" aria-expanded="false">
-        <span class="nexus-version-label">v4.48.4</span>
+        <span class="nexus-version-label">v4.48.5</span>
         <b id="nexus-updates-badge" class="nexus-updates-badge" aria-hidden="true" hidden></b>
     </button>
 </div>
@@ -375,9 +375,9 @@ body.chrome-autohide .online-users-bubble {
             <section id="nexus-updates-panel-ai" class="nexus-updates-panel nexus-updates-empty" role="tabpanel" aria-labelledby="nexus-updates-tab-ai" data-update-panel="ai" hidden>No updates in this section yet.</section>
             <section id="nexus-updates-panel-proxy" class="nexus-updates-panel" role="tabpanel" aria-labelledby="nexus-updates-tab-proxy" data-update-panel="proxy" hidden>
                 <div class="nexus-update-release">
-                    <div class="nexus-update-version"><span>v4.48.4</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
+                    <div class="nexus-update-version"><span>v4.48.5</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
                     <ul class="nexus-update-list">
-                        <li class="nexus-update-entry" data-update-notification="v4.48.4-proxy-relay-verification"><div class="nexus-update-entry-heading"><h3>Scramjet relay verification</h3><span class="nexus-update-category-label is-bugfix">BUGFIX</span></div><p>Nexus now checks that the selected Wisp relay can complete an HTTPS request before opening the first page. A WebSocket handshake alone is no longer treated as proof that page requests will work; Nexus checks another relay before navigation if needed. In short terms, that means EVERYTHING SHOULD WORK NOW :D</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.48.5-proxy-runtime-fallback"><div class="nexus-update-entry-heading"><h3>Proxy runtime recovery</h3><span class="nexus-update-category-label is-bugfix">BUGFIX</span></div><p>It seems the proxy did not work. Added extra sources and fallbacks to potentially fix the issue... POTENTIALLY</p></li>
                     </ul>
                 </div>
                 <div class="nexus-update-release">
