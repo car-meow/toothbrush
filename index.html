@@ -16,21 +16,38 @@
                 const font = storage.getItem('tb_font_choice') || 'google-sans-flex';
                 if (font === 'space-grotesk') document.documentElement.setAttribute('data-font', 'space-grotesk');
                 else if (font === 'phikeqe') document.documentElement.setAttribute('data-font', 'phikeqe');
-                const theme = storage.getItem('tb_theme') || 'dark';
-                if (theme === 'light') document.write('<style>body { background-color: #bbbbbb; }</style>');
+                // An explicit Dark/Light choice wins; otherwise follow the
+                // browser's colour scheme, including when it changes.
+                const themeQuery = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+                const applyTheme = () => {
+                    const saved = storage.getItem('tb_theme');
+                    const theme = saved === 'light' || saved === 'dark'
+                        ? saved
+                        : (themeQuery && !themeQuery.matches ? 'light' : 'dark');
+                    document.documentElement.classList.toggle('light-mode', theme === 'light');
+                    document.documentElement.setAttribute('data-resolved-theme', theme);
+                    try {
+                        window.dispatchEvent(new CustomEvent('nexus:themechange', { detail: { theme } }));
+                    } catch (e) {}
+                };
+                applyTheme();
+                if (themeQuery) {
+                    if (themeQuery.addEventListener) themeQuery.addEventListener('change', applyTheme);
+                    else if (themeQuery.addListener) themeQuery.addListener(applyTheme);
+                }
+                window.addEventListener('storage', e => {
+                    if (!e.key || e.key === 'tb_theme') applyTheme();
+                });
+                window.__nexusApplyTheme = applyTheme;
+                if (document.documentElement.classList.contains('light-mode')) {
+                    document.write('<style>body { background-color: #bbbbbb; }</style>');
+                }
                 if (storage.getItem('tb_performance_mode') === 'true') {
                     document.documentElement.classList.add('performance-mode');
                 } else if (storage.getItem('tb_performance_mode_lite') === 'true') {
                     document.documentElement.classList.add('performance-mode-lite');
                 }
             } catch(e) {}
-        })();
-    </script>
-    <script>
-        (function() {
-            const localStorage = window.nexusStorage || window.localStorage;
-            const theme = localStorage.getItem('tb_theme') || 'dark';
-            if (theme === 'light') document.documentElement.classList.add('light-mode');
         })();
     </script>
 <style>
@@ -187,12 +204,23 @@ body.chrome-autohide .online-users-bubble {
             return;
         }
         if (video) {
-            const theme = localStorage.getItem('tb_theme') || 'dark';
-            const vidSrc = theme === 'light' ? 'Assets/loopBGlight.mp4' : 'Assets/loopBG.mp4';
+            const vidSrc = document.documentElement.classList.contains('light-mode')
+                ? 'Assets/loopBGlight.mp4'
+                : 'Assets/loopBG.mp4';
             video.src = vidSrc;
             video.play().catch(() => {});
         }
     })();
+    // Follow a live browser-theme change with the matching background loop.
+    window.addEventListener('nexus:themechange', e => {
+        const vid = document.getElementById('home-bg-video');
+        if (!vid) return;
+        const next = e.detail.theme === 'light' ? 'Assets/loopBGlight.mp4' : 'Assets/loopBG.mp4';
+        if (!vid.src.endsWith(next)) {
+            vid.src = next;
+            if (!document.hidden) vid.play().catch(() => {});
+        }
+    });
 </script>
 <script>
     // Stop decoding and release video playback buffers while the tab is hidden

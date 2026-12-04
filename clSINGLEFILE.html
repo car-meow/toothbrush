@@ -7,8 +7,26 @@
     <link rel="stylesheet" href="style.css?v=96">
     <script>
         (function() {
-            const theme = localStorage.getItem('tb_theme') || 'dark';
-            if (theme === 'light') document.documentElement.classList.add('light-mode');
+            // An explicit Dark/Light choice wins; otherwise follow the
+            // browser's colour scheme, including when it changes.
+            const themeQuery = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+            const applyTheme = () => {
+                const saved = localStorage.getItem('tb_theme');
+                const theme = saved === 'light' || saved === 'dark'
+                    ? saved
+                    : (themeQuery && !themeQuery.matches ? 'light' : 'dark');
+                document.documentElement.classList.toggle('light-mode', theme === 'light');
+                document.documentElement.setAttribute('data-resolved-theme', theme);
+            };
+            applyTheme();
+            if (themeQuery) {
+                if (themeQuery.addEventListener) themeQuery.addEventListener('change', applyTheme);
+                else if (themeQuery.addListener) themeQuery.addListener(applyTheme);
+            }
+            window.addEventListener('storage', e => {
+                if (!e.key || e.key === 'tb_theme') applyTheme();
+            });
+            window.__nexusApplyTheme = applyTheme;
             const font = localStorage.getItem('tb_font_choice');
             if (font === 'space-grotesk') document.documentElement.setAttribute('data-font', 'space-grotesk');
             else if (font === 'phikeqe') document.documentElement.setAttribute('data-font', 'phikeqe');
@@ -408,8 +426,10 @@
         #featured-lists-container .stash-list-card.rank-silver .stash-list-game-button:hover { background: #aeb5c3 !important; color: #252a34 !important; }
         #featured-lists-container .stash-list-card.rank-bronze .stash-list-game-button,
         #featured-lists-container .stash-list-card.rank-bronze .stash-list-game-button:hover { background: #b87345 !important; color: #351b0b !important; }
+        /* Ranks 4-10 always sit on the same dark gray card, so their labels stay
+           white in light mode too instead of turning dark on dark. */
         #featured-lists-container .stash-list-card.rank-gray .stash-list-game-button,
-        #featured-lists-container .stash-list-card.rank-gray .stash-list-game-button:hover { background: #2f343b !important; color: var(--text-color) !important; }
+        #featured-lists-container .stash-list-card.rank-gray .stash-list-game-button:hover { background: #2f343b !important; color: #ffffff !important; }
         .stash-list-card.rank-gold .stash-list-rank { background: #edc64b; color: #382600; }
         .stash-list-card.rank-silver .stash-list-rank { background: #c8cfda; color: #2a3039; }
         .stash-list-card.rank-bronze .stash-list-rank { background: #c47a49; color: #351b0b; }

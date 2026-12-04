@@ -16,7 +16,26 @@
       var font = storage.getItem('tb_font_choice') || 'google-sans-flex';
       if (font === 'space-grotesk') document.documentElement.setAttribute('data-font', 'space-grotesk');
       else if (font === 'phikeqe') document.documentElement.setAttribute('data-font', 'phikeqe');
-      if (storage.getItem('tb_theme') === 'light') document.documentElement.classList.add('light-mode');
+      // Theme: an explicit Dark/Light choice wins; otherwise follow the
+      // browser's colour scheme, including when it changes while open.
+      var themeQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+      var applyTheme = function () {
+        var saved = storage.getItem('tb_theme');
+        var theme = saved === 'light' || saved === 'dark'
+          ? saved
+          : (themeQuery && !themeQuery.matches ? 'light' : 'dark');
+        document.documentElement.classList.toggle('light-mode', theme === 'light');
+        document.documentElement.setAttribute('data-resolved-theme', theme);
+      };
+      applyTheme();
+      if (themeQuery) {
+        if (themeQuery.addEventListener) themeQuery.addEventListener('change', applyTheme);
+        else if (themeQuery.addListener) themeQuery.addListener(applyTheme);
+      }
+      window.addEventListener('storage', function (e) {
+        if (!e.key || e.key === 'tb_theme') applyTheme();
+      });
+      window.__nexusApplyTheme = applyTheme;
     } catch (e) {}
     try {
       var mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
@@ -158,6 +177,10 @@
     height: 64px;
     object-fit: contain;
   }
+  /* The proxy boot screen follows the app theme instead of flashing black in
+     light mode. */
+  html.light-mode #page-fade-overlay { background: #ede8f5; }
+  html.light-mode .nexus-transition-content { color: #140d24; text-shadow: 0 2px 10px rgba(255, 255, 255, 0.9); }
 
   /* ---- Viewport ---- */
   #proxy-viewport {
@@ -427,11 +450,8 @@
     <div id="error-inbox-list" class="error-inbox-list"></div>
   </div>
 
-  <!-- Non-blocking loading overlay + ASCII game (app/proxy-loader.js). -->
+  <!-- Non-blocking loading overlay + ASCII game (app/proxy-loader.mjs). -->
   <div id="proxy-loader" aria-hidden="true">
-    <div id="loader-bubble" role="button" tabindex="0" title="Play while loading" aria-label="Play a game while the page loads">
-      <img src="Assets/nexus-game.svg" alt="">
-    </div>
     <div id="loader-center">
       <span class="loader-label" id="loader-label">Loading for</span>
       <img class="loader-roll" id="loader-roll" src="Assets/loadingRoll.gif" alt="">
@@ -498,7 +518,8 @@
       if (font === 'space-grotesk') document.documentElement.setAttribute('data-font', 'space-grotesk');
       else if (font === 'phikeqe') document.documentElement.setAttribute('data-font', 'phikeqe');
       else document.documentElement.removeAttribute('data-font');
-      document.documentElement.classList.toggle('light-mode', storage.getItem('tb_theme') === 'light');
+      if (window.__nexusApplyTheme) window.__nexusApplyTheme();
+      else document.documentElement.classList.toggle('light-mode', storage.getItem('tb_theme') === 'light');
     }
     window.addEventListener('storage', applyPreferences);
 
@@ -692,9 +713,7 @@
     }
 
     function createGameTab() {
-      // Starting the game tab means the floating loading-game bubble has done
-      // its job; remove it instead of leaving it bouncing over the game.
-      proxyLoader.dismissBubble();
+      // A game tab replaces the loading overlay and its timer.
       const layer = document.createElement('div');
       layer.className = 'proxy-game-tab';
       viewportEl.appendChild(layer);
@@ -1392,7 +1411,9 @@
       proxyLoader.begin({
         tabId: tab.id,
         startedAt: tab.loadStartedAt,
-        search: tab.searchLoad
+        search: tab.searchLoad,
+        autoGame: !!opts.autoGame,
+        restart: true
       });
 
       try {
@@ -1448,7 +1469,9 @@
 
     urlForm.addEventListener('submit', e => {
       e.preventDefault();
-      if (urlInput.value.trim()) navigateActiveTab(urlInput.value);
+      // A typed search or URL is one of the two places the loading game
+      // appears on its own; links, bookmarks, history, and reloads do not.
+      if (urlInput.value.trim()) navigateActiveTab(urlInput.value, { autoGame: true });
     });
 
     document.getElementById('btn-new-tab').addEventListener('click', () => {
@@ -1556,7 +1579,7 @@
           hideInitialOverlay();
         }
       }, 50);
-      navigateActiveTab(initialUrl).finally(() => {
+      navigateActiveTab(initialUrl, { autoGame: true }).finally(() => {
         clearInterval(checkRedirectTimer);
         hideInitialOverlay();
       });

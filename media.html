@@ -15,8 +15,26 @@
                 const font = storage.getItem('tb_font_choice');
                 if (font === 'space-grotesk') document.documentElement.setAttribute('data-font', 'space-grotesk');
                 else if (font === 'phikeqe') document.documentElement.setAttribute('data-font', 'phikeqe');
-                const theme = storage.getItem('tb_theme') || 'dark';
-                if (theme === 'light') document.documentElement.classList.add('light-mode');
+                // An explicit Dark/Light choice wins; otherwise follow the
+                // browser's colour scheme, including when it changes.
+                const themeQuery = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+                const applyTheme = () => {
+                    const saved = storage.getItem('tb_theme');
+                    const theme = saved === 'light' || saved === 'dark'
+                        ? saved
+                        : (themeQuery && !themeQuery.matches ? 'light' : 'dark');
+                    document.documentElement.classList.toggle('light-mode', theme === 'light');
+                    document.documentElement.setAttribute('data-resolved-theme', theme);
+                };
+                applyTheme();
+                if (themeQuery) {
+                    if (themeQuery.addEventListener) themeQuery.addEventListener('change', applyTheme);
+                    else if (themeQuery.addListener) themeQuery.addListener(applyTheme);
+                }
+                window.addEventListener('storage', e => {
+                    if (!e.key || e.key === 'tb_theme') applyTheme();
+                });
+                window.__nexusApplyTheme = applyTheme;
                 if (storage.getItem('tb_performance_mode') === 'true') {
                     document.documentElement.classList.add('performance-mode');
                 } else if (storage.getItem('tb_performance_mode_lite') === 'true') {

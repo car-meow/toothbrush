@@ -134,9 +134,22 @@ body.home-screen #proxy-chrome #btn-adblock {
   padding: 0 clamp(10px, 1.8vw, 16px) !important;
   font-size: clamp(12px, 1.2vw, 13px);
 }
-body.home-screen #proxy-chrome #btn-adblock:hover {
-  transform: translateY(-2px);
+/* Hover keeps the translucent fill instead of losing it: the button itself
+   stays transparent and only the blurred ::before plate changes, so the frosted
+   glass and the search bar's hover shadow are both visible together. No lift on
+   hover: transforming the parent changes its backdrop root and can drop the
+   child's backdrop-filter, which is what made the frosted plate vanish. */
+body.home-screen #proxy-chrome #btn-adblock:hover,
+body.home-screen #proxy-chrome #btn-adblock:focus-visible {
+  background: transparent !important;
+  transform: none;
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3) !important;
+}
+body.home-screen #proxy-chrome #btn-adblock:hover::before,
+body.home-screen #proxy-chrome #btn-adblock:focus-visible::before {
+  background: var(--accent-btn-bg-hover, rgba(255, 255, 255, 0.16)) !important;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
 }
 
 body.chrome-autohide #proxy-chrome {

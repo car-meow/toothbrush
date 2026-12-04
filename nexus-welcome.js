@@ -108,12 +108,16 @@
     document.head.appendChild(style);
     let overlay, step = 1, enterFromDirection = null;
     function apply(key, value) {
-        storage.setItem(key, value);
+        if (key === 'tb_theme' && value === 'system') storage.removeItem('tb_theme');
+        else storage.setItem(key, value);
         if (key === 'tb_theme') {
-            document.documentElement.classList.toggle('light-mode', value === 'light');
+            if (window.__nexusApplyTheme) window.__nexusApplyTheme();
+            else document.documentElement.classList.toggle('light-mode', value === 'light');
             const video = document.getElementById('home-bg-video');
-            if (video && video.src) {
-                video.src = value === 'light' ? 'Assets/loopBGlight.mp4' : 'Assets/loopBG.mp4';
+            const light = document.documentElement.classList.contains('light-mode');
+            const nextSrc = light ? 'Assets/loopBGlight.mp4' : 'Assets/loopBG.mp4';
+            if (video && video.src && !video.src.endsWith(nextSrc)) {
+                video.src = nextSrc;
                 if (!document.hidden) video.play().catch(() => {});
             }
         }
@@ -126,7 +130,7 @@
             if (reduced && video) { video.pause(); video.remove(); }
             if (!reduced && !video && document.body.classList.contains('home-screen')) {
                 video = document.createElement('video'); video.id = 'home-bg-video'; video.className = 'home-bg-video'; video.autoplay = true; video.muted = true; video.loop = true; video.playsInline = true; video.preload = 'none'; video.setAttribute('aria-hidden', 'true');
-                video.src = storage.getItem('tb_theme') === 'light' ? 'Assets/loopBGlight.mp4' : 'Assets/loopBG.mp4'; document.body.prepend(video); video.play().catch(() => {});
+                video.src = document.documentElement.classList.contains('light-mode') ? 'Assets/loopBGlight.mp4' : 'Assets/loopBG.mp4'; document.body.prepend(video); video.play().catch(() => {});
             }
         }
     }
@@ -316,9 +320,9 @@
             el.querySelector('#nw-guest').onclick = () => { if (window.NexusProfile) NexusProfile.clear(); updateGreeting(); goTo(2); };
             el.querySelector('#nw-username').addEventListener('keydown', e => { if (e.key === 'Enter') el.querySelector('#nw-next').click(); });
         } else if (step === 2) {
-            el.innerHTML = `<div class="nw-wrap"><div class="nw-title">Welcome to Nexus!</div><div class="${cardClass}"><h2>Customize your experience</h2><div class="nw-grid"><div class="nw-tooltip-wrap"><label class="nw-setting" for="nw-lite" aria-describedby="nw-lite-tip">Performance Mode<input type="checkbox" id="nw-lite" aria-describedby="nw-lite-tip"></label><div class="nw-tooltip nw-tooltip-side-right" id="nw-lite-tip" role="tooltip"><span class="nw-tooltip-title">Recommended for most devices.</span><span class="nw-tooltip-description">Disables some extra flair while keeping things polished, perfect for mid-range devices.</span></div></div><div class="nw-tooltip-wrap"><label class="nw-setting nw-control-setting" for="nw-theme" aria-describedby="nw-theme-tip">Theme<select class="nw-select" id="nw-theme" aria-describedby="nw-theme-tip"><option value="dark">Dark</option><option value="light">Light</option></select></label><div class="nw-tooltip nw-tooltip-side-left nw-tooltip-simple" id="nw-theme-tip" role="tooltip">Changes the theme of the entire website. More themes coming soon.</div></div><div class="nw-tooltip-wrap"><label class="nw-setting nw-control-setting" for="nw-cloak" aria-describedby="nw-cloak-tip">Cloaking<select class="nw-select" id="nw-cloak" aria-describedby="nw-cloak-tip"><option value="canvas">Canvas (Default)</option><option value="wikipedia">Wikipedia</option><option value="drive">Google Drive</option><option value="none">New Tab</option></select></label><div class="nw-tooltip nw-tooltip-side-right nw-tooltip-simple" id="nw-cloak-tip" role="tooltip">Changes the tab's title and icon in your browser.</div></div></div><div class="nw-hint">Hover over items to find out what they do.</div><div class="nw-note">Everything can be changed anytime in Settings.</div><button class="nw-button" id="nw-confirm">Confirm Settings</button></div></div>`;
+            el.innerHTML = `<div class="nw-wrap"><div class="nw-title">Welcome to Nexus!</div><div class="${cardClass}"><h2>Customize your experience</h2><div class="nw-grid"><div class="nw-tooltip-wrap"><label class="nw-setting" for="nw-lite" aria-describedby="nw-lite-tip">Performance Mode<input type="checkbox" id="nw-lite" aria-describedby="nw-lite-tip"></label><div class="nw-tooltip nw-tooltip-side-right" id="nw-lite-tip" role="tooltip"><span class="nw-tooltip-title">Recommended for most devices.</span><span class="nw-tooltip-description">Disables some extra flair while keeping things polished, perfect for mid-range devices.</span></div></div><div class="nw-tooltip-wrap"><label class="nw-setting nw-control-setting" for="nw-theme" aria-describedby="nw-theme-tip">Theme<select class="nw-select" id="nw-theme" aria-describedby="nw-theme-tip"><option value="system">System</option><option value="dark">Dark</option><option value="light">Light</option></select></label><div class="nw-tooltip nw-tooltip-side-left nw-tooltip-simple" id="nw-theme-tip" role="tooltip">Changes the theme of the entire website. More themes coming soon.</div></div><div class="nw-tooltip-wrap"><label class="nw-setting nw-control-setting" for="nw-cloak" aria-describedby="nw-cloak-tip">Cloaking<select class="nw-select" id="nw-cloak" aria-describedby="nw-cloak-tip"><option value="canvas">Canvas (Default)</option><option value="wikipedia">Wikipedia</option><option value="drive">Google Drive</option><option value="none">New Tab</option></select></label><div class="nw-tooltip nw-tooltip-side-right nw-tooltip-simple" id="nw-cloak-tip" role="tooltip">Changes the tab's title and icon in your browser.</div></div></div><div class="nw-hint">Hover over items to find out what they do.</div><div class="nw-note">Everything can be changed anytime in Settings.</div><button class="nw-button" id="nw-confirm">Confirm Settings</button></div></div>`;
             const lite = el.querySelector('#nw-lite'), theme = el.querySelector('#nw-theme'), cloak = el.querySelector('#nw-cloak');
-            lite.checked = storage.getItem('tb_performance_mode_lite') === 'true' || storage.getItem('tb_performance_mode') === 'true'; theme.value = storage.getItem('tb_theme') || 'dark'; cloak.value = storage.getItem('tb_cloak_preset') || 'canvas';
+            lite.checked = storage.getItem('tb_performance_mode_lite') === 'true' || storage.getItem('tb_performance_mode') === 'true'; const savedTheme = storage.getItem('tb_theme'); theme.value = savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : 'system'; cloak.value = storage.getItem('tb_cloak_preset') || 'canvas';
             lite.onchange = () => apply('tb_performance_mode_lite', String(lite.checked));
             theme.onchange = () => apply('tb_theme', theme.value); cloak.onchange = () => apply('tb_cloak_preset', cloak.value);
             el.querySelector('#nw-confirm').onclick = () => goTo(3);

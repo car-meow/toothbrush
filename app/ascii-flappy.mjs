@@ -450,6 +450,14 @@ export function createAsciiFlappy(mount, options = {}) {
   function onPointer(e) {
     if (!isActive()) return;
     if (e.button != null && e.button !== 0) return;
+    // The loading game sits on a full-viewport glass backdrop. A click outside
+    // the card is not a flap: it dismisses the popup instead.
+    if (typeof options.onOutsidePress === 'function' && !world.contains(e.target)) {
+      e.preventDefault();
+      e.stopPropagation();
+      options.onOutsidePress();
+      return;
+    }
     e.preventDefault();
     press();
     if (root.focus) root.focus({ preventScroll: true });
@@ -457,6 +465,11 @@ export function createAsciiFlappy(mount, options = {}) {
 
   function onKey(e) {
     if (!isActive() || destroyed || !root.isConnected) return;
+    if (e.key === 'Escape' && typeof options.onEscape === 'function') {
+      e.preventDefault();
+      options.onEscape();
+      return;
+    }
     const el = doc.activeElement;
     // A focused UI control keeps its own keys (Space on a button, typing in a
     // field); the game only owns keys when it has focus or nothing else does.

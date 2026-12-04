@@ -1,7 +1,7 @@
 /* Nexus proxy loading overlay + ASCII game --------------------------------
-   Sits over the proxied frame but never blocks it: the root is
-   pointer-events:none, and only the bubble and a deliberately-open game take
-   input. Colours follow the same --proxy-* tokens as the chrome. */
+   Sits over the proxied frame but never blocks it while idle: the root is
+   pointer-events:none, and only an open game takes input. Colours follow the
+   same --proxy-* tokens as the chrome. */
 
 /* The ASCII art must use a truly fixed-width face on every device. The bundled
    typewriter font is used only for the game's ASCII (bird, pipes, score,
@@ -33,6 +33,17 @@
   opacity: 0;
   /* The loaded text lingers, then leaves slowly. */
   transition: opacity 1.2s ease, visibility 0s linear 1.2s;
+}
+
+/* The proxy's loading text follows the app theme; on the light theme white
+   would disappear into a pale page, so it uses the light ink plus a pale glow
+   it can still read over a dark site. */
+html.light-mode #loader-center {
+  color: #140d24;
+  text-shadow: 0 2px 14px rgba(255, 255, 255, 0.95), 0 1px 3px rgba(255, 255, 255, 0.9);
+}
+html.light-mode #loader-center.is-docked {
+  text-shadow: 0 2px 10px rgba(255, 255, 255, 0.95);
 }
 
 /* ---- centered loading card --------------------------------------------- */
@@ -100,6 +111,8 @@
   align-items: flex-end;
   gap: 2px;
   text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+  /* Keep the running timer readable above the game's glass backdrop. */
+  z-index: 904;
 }
 #loader-center.is-docked .loader-label {
   font-size: 10.5px;
@@ -113,46 +126,6 @@
 #loader-center.is-docked #loader-roll,
 #loader-center.is-docked .loader-note {
   display: none;
-}
-
-/* ---- floating game bubble ---------------------------------------------- */
-#loader-bubble {
-  position: fixed;
-  left: 0;
-  top: 0;
-  width: 72px;
-  height: 72px;
-  border-radius: 50%;
-  display: none;
-  align-items: center;
-  justify-content: center;
-  background: rgba(19, 13, 34, 0.62);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
-  opacity: 0.7;
-  cursor: pointer;
-  pointer-events: auto;
-  will-change: transform;
-  outline: none;
-  z-index: 902;
-  transition: opacity 0.2s ease;
-}
-#loader-bubble.is-visible { display: flex; }
-#loader-bubble.is-fading {
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.16s ease;
-}
-#loader-bubble:hover,
-#loader-bubble:focus-visible { opacity: 0.95; }
-#loader-bubble img {
-  width: 44px;
-  height: 44px;
-  display: block;
-  filter: brightness(0) invert(1);
-  pointer-events: none;
 }
 
 /* ---- full-screen game mount -------------------------------------------- */
@@ -171,12 +144,14 @@
   animation: loaderGameOut 0.32s ease both;
 }
 @keyframes loaderGameIn {
-  from { opacity: 0; transform: scale(0.965); }
-  to { opacity: 1; transform: scale(1); }
+  /* Opacity only: a transform here would change the backdrop root and can
+     stop the frosted blur from sampling the page behind it. */
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 @keyframes loaderGameOut {
-  from { opacity: 1; transform: scale(1); }
-  to { opacity: 0; transform: scale(0.97); }
+  from { opacity: 1; }
+  to { opacity: 0; }
 }
 
 /* ---- ASCII game -------------------------------------------------------- */
@@ -205,20 +180,36 @@
   flex: none;
 }
 
-/* In the loading overlay the game is a window over live UI: only the card
-   takes clicks, so the chrome and page around it keep working. */
+/* In the loading overlay the game sits on a frosted-glass backdrop over the
+   live page: dark, quite transparent, and only slightly blurred. The backdrop
+   also takes the click outside the card so the popup can be dismissed. */
 .flappy-loader {
-  pointer-events: none;
+  pointer-events: auto;
   cursor: default;
+  /* The start/retry art needs an opaque-enough plate of its own, or pipes show
+     through the letters while the game is being played. */
+  --flappy-mask-bg: rgba(12, 8, 22, 0.86);
+  background: rgba(8, 5, 15, 0.3);
+  -webkit-backdrop-filter: blur(7px) saturate(115%);
+  backdrop-filter: blur(7px) saturate(115%);
 }
 .flappy-loader .flappy-world {
   pointer-events: auto;
   cursor: pointer;
-  background: #1b0f2e;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 12px;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+  background: rgba(13, 9, 25, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 14px;
+  box-shadow: 0 24px 62px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.09);
   overflow: hidden;
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .flappy-loader { background: rgba(8, 5, 15, 0.62); }
+}
+html.performance-mode .flappy-loader,
+html.performance-mode-lite .flappy-loader {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: rgba(8, 5, 15, 0.62);
 }
 /* The playfield sits below the reserved score band; clipping keeps pipes out
    of that band and off the HUD. */
@@ -323,6 +314,4 @@
 
 @media (max-width: 620px) {
   #loader-center .loader-timer { font-size: 17px; }
-  #loader-bubble { width: 60px; height: 60px; }
-  #loader-bubble img { width: 36px; height: 36px; }
 }

@@ -1,20 +1,22 @@
 // Loading overlay for proxied pages.
 //
-// The page behind stays fully interactive: the overlay root is pointer-events:
-// none and only the game bubble takes input. The roll, text, and bubble appear
-// as soon as loading begins; the "Loading for / N seconds" text becomes
-// "Loaded in / N seconds" when the frame finishes, and everything removes
-// itself. If the user opens the game, the game fades out and is destroyed on
-// load.
+// The page behind stays interactive: the overlay root is pointer-events: none
+// and only an open game takes input. The roll, text, and timer appear as soon
+// as loading begins; the "Loading for / N seconds" text becomes "Loaded in /
+// N seconds" when the frame finishes, and everything removes itself. A load
+// started from the URL bar (a typed search or URL) opens the ASCII Flappy on
+// its frosted backdrop without a click; clicking outside the game (or pressing
+// Escape) closes it and brings the loading UI back. The game fades out and is
+// destroyed when the page arrives.
 
 import { createAsciiFlappy } from './ascii-flappy.mjs';
 
 const NOTE_AFTER_SECONDS = 10;
-const BUBBLE_FADE_MS = 180;
 const ROLL_FADE_DELAY_MS = 200;
 const DOCK_DELAY_MS = 720;
 const LOADED_HOLD_MS = 5000;
 const LOADED_FADE_MS = 1200;
+const AUTO_GAME_DELAY_MS = 120;
 
 // The order in the original list is irregular (1, 2, 3, 5, 6, ...); this is
 // every phrase, counted up, so a random pick is uniform.
@@ -52,7 +54,7 @@ const ENCOURAGEMENTS = [
 ];
 
 export function initProxyLoader(root) {
-  const noop = { begin() {}, end() {}, hide() {}, dismissBubble() {}, isShowing() { return false; } };
+  const noop = { begin() {}, end() {}, hide() {}, isShowing() { return false; } };
   if (!root) return noop;
 
   const center = root.querySelector('#loader-center');
@@ -62,9 +64,8 @@ export function initProxyLoader(root) {
   const noteEl = root.querySelector('#loader-note');
   const noteLeadEl = root.querySelector('#loader-note-lead');
   const notePhraseEl = root.querySelector('#loader-note-phrase');
-  const bubble = root.querySelector('#loader-bubble');
   const gameMount = root.querySelector('#loader-game');
-  if (!center || !labelEl || !timerEl || !noteEl || !noteLeadEl || !notePhraseEl || !bubble || !gameMount) return noop;
+  if (!center || !labelEl || !timerEl || !noteEl || !noteLeadEl || !notePhraseEl || !gameMount) return noop;
 
   let session = 0;
   let currentTab = null;
@@ -75,103 +76,10 @@ export function initProxyLoader(root) {
   let clockTimer = null;
   let game = null;
   let lastPhrase = -1;
-
-  // ---- bubble motion -----------------------------------------------------
-  let bubbleRaf = 0;
-  let bubbleLast = 0;
-  let bx = 0;
-  let by = 0;
-  let vx = 0;
-  let vy = 0;
-  let bubbleTop = 8;
-  let bubbleDismissed = false;
-  let bubbleFadeTimer = null;
-
-  // The bubble lives in the page, below the proxy HUD, never over the tabs and
-  // address bar. The bottom edge is the browser window, less an 8px margin.
-  function bubbleTopLimit() {
-    const chrome = document.getElementById('proxy-chrome');
-    const bottom = chrome ? chrome.getBoundingClientRect().bottom : 0;
-    return Math.max(8, bottom + 8);
-  }
-
-  function bubbleTick(ts) {
-    bubbleRaf = 0;
-    if (!shown || leaving || !bubble.classList.contains('is-visible')) return;
-    const dt = bubbleLast ? Math.min(0.05, (ts - bubbleLast) / 1000) : 0;
-    bubbleLast = ts;
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    const size = bubble.offsetWidth || 72;
-    const maxX = Math.max(8, w - size - 8);
-    const maxY = Math.max(8, h - size - 8);
-    const minY = Math.min(bubbleTop, maxY);
-    bx += vx * dt;
-    by += vy * dt;
-    if (bx < 8) { bx = 8; vx = Math.abs(vx); }
-    if (by < minY) { by = minY; vy = Math.abs(vy); }
-    if (bx > maxX) { bx = maxX; vx = -Math.abs(vx); }
-    if (by > maxY) { by = maxY; vy = -Math.abs(vy); }
-    bubble.style.transform = 'translate3d(' + bx.toFixed(1) + 'px,' + by.toFixed(1) + 'px,0)';
-    bubbleRaf = requestAnimationFrame(bubbleTick);
-  }
-
-  function startBubble() {
-    if (bubbleDismissed) return;
-    if (bubbleFadeTimer) { clearTimeout(bubbleFadeTimer); bubbleFadeTimer = null; }
-    bubble.classList.remove('is-fading');
-    bubble.hidden = false;
-    bubble.classList.add('is-visible');
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    const size = bubble.offsetWidth || 72;
-    const maxY = Math.max(8, h - size - 8);
-    bubbleTop = Math.min(bubbleTopLimit(), maxY);
-    bx = Math.max(16, Math.min(w - size - 16, w * 0.18));
-    by = Math.max(bubbleTop, Math.min(maxY, h * 0.68));
-    const angle = Math.random() * Math.PI * 2;
-    const speed = 30 + Math.random() * 14;
-    vx = Math.cos(angle) * speed;
-    vy = Math.sin(angle) * speed;
-    if (Math.abs(vx) < 14) vx = vx < 0 ? -14 : 14;
-    if (Math.abs(vy) < 14) vy = vy < 0 ? -14 : 14;
-    bubble.style.transform = 'translate3d(' + bx.toFixed(1) + 'px,' + by.toFixed(1) + 'px,0)';
-    bubbleLast = 0;
-    if (!bubbleRaf) bubbleRaf = requestAnimationFrame(bubbleTick);
-  }
-
-  function stopBubble() {
-    if (bubbleFadeTimer) { clearTimeout(bubbleFadeTimer); bubbleFadeTimer = null; }
-    bubble.classList.remove('is-visible', 'is-fading');
-    bubble.hidden = true;
-    if (bubbleRaf) cancelAnimationFrame(bubbleRaf);
-    bubbleRaf = 0;
-  }
-
-  // The game bubble leaves first on load; keep it displayed for the opacity
-  // transition instead of hiding it in the same frame as the other elements.
-  function fadeBubbleOut() {
-    if (!bubble.classList.contains('is-visible')) {
-      stopBubble();
-      return;
-    }
-    if (bubbleRaf) cancelAnimationFrame(bubbleRaf);
-    bubbleRaf = 0;
-    bubble.classList.add('is-fading');
-    if (bubbleFadeTimer) clearTimeout(bubbleFadeTimer);
-    bubbleFadeTimer = setTimeout(() => {
-      bubbleFadeTimer = null;
-      stopBubble();
-    }, BUBBLE_FADE_MS);
-  }
-
-  // The game tab is a game that has started; the loader bubble is no longer a
-  // shortcut. Keep it hidden for this loading session (resizes must not bring
-  // it back).
-  function dismissBubble() {
-    bubbleDismissed = true;
-    stopBubble();
-  }
+  // The auto-opened game is a one-shot per loading session: closing it must
+  // not make it pop back up on a resize, a tab switch, or a redirect.
+  let autoGameUsed = false;
+  let autoGameTimer = null;
 
   // ---- text --------------------------------------------------------------
   function pickPhrase() {
@@ -191,13 +99,34 @@ export function initProxyLoader(root) {
     const secs = secondsNow();
     timerEl.textContent = secs + ' seconds';
     if (secs >= NOTE_AFTER_SECONDS && noteEl.hidden && !game) {
-      const lead = searchLoad
-        ? 'Loading is taking longer than normal.'
-        : 'Loading pages can take up to two minutes.';
-      noteLeadEl.textContent = lead;
-      notePhraseEl.textContent = pickPhrase();
-      notePhraseEl.classList.remove('is-fading-in');
+      showNote();
+    }
+  }
+
+  function showNote() {
+    const lead = searchLoad
+      ? 'Loading is taking longer than normal.'
+      : 'Loading pages can take up to two minutes.';
+    noteLeadEl.textContent = lead;
+    notePhraseEl.textContent = pickPhrase();
+    notePhraseEl.classList.remove('is-fading-in');
+    noteEl.hidden = false;
+    void notePhraseEl.offsetWidth;
+    notePhraseEl.classList.add('is-fading-in');
+  }
+
+  // The roll, label, timer, and encouragement are the loading state. The game
+  // covers them while it is open; dismissing it puts that state back, centered
+  // again, instead of leaving only the docked timer behind.
+  function restoreLoaderUi() {
+    if (!shown || leaving || game) return;
+    undockCenter();
+    rollEl.style.display = '';
+    if (!notePhraseEl.textContent) {
+      showNote();
+    } else {
       noteEl.hidden = false;
+      notePhraseEl.classList.remove('is-fading-in');
       void notePhraseEl.offsetWidth;
       notePhraseEl.classList.add('is-fading-in');
     }
@@ -220,21 +149,46 @@ export function initProxyLoader(root) {
     }
   }
 
+  // Closing the game returns the loading card to the middle of the page, where
+  // the roll and encouragement live, rather than leaving it docked top-right.
+  function undockCenter() {
+    if (!center.classList.contains('is-docked')) return;
+    const first = center.getBoundingClientRect();
+    center.classList.remove('is-docked');
+    const last = center.getBoundingClientRect();
+    if (typeof center.animate === 'function' && first.width && last.width) {
+      const dx = first.left - last.left;
+      const dy = first.top - last.top;
+      try {
+        center.animate(
+          [{ transform: 'translate(' + dx + 'px,' + dy + 'px)' }, { transform: 'translate(0,0)' }],
+          { duration: 520, easing: 'cubic-bezier(.2,.86,.25,1)' }
+        );
+      } catch (e) {}
+    }
+  }
+
   // ---- game --------------------------------------------------------------
+  function cancelAutoGame() {
+    if (autoGameTimer) {
+      clearTimeout(autoGameTimer);
+      autoGameTimer = null;
+    }
+  }
+
   function openGame() {
     if (!shown || leaving || game) return;
     dockCenter();
     noteEl.hidden = true;
+    notePhraseEl.classList.remove('is-fading-in');
     rollEl.style.display = 'none';
-    // The game is a window now, so the docked loading timer stays visible and
-    // useful; only the floating bubble needs to stop while the card is up.
-    stopBubble();
     gameMount.classList.remove('is-leaving');
     gameMount.classList.add('on');
     game = createAsciiFlappy(gameMount, {
       mode: 'loading',
       isActive: () => !!game && shown && !leaving,
-      onEscape: closeGame
+      onOutsidePress: () => closeGame(false),
+      onEscape: () => closeGame(false)
     });
     // Let Space/arrow keys control the game immediately; clicking the URL bar
     // or any other UI control moves focus back out to that control.
@@ -243,9 +197,17 @@ export function initProxyLoader(root) {
     }
   }
 
-  function resumeLoaderUi() {
-    if (!shown || leaving) return;
-    startBubble();
+  // A load started from the URL bar opens the game on its own. The short delay
+  // keeps a cache-fast load from flashing the card for a single frame.
+  function scheduleAutoGame() {
+    if (autoGameUsed || autoGameTimer || !shown || leaving) return;
+    const mySession = session;
+    autoGameTimer = setTimeout(() => {
+      autoGameTimer = null;
+      if (session !== mySession || !shown || leaving || game) return;
+      autoGameUsed = true;
+      openGame();
+    }, AUTO_GAME_DELAY_MS);
   }
 
   function closeGame(immediate) {
@@ -255,24 +217,18 @@ export function initProxyLoader(root) {
     if (immediate) {
       current.destroy();
       gameMount.classList.remove('on', 'is-leaving');
-      resumeLoaderUi();
+      restoreLoaderUi();
       return;
     }
+    const mySession = session;
     gameMount.classList.add('is-leaving');
     setTimeout(() => {
       current.destroy();
+      if (session !== mySession) return;
       gameMount.classList.remove('on', 'is-leaving');
-      resumeLoaderUi();
+      restoreLoaderUi();
     }, 340);
   }
-
-  bubble.addEventListener('click', openGame);
-  bubble.addEventListener('keydown', e => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      openGame();
-    }
-  });
 
   // ---- visibility --------------------------------------------------------
   function show() {
@@ -285,12 +241,11 @@ export function initProxyLoader(root) {
     rollEl.style.display = '';
     labelEl.textContent = 'Loading for';
     noteEl.hidden = true;
+    notePhraseEl.textContent = '';
     notePhraseEl.classList.remove('is-fading-in');
-    delete noteEl.dataset.ready;
     updateClock();
     if (clockTimer) clearInterval(clockTimer);
     clockTimer = setInterval(updateClock, 250);
-    startBubble();
   }
 
   function clearTimers() {
@@ -300,18 +255,18 @@ export function initProxyLoader(root) {
 
   function reset() {
     clearTimers();
-    stopBubble();
-    bubbleDismissed = false;
+    cancelAutoGame();
     shown = false;
     closeGame(true);
     leaving = false;
     currentTab = null;
+    autoGameUsed = false;
     root.classList.remove('on', 'is-fading');
     root.setAttribute('aria-hidden', 'true');
     center.classList.remove('is-docked', 'is-loaded');
     noteEl.hidden = true;
+    notePhraseEl.textContent = '';
     notePhraseEl.classList.remove('is-fading-in');
-    delete noteEl.dataset.ready;
     labelEl.textContent = 'Loading for';
     timerEl.textContent = '0 seconds';
     rollEl.style.display = '';
@@ -321,7 +276,12 @@ export function initProxyLoader(root) {
   function begin(opts) {
     const tabId = opts && opts.tabId != null ? opts.tabId : null;
     const at = opts && opts.startedAt ? opts.startedAt : Date.now();
-    if (shown && !leaving && tabId === currentTab) {
+    // A redirect or a tab switch reports the same load again and must keep the
+    // running session. An explicit navigation is a new load: restart so the
+    // timer and the one-shot auto game are fresh even if the old page is still
+    // spinning in this tab.
+    const restart = !!(opts && opts.restart);
+    if (!restart && shown && !leaving && tabId === currentTab) {
       startedAt = at;
       searchLoad = !!(opts && opts.search);
       updateClock();
@@ -332,15 +292,17 @@ export function initProxyLoader(root) {
     currentTab = tabId;
     startedAt = at;
     searchLoad = !!(opts && opts.search);
-    // No start delay: the roll, timer text, and game bubble are useful the
-    // moment a frame starts loading, not only after a fast page has finished.
+    // No start delay: the roll, timer text, and the loading state are useful
+    // the moment a frame starts loading, not only after a fast page has finished.
     show();
+    if (opts && opts.autoGame) scheduleAutoGame();
   }
 
   function end(tabId) {
     if (tabId != null && tabId !== currentTab) return;
     const mySession = session;
     clearTimers();
+    cancelAutoGame();
     if (leaving) return;
     if (!shown) {
       reset();
@@ -352,8 +314,7 @@ export function initProxyLoader(root) {
     timerEl.textContent = secs + ' seconds';
     noteEl.hidden = true;
     notePhraseEl.classList.remove('is-fading-in');
-    // The game bubble fades first, then the roll, then the loaded text docks.
-    fadeBubbleOut();
+    // The game fades first, then the roll, then the loaded text docks.
     closeGame(false);
     setTimeout(() => {
       if (session !== mySession) return;
@@ -380,15 +341,10 @@ export function initProxyLoader(root) {
     reset();
   }
 
-  window.addEventListener('resize', () => {
-    if (shown && !leaving && !game && !bubbleDismissed) startBubble();
-  });
-
   return {
     begin,
     end,
     hide,
-    dismissBubble,
     isShowing() { return shown; }
   };
 }

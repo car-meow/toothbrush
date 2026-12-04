@@ -375,7 +375,7 @@
             button.type = 'button';
             button.className = 'home-widget-native-pill home-widget-theme-toggle';
             button.innerHTML = '<span class="home-widget-theme-icon" aria-hidden="true">☾</span><span class="home-widget-theme-label"></span>';
-            button.addEventListener('click', () => applyTheme(readStorage('tb_theme') === 'light' ? 'dark' : 'light'));
+            button.addEventListener('click', () => applyTheme(document.documentElement.classList.contains('light-mode') ? 'dark' : 'light'));
             updateThemeWidget(button);
             content.set(widget.id, button);
             return button;
@@ -394,7 +394,7 @@
     }
 
     function updateThemeWidget(button) {
-        const light = (readStorage('tb_theme') || 'dark') === 'light';
+        const light = document.documentElement.classList.contains('light-mode');
         const icon = button.querySelector('.home-widget-theme-icon');
         const label = button.querySelector('.home-widget-theme-label');
         if (icon) {
@@ -424,7 +424,7 @@
             video.preload = 'none';
             video.setAttribute('aria-hidden', 'true');
             document.body.prepend(video);
-            video.src = readStorage('tb_theme') === 'light' ? 'Assets/loopBGlight.mp4' : 'Assets/loopBG.mp4';
+            video.src = document.documentElement.classList.contains('light-mode') ? 'Assets/loopBGlight.mp4' : 'Assets/loopBG.mp4';
             if (!document.hidden) video.play().catch(() => {});
         }
     }
@@ -833,13 +833,21 @@
         dimensions();
         if (state) sanitizePositions();
     }, { passive: true });
+    // A browser colour-scheme change re-themes the page from the head script;
+    // keep the homescreen background and the theme widget in step with it.
+    window.addEventListener('nexus:themechange', () => {
+        syncHomeBackground();
+        const theme = content.get('theme');
+        if (theme) updateThemeWidget(theme);
+    });
     window.addEventListener('storage', event => {
         if (event.key === STORAGE_KEY && state) {
             state = loadState();
             sanitizePositions(false);
         }
         if (event.key === 'tb_theme') {
-            document.documentElement.classList.toggle('light-mode', readStorage('tb_theme') === 'light');
+            if (window.__nexusApplyTheme) window.__nexusApplyTheme();
+            else document.documentElement.classList.toggle('light-mode', readStorage('tb_theme') === 'light');
             syncHomeBackground();
             const theme = content.get('theme');
             if (theme) updateThemeWidget(theme);
