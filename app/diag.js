@@ -160,6 +160,10 @@
     function render() {
       if (!panel.hidden) body.textContent = readout();
     }
+    // The readout is only refreshed while the panel is open: an always-on
+    // interval builds a full frame snapshot (innerText, rects, hit-testing)
+    // every 1.5s even when nobody is looking.
+    var renderTimer = null;
     function show(on) {
       panel.hidden = !on;
       btn.setAttribute('aria-pressed', String(!!on));
@@ -167,6 +171,10 @@
       if (on) {
         render();
         log('diag', 'panel opened');
+        if (!renderTimer) renderTimer = setInterval(render, 1500);
+      } else if (renderTimer) {
+        clearInterval(renderTimer);
+        renderTimer = null;
       }
     }
     window.__nexusDiagShow = show;
@@ -180,16 +188,6 @@
       setTimeout(function () { el.textContent = 'Copy'; }, 1200);
     });
 
-    var retry = document.getElementById('proxy-error-retry');
-    if (retry) {
-      retry.addEventListener('click', function () {
-        if (typeof window.__nexusRetry === 'function') window.__nexusRetry();
-        else location.reload();
-      });
-    }
-    var errorDiag = document.getElementById('proxy-error-diag');
-    if (errorDiag) errorDiag.addEventListener('click', function () { show(true); });
-
     // Service-worker events ("local asset stalled, using CDN", ...) land here.
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.addEventListener('message', function (e) {
@@ -198,7 +196,6 @@
       });
     }
 
-    setInterval(render, 1500);
     try {
       if (new URLSearchParams(location.search).has('diag') || localStorage.getItem('nexus-proxy-diag') === '1') show(true);
     } catch (e) {}

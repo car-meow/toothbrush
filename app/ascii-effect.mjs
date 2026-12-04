@@ -1,6 +1,8 @@
 // Shared Breathing ASCII Cursor-Follower & Target-Oval Effect
-// Renders boldened ASCII thickness layers (@, B, O, o) behind the Nexus wordmark
-// with speed-based shrinking/elongation and shaped background lighting.
+// Renders boldened ASCII thickness layers (@, B, O, o) behind the Nexus wordmark.
+// The light and the ASCII field follow the actual smoothed mouse path (a short
+// trail), grow with pointer speed, and return to the wordmark when the pointer
+// leaves the area.
 
 export function initAsciiEffect({
   canvas,
@@ -8,24 +10,32 @@ export function initAsciiEffect({
   targetEl,
   headerEl,
   excludeEls = () => [],
-  isHidden = () => false
+  isHidden = () => false,
+  // Element whose class/style changes when the effect becomes visible. The
+  // loop stops entirely while hidden, so this is how it is woken again.
+  wakeEl = null
 }) {
   if (!canvas || !container || !targetEl) return;
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
   const CELL = 16;
+  // Long enough for a visible trail at speed, short enough that the ASCII
+  // distance loop stays cheap on a low-end machine.
+  const MAX_TRAIL = 18;
+
   let inArea = false;
   let cursorX = 0;
   let cursorY = 0;
-  let smoothX = 0;
-  let smoothY = 0;
-  let midX = 0;
-  let midY = 0;
-  let tailX = 0;
-  let tailY = 0;
+  let lastCursorX = 0;
+  let lastCursorY = 0;
+  let headX = 0;
+  let headY = 0;
+  let trail = [];
+  let energy = 0;
   let ovalBlend = 1; // 1 = oval around targetEl, 0 = following cursor
   let initialized = false;
+  let lastFrameNow = 0;
 
   function resizeCanvas() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -34,16 +44,20 @@ export function initAsciiEffect({
     canvas.height = Math.max(1, Math.floor(rect.height * dpr));
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (!initialized) {
-      smoothX = rect.width * 0.5;
-      smoothY = rect.height * 0.5;
-      midX = smoothX;
-      midY = smoothY;
-      tailX = smoothX;
-      tailY = smoothY;
-      cursorX = smoothX;
-      cursorY = smoothY;
+      headX = rect.width * 0.5;
+      headY = rect.height * 0.5;
+      cursorX = headX;
+      cursorY = headY;
+      lastCursorX = headX;
+      lastCursorY = headY;
       initialized = true;
+    } else {
+      headX = Math.max(0, Math.min(rect.width, headX));
+      headY = Math.max(0, Math.min(rect.height, headY));
+      cursorX = Math.max(0, Math.min(rect.width, cursorX));
+      cursorY = Math.max(0, Math.min(rect.height, cursorY));
     }
+    trail.length = 0;
   }
 
   resizeCanvas();
@@ -171,22 +185,27 @@ export function initAsciiEffect({
     return Math.hypot(px - (ax + t * abx), py - (ay + t * aby));
   }
 
-  function strokeBezierLayers(p0x, p0y, p1x, p1y, p2x, p2y, layers, colorPrefix, alphaScale) {
-    if (alphaScale <= 0.005) return;
-    // Ensure a non-zero path length so round lineCaps always render a circle when stationary
-    const segLen = Math.hypot(p1x - p0x, p1y - p0y) + Math.hypot(p2x - p1x, p2y - p1y);
-    const endX = segLen < 0.5 ? p0x + 0.1 : p2x;
-    const endY = p2y;
-
+  /**
+   * Stroke the same smoothed trail points used by the ASCII distance field, so
+   * the light curve and the letters trace one path. A single point becomes a
+   * round dot (the round line cap on a 0.1px segment).
+   */
+  function strokePathLayers(points, layers, colorPrefix, alphaScale) {
+    if (alphaScale <= 0.005 || !points.length) return;
+    const single = points.length < 2;
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     for (const layer of layers) {
-      const a = layer.alpha * alphaScale;
+      const a = Math.min(1, layer.alpha * alphaScale);
       if (a <= 0.004) continue;
       ctx.beginPath();
-      ctx.moveTo(p0x, p0y);
-      ctx.quadraticCurveTo(p1x, p1y, endX, endY);
+      ctx.moveTo(points[0].x, points[0].y);
+      if (single) {
+        ctx.lineTo(points[0].x + 0.1, points[0].y);
+      } else {
+        for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y);
+      }
       ctx.strokeStyle = `${colorPrefix}${a.toFixed(3)})`;
       ctx.lineWidth = layer.width;
       ctx.stroke();
@@ -194,9 +213,20 @@ export function initAsciiEffect({
     ctx.restore();
   }
 
+  let rafId = 0;
+
+  function wake() {
+    if (rafId) return;
+    if (isHidden() || document.hidden) return;
+    rafId = requestAnimationFrame(render);
+  }
+
   function render(now) {
-    requestAnimationFrame(render);
-    if (isHidden()) return;
+    rafId = 0;
+    // Stop scheduling while the home screen is not on screen. A permanent rAF
+    // loop keeps the compositor awake on low-end devices and costs frames on
+    // the proxied page for pixels nobody can see.
+    if (isHidden() || document.hidden) return;
 
     const cRect = container.getBoundingClientRect();
     const w = cRect.width;
@@ -225,31 +255,45 @@ export function initAsciiEffect({
       collectElementZones(el, cRect, zones, 42);
     }
 
-    // Smooth lag chain toward cursor (or targetEl center when cursor leaves)
+    // Normalize easing by elapsed frame time so a 30fps device gets the same
+    // catch-up and recenter feel as a 60fps one, rather than a slower trail.
+    const frameMs = lastFrameNow ? Math.min(48, Math.max(8, now - lastFrameNow)) : 16.667;
+    lastFrameNow = now;
+    const frameScale = frameMs / 16.667;
+
+    // Smooth the mouse into the path head. Faster pointer movements raise the
+    // follow strength, so quick flicks do not trail far behind the pointer;
+    // slow movements stay buttery. Outside the area, return to the wordmark
+    // quickly instead of waiting for a full easing tail.
     const targetX = inArea ? cursorX : wmCx;
     const targetY = inArea ? cursorY : wmCy;
-    const dx = targetX - smoothX;
-    const dy = targetY - smoothY;
-    const stepX = dx * 0.085;
-    const stepY = dy * 0.085;
-    smoothX += stepX;
-    smoothY += stepY;
-    midX += (smoothX - midX) * 0.20;
-    midY += (smoothY - midY) * 0.20;
-    tailX += (midX - tailX) * 0.16;
-    tailY += (midY - tailY) * 0.16;
+    const rawSpeed = Math.hypot(cursorX - lastCursorX, cursorY - lastCursorY);
+    lastCursorX = cursorX;
+    lastCursorY = cursorY;
+    const speedNorm = inArea ? Math.min(1, rawSpeed / (24 * frameScale)) : 0;
+    // Fast attack, slow release: the trail lengthens and brightens while the
+    // mouse is moving and settles down when it stops.
+    const attack = 1 - Math.pow(1 - 0.45, frameScale);
+    const release = 1 - Math.pow(1 - 0.06, frameScale);
+    energy += (speedNorm - energy) * (speedNorm > energy ? attack : release);
+    const baseFollow = inArea ? 0.32 + 0.30 * speedNorm : 0.26;
+    const follow = 1 - Math.pow(1 - baseFollow, frameScale);
+    headX += (targetX - headX) * follow;
+    headY += (targetY - headY) * follow;
 
-    // Speed of the globule
-    const speed = Math.hypot(stepX, stepY);
+    // Record the smoothed head as the path history. This is the trail that
+    // both the light stroke and the ASCII distance field use.
+    const trailMs = 210 + 230 * energy;
+    trail.push({ x: headX, y: headY, t: now });
+    const cutoff = now - trailMs;
+    while (trail.length && trail[0].t < cutoff) trail.shift();
+    if (trail.length > MAX_TRAIL) trail.splice(0, trail.length - MAX_TRAIL);
 
-    // Faster speeds -> slightly smaller core radius, curving toward mouse
-    const speedShrink = Math.max(0.58, 1 / (1 + speed * 0.028));
-
-    // Shape into the oval around targetEl as the globule arrives there
-    const distToTarget = Math.hypot(smoothX - wmCx, smoothY - wmCy);
-    const arrivalFactor = Math.max(0, 1 - distToTarget / 140);
-    const targetBlend = inArea ? 0 : arrivalFactor;
-    ovalBlend += (targetBlend - ovalBlend) * 0.08;
+    // The oval around the wordmark appears as soon as the pointer leaves and
+    // clears quickly when the pointer comes back.
+    const targetBlend = inArea ? 0 : 1;
+    const blendAlpha = targetBlend > ovalBlend ? 0.18 : 0.22;
+    ovalBlend += (targetBlend - ovalBlend) * (1 - Math.pow(1 - blendAlpha, frameScale));
 
     // Breathing modulation on the ASCII field
     const t = now * 0.001;
@@ -259,71 +303,53 @@ export function initAsciiEffect({
     const baseRgb = isLight ? '15, 10, 26' : '236, 236, 242';
 
     // Oval radii around targetEl
-    const ovalRx = (wmW * 0.5 + 78) * breathe;
-    const ovalRy = (wmH * 0.5 + 52) * breathe;
-    const ringHalfWidth = 58 * breathe;
+    const ovalRx = (wmW * 0.5 + 110) * breathe;
+    const ovalRy = (wmH * 0.5 + 76) * breathe;
+    const ringHalfWidth = 86 * breathe;
 
-    // Cursor blob radius (scaled by speedShrink & breathing)
-    const baseBlobR = 122 * breathe * speedShrink;
+    // Cursor blob radius: bigger than before, plus a small speed bonus.
+    const baseBlobR = 172 * breathe * (0.96 + 0.16 * energy);
+    const lightR = baseBlobR * 1.42;
 
-    // Curved quadratic Bezier spine: tail (P0) -> body (P1) -> lead toward mouse (P2)
-    const tailDx = tailX - smoothX;
-    const tailDy = tailY - smoothY;
-    const tailDist = Math.hypot(tailDx, tailDy);
-    const maxTail = 125;
-    const tailScale = tailDist > maxTail ? maxTail / tailDist : 1;
-    const p0x = smoothX + tailDx * tailScale;
-    const p0y = smoothY + tailDy * tailScale;
-
-    const p1x = smoothX;
-    const p1y = smoothY;
-
-    const toTargetDist = Math.hypot(dx, dy);
-    const leadPull = Math.min(toTargetDist * 0.36, 95);
-    const p2x = smoothX + (toTargetDist > 0.001 ? (dx / toTargetDist) * leadPull : 0);
-    const p2y = smoothY + (toTargetDist > 0.001 ? (dy / toTargetDist) * leadPull : 0);
-
-    // Sample Bezier spine segments for the curved ASCII globule
-    const N_PTS = 7;
-    const spinePts = [];
-    for (let i = 0; i < N_PTS; i++) {
-      const u = i / (N_PTS - 1);
-      const inv = 1 - u;
-      spinePts.push({
-        x: inv * inv * p0x + 2 * inv * u * p1x + u * u * p2x,
-        y: inv * inv * p0y + 2 * inv * u * p1y + u * u * p2y,
-        r: baseBlobR * (0.72 + 0.32 * u)
-      });
+    // The spine is the same path for the ASCII field and the light strokes.
+    // It tapers toward the tail and is widest at the pointer.
+    const trailN = trail.length;
+    const spinePts = new Array(trailN);
+    for (let i = 0; i < trailN; i++) {
+      const u = trailN > 1 ? i / (trailN - 1) : 1;
+      spinePts[i] = { x: trail[i].x, y: trail[i].y, r: baseBlobR * (0.58 + 0.42 * u) };
     }
 
-    // 1) Darken background subtly, keeping subtle glow around cursor and
-    //    considerably lightening along the curved path (or oval around targetEl).
+    // 1) Darken background subtly, keeping a glow around the pointer and
+    //    considerably lightening along the path (or oval around targetEl).
     ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = isLight ? 'rgba(10, 6, 20, 0.22)' : 'rgba(4, 2, 10, 0.34)';
     ctx.fillRect(0, 0, w, h);
 
     ctx.globalCompositeOperation = 'destination-out';
     if (inArea) {
-      const curGrad = ctx.createRadialGradient(cursorX, cursorY, 0, cursorX, cursorY, 140);
-      curGrad.addColorStop(0, 'rgba(0, 0, 0, 0.32)');
+      const cursorGlowR = baseBlobR * 1.12;
+      const curGrad = ctx.createRadialGradient(cursorX, cursorY, 0, cursorX, cursorY, cursorGlowR);
+      curGrad.addColorStop(0, 'rgba(0, 0, 0, 0.46)');
+      curGrad.addColorStop(0.55, 'rgba(0, 0, 0, 0.20)');
       curGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = curGrad;
       ctx.beginPath();
-      ctx.arc(cursorX, cursorY, 140, 0, Math.PI * 2);
+      ctx.arc(cursorX, cursorY, cursorGlowR, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    const lightR = baseBlobR * 1.24;
+    const speedLift = 0.86 + 0.42 * energy;
     if (ovalBlend < 0.99) {
-      strokeBezierLayers(
-        p0x, p0y, p1x, p1y, p2x, p2y,
+      strokePathLayers(
+        spinePts,
         [
-          { width: lightR * 2.15, alpha: 0.16 },
-          { width: lightR * 1.72, alpha: 0.20 },
-          { width: lightR * 1.32, alpha: 0.25 },
-          { width: lightR * 0.94, alpha: 0.32 },
-          { width: lightR * 0.58, alpha: 0.40 },
-          { width: lightR * 0.28, alpha: 0.50 }
+          { width: lightR * 2.15, alpha: 0.19 * speedLift },
+          { width: lightR * 1.70, alpha: 0.24 * speedLift },
+          { width: lightR * 1.32, alpha: 0.30 * speedLift },
+          { width: lightR * 0.95, alpha: 0.38 * speedLift },
+          { width: lightR * 0.60, alpha: 0.48 * speedLift },
+          { width: lightR * 0.30, alpha: 0.60 * speedLift }
         ],
         'rgba(0, 0, 0, ',
         1 - ovalBlend
@@ -349,14 +375,14 @@ export function initAsciiEffect({
 
     // Soft additive lift shaped with the curved light / oval field
     if (ovalBlend < 0.99) {
-      const liftAlpha = isLight ? 0.12 : 0.055;
-      strokeBezierLayers(
-        p0x, p0y, p1x, p1y, p2x, p2y,
+      const liftAlpha = (isLight ? 0.20 : 0.105) * speedLift;
+      strokePathLayers(
+        spinePts,
         [
-          { width: lightR * 1.85, alpha: liftAlpha * 0.45 },
-          { width: lightR * 1.25, alpha: liftAlpha * 0.70 },
-          { width: lightR * 0.72, alpha: liftAlpha * 0.90 },
-          { width: lightR * 0.32, alpha: liftAlpha }
+          { width: lightR * 1.90, alpha: liftAlpha * 0.42 },
+          { width: lightR * 1.30, alpha: liftAlpha * 0.66 },
+          { width: lightR * 0.75, alpha: liftAlpha * 0.88 },
+          { width: lightR * 0.34, alpha: liftAlpha }
         ],
         'rgba(255, 255, 255, ',
         1 - ovalBlend
@@ -368,8 +394,8 @@ export function initAsciiEffect({
       ctx.translate(wmCx, wmCy);
       ctx.scale((ovalRx + ringHalfWidth * 1.15) * 0.9, (ovalRy + ringHalfWidth * 1.15) * 0.9);
       const liftGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-      liftGrad.addColorStop(0, `rgba(255, 255, 255, ${((isLight ? 0.30 : 0.14) * ovalBlend).toFixed(3)})`);
-      liftGrad.addColorStop(0.6, `rgba(255, 255, 255, ${((isLight ? 0.12 : 0.05) * ovalBlend).toFixed(3)})`);
+      liftGrad.addColorStop(0, `rgba(255, 255, 255, ${((isLight ? 0.36 : 0.18) * ovalBlend).toFixed(3)})`);
+      liftGrad.addColorStop(0.6, `rgba(255, 255, 255, ${((isLight ? 0.15 : 0.06) * ovalBlend).toFixed(3)})`);
       liftGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
       ctx.fillStyle = liftGrad;
       ctx.beginPath();
@@ -403,15 +429,20 @@ export function initAsciiEffect({
         }
         if (skip) continue;
 
-        // 1) Curved cursor-following globule intensity along Bezier spine
+        // 1) ASCII intensity along the same smoothed mouse path
         let minNormDist = Infinity;
-        for (let i = 0; i < N_PTS - 1; i++) {
-          const a = spinePts[i];
-          const b = spinePts[i + 1];
-          const dSeg = distToSegment(px, py, a.x, a.y, b.x, b.y);
-          const avgR = (a.r + b.r) * 0.5;
-          const nd = dSeg / avgR;
-          if (nd < minNormDist) minNormDist = nd;
+        if (spinePts.length === 1) {
+          const p = spinePts[0];
+          minNormDist = Math.hypot(px - p.x, py - p.y) / p.r;
+        } else {
+          for (let i = 0; i < spinePts.length - 1; i++) {
+            const a = spinePts[i];
+            const b = spinePts[i + 1];
+            const dSeg = distToSegment(px, py, a.x, a.y, b.x, b.y);
+            const avgR = (a.r + b.r) * 0.5;
+            const nd = dSeg / avgR;
+            if (nd < minNormDist) minNormDist = nd;
+          }
         }
         const cursorIntensity = Math.max(0, 1 - minNormDist);
 
@@ -424,21 +455,41 @@ export function initAsciiEffect({
         const intensity = cursorIntensity * (1 - ovalBlend) + ovalIntensity * ovalBlend;
         if (intensity <= 0.04) continue;
 
-        // Map intensity -> thickness character: @ (innermost) -> B -> O -> o (outermost)
+        // Map intensity -> thickness character: @ (innermost) -> B -> O -> o
+        // (outermost). Raising only the inner thresholds makes the bright
+        // source a little smaller without moving the outer o ring/cutoff.
         let ch;
-        if (intensity > 0.72) ch = '@';
-        else if (intensity > 0.48) ch = 'B';
-        else if (intensity > 0.25) ch = 'O';
+        if (intensity > 0.76) ch = '@';
+        else if (intensity > 0.50) ch = 'B';
+        else if (intensity > 0.24) ch = 'O';
         else ch = 'o';
 
-        const alpha = Math.min(0.85, intensity * 0.85 * combinedFade);
+        // Cap only the very centre; the multiplier stays at 0.95 so the outer
+        // edge keeps exactly the opacity it had before.
+        const alpha = Math.min(0.82, intensity * 0.95 * combinedFade);
         if (alpha <= 0.02) continue;
 
         ctx.fillStyle = `rgba(${baseRgb}, ${alpha.toFixed(3)})`;
         ctx.fillText(ch, px, py);
       }
     }
+
+    rafId = requestAnimationFrame(render);
   }
 
-  requestAnimationFrame(render);
+  // Wake again when the container (or the element that hides it) changes, when
+  // the tab becomes visible, and when the viewport is resized.
+  function observeWake(target) {
+    if (!target || !window.MutationObserver) return;
+    try {
+      const observer = new MutationObserver(wake);
+      observer.observe(target, { attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+    } catch {}
+  }
+  observeWake(container);
+  if (wakeEl && wakeEl !== container) observeWake(wakeEl);
+  document.addEventListener('visibilitychange', wake);
+  window.addEventListener('focus', wake);
+  container.addEventListener('mouseenter', wake);
+  wake();
 }

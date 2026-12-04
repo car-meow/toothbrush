@@ -8,6 +8,7 @@
 <link rel="shortcut icon" type="image/png" href="Assets/newtab.png">
 <link rel="stylesheet" href="app/proxy-chrome.css">
 <link rel="stylesheet" href="app/diag.css">
+<link rel="stylesheet" href="app/proxy-loader.css">
 <script>
   (function () {
     try {
@@ -272,12 +273,23 @@
     cursor: pointer;
     text-decoration: none;
     color: var(--text-color);
-    padding: 4px;
+    padding: 8px 4px 6px;
     border-radius: 14px;
-    transition: transform 0.15s ease;
+    /* A soft opacity plate keeps labels readable over the ASCII globule. */
+    background: rgba(11, 7, 19, 0.48);
+    -webkit-backdrop-filter: blur(7px);
+    backdrop-filter: blur(7px);
+    transition: transform 0.15s ease, background 0.15s ease;
+  }
+  html.light-mode .bookmark-item {
+    background: rgba(255, 255, 255, 0.62);
   }
   .bookmark-item:hover {
     transform: translateY(-2px);
+    background: rgba(11, 7, 19, 0.64);
+  }
+  html.light-mode .bookmark-item:hover {
+    background: rgba(255, 255, 255, 0.8);
   }
 
   .bookmark-icon {
@@ -378,6 +390,15 @@
         <img src="Assets/Diag.svg" alt="">
       </button>
 
+      <button id="btn-errors" class="floating-icon-btn" type="button" title="Errors" aria-label="Errors" aria-expanded="false" aria-controls="error-inbox" hidden>
+        <span class="proxy-error-icon" aria-hidden="true"></span>
+        <span id="errors-count" class="errors-count" aria-live="polite">0</span>
+      </button>
+
+      <button id="btn-game" class="floating-icon-btn" type="button" title="Play Flappy" aria-label="Play Flappy">
+        <img src="Assets/nexus-game.svg" alt="">
+      </button>
+
       <button id="btn-toggle-chrome" class="floating-icon-btn" type="button" title="Auto-hide toolbar" aria-label="Auto-hide toolbar">
         <img id="toggle-chrome-icon" src="Assets/Up.svg" alt="Hide toolbar">
       </button>
@@ -396,14 +417,28 @@
     </div>
   </main>
 
-  <!-- Error toast: the single error surface (app/proxy-chrome.css, shown by
-       app/proxy-errors.js). -->
-  <div id="proxy-error" class="nexus-toast" role="status" aria-hidden="true">
-    <span id="proxy-error-text"></span>
-    <span class="nexus-toast-actions">
-      <button type="button" id="proxy-error-retry">Retry</button>
-      <button type="button" id="proxy-error-diag">Diagnostics</button>
-    </span>
+  <!-- Error inbox: the only error surface in the proxy (app/proxy-errors.js,
+       app/proxy-chrome.css). The button is hidden while the inbox is empty. -->
+  <div id="error-inbox" class="proxy-error-inbox" role="dialog" aria-label="Proxy errors" hidden>
+    <div class="error-inbox-head">
+      <span>Errors</span>
+      <button type="button" id="error-inbox-close" title="Close" aria-label="Close error inbox">×</button>
+    </div>
+    <div id="error-inbox-list" class="error-inbox-list"></div>
+  </div>
+
+  <!-- Non-blocking loading overlay + ASCII game (app/proxy-loader.js). -->
+  <div id="proxy-loader" aria-hidden="true">
+    <div id="loader-bubble" role="button" tabindex="0" title="Play while loading" aria-label="Play a game while the page loads">
+      <img src="Assets/nexus-game.svg" alt="">
+    </div>
+    <div id="loader-center">
+      <span class="loader-label" id="loader-label">Loading for</span>
+      <img class="loader-roll" id="loader-roll" src="Assets/loadingRoll.gif" alt="">
+      <span class="loader-timer" id="loader-timer">0 seconds</span>
+      <p class="loader-note" id="loader-note" hidden><span id="loader-note-lead"></span> <span id="loader-note-phrase" class="loader-note-phrase"></span></p>
+    </div>
+    <div id="loader-game"></div>
   </div>
 
   <!-- TEMPORARY: diagnostics panel (app/diag.css, app/diag.js). Delete it with
@@ -422,6 +457,8 @@
   <script type="module">
     import { NexusProxy, getSettings, saveSettings, decodeProxyFrameUrl, normalizeUrl } from './app/proxy-engine.mjs';
     import { initAsciiEffect } from './app/ascii-effect.mjs';
+    import { initProxyLoader } from './app/proxy-loader.mjs';
+    import { createAsciiFlappy } from './app/ascii-flappy.mjs';
 
     // Tells the launcher (the about:blank popup wrapper) that this module graph
     // loaded at all. If it never runs, the launcher shows its own error.
@@ -439,7 +476,12 @@
     const viewportEl = document.getElementById('proxy-viewport');
     const homeEl = document.getElementById('proxy-home');
     const proxyLabelEl = document.getElementById('nexus-proxy-label');
-    const proxyErrorEl = document.getElementById('proxy-error');
+    const backBtn = document.getElementById('btn-back');
+    const forwardBtn = document.getElementById('btn-forward');
+    const gameBtn = document.getElementById('btn-game');
+    const reloadBtn = document.getElementById('btn-reload');
+    const proxyLoader = initProxyLoader(document.getElementById('proxy-loader'));
+    window.__nexusProxyLoader = proxyLoader;
     const bookmarksGridEl = document.getElementById('bookmarks-grid');
     const urlForm = document.getElementById('proxy-url-form');
     const urlInput = document.getElementById('proxy-url-input');
@@ -533,6 +575,159 @@
       return tabs.find(t => t.id === activeTabId) || null;
     }
 
+    // ---- history -----------------------------------------------------------
+    // A per-tab URL history gives back/forward a stable meaning in both proxy
+    // modes. It is also what disables the buttons when there is nowhere to go.
+    function pushHistory(tab, url) {
+      if (!url) return;
+      if (tab.history[tab.historyIndex] === url) return;
+      tab.history = tab.history.slice(0, tab.historyIndex + 1);
+      tab.history.push(url);
+      if (tab.history.length > 80) tab.history.shift();
+      tab.historyIndex = tab.history.length - 1;
+    }
+
+    function recordHistory(tab) {
+      if (!tab.url) return;
+      if (tab.historyMode === 'none') {
+        if (tab.historyIndex >= 0) tab.history[tab.historyIndex] = tab.url;
+      } else {
+        pushHistory(tab, tab.url);
+      }
+      tab.pendingNav = false;
+      tab.historyMode = 'push';
+      updateNavButtons();
+    }
+
+    function updateNavButtons() {
+      const tab = getActiveTab();
+      const canBack = !!(tab && !tab.game && tab.historyIndex > 0);
+      const canForward = !!(tab && !tab.game && tab.historyIndex >= 0 && tab.historyIndex < tab.history.length - 1);
+      backBtn.disabled = !canBack;
+      forwardBtn.disabled = !canForward;
+      backBtn.classList.toggle('nav-disabled', !canBack);
+      forwardBtn.classList.toggle('nav-disabled', !canForward);
+      backBtn.setAttribute('aria-disabled', String(!canBack));
+      forwardBtn.setAttribute('aria-disabled', String(!canForward));
+      updateReloadSpin();
+    }
+
+    function updateReloadSpin() {
+      const tab = getActiveTab();
+      reloadBtn.classList.toggle('is-reloading', !!(tab && tab.reloading && !tab.isNewTab && !tab.game));
+    }
+
+    // One owner for the refresh state. A reload ends on its iframe load, or
+    // after a generous failure deadline so a hung frame cannot spin forever.
+    const RELOAD_TIMEOUT_MS = 120000;
+
+    function finishReload(tab) {
+      if (!tab) return;
+      tab.reloading = false;
+      tab.pendingNav = false;
+      if (tab.reloadTimer) {
+        clearTimeout(tab.reloadTimer);
+        tab.reloadTimer = null;
+      }
+      updateReloadSpin();
+    }
+
+    function beginReload(tab) {
+      if (!tab) return;
+      stopNavWatchdog();
+      if (tab.reloadTimer) clearTimeout(tab.reloadTimer);
+      tab.reloading = true;
+      tab.isLoading = true;
+      tab.pendingNav = true;
+      tab.historyMode = 'push';
+      tab.loadStartedAt = Date.now();
+      tab.searchLoad = false;
+      tab.reloadTimer = setTimeout(() => {
+        tab.reloadTimer = null;
+        if (tab.reloading) failReload(tab, 'The reload did not finish in time.');
+      }, RELOAD_TIMEOUT_MS);
+      updateReloadSpin();
+    }
+
+    function failReload(tab, message) {
+      if (!tab) return;
+      finishReload(tab);
+      tab.isLoading = false;
+      tab.pendingNav = false;
+      renderTabs();
+      if (tab.id === activeTabId) {
+        proxyLoader.hide();
+        showProxyError(message);
+      }
+    }
+
+    function goHistory(delta) {
+      const tab = getActiveTab();
+      if (!tab || tab.game || tab.isLoading) return;
+      const next = tab.historyIndex + delta;
+      if (next < 0 || next >= tab.history.length) return;
+      tab.historyIndex = next;
+      updateNavButtons();
+      navigateActiveTab(tab.history[next], { history: 'none' });
+    }
+
+    function isSearchInput(input) {
+      const raw = String(input || '').trim();
+      if (!raw) return false;
+      if (/^https?:\/\//i.test(raw)) return false;
+      if (/^[^\s]+\.[^\s]{2,}(\/.*)?$/i.test(raw) && !raw.includes(' ')) return false;
+      return true;
+    }
+
+    // ---- game tab ----------------------------------------------------------
+    function destroyGameTab(tab) {
+      if (tab.gameHandle) {
+        try { tab.gameHandle.destroy(); } catch {}
+        tab.gameHandle = null;
+      }
+      if (tab.gameEl) {
+        tab.gameEl.remove();
+        tab.gameEl = null;
+      }
+    }
+
+    function createGameTab() {
+      // Starting the game tab means the floating loading-game bubble has done
+      // its job; remove it instead of leaving it bouncing over the game.
+      proxyLoader.dismissBubble();
+      const layer = document.createElement('div');
+      layer.className = 'proxy-game-tab';
+      viewportEl.appendChild(layer);
+
+      const tab = {
+        id: nextTabId++,
+        game: true,
+        gameEl: layer,
+        gameHandle: null,
+        iframe: null,
+        isNewTab: false,
+        isLoading: false,
+        showProxyLabel: false,
+        url: '',
+        title: 'Flappy',
+        favicon: 'Assets/nexus-game.svg',
+        history: [],
+        historyIndex: -1,
+        pendingNav: false,
+        historyMode: 'push',
+        loadStartedAt: 0,
+        searchLoad: false,
+        reloading: false
+      };
+      tab.gameHandle = createAsciiFlappy(layer, {
+        mode: 'tab',
+        isActive: () => tab.id === activeTabId && !tab.isNewTab
+      });
+      tabs.push(tab);
+      switchTab(tab.id, tab.id);
+      return tab;
+    }
+
     function isBookmarked(url) {
       if (!url) return false;
       return loadBookmarks().some(b => b.url === url);
@@ -540,7 +735,7 @@
 
     function updateBookmarkIcon() {
       const tab = getActiveTab();
-      const marked = tab && !tab.isNewTab && isBookmarked(tab.url);
+      const marked = tab && !tab.isNewTab && !tab.game && isBookmarked(tab.url);
       bookmarkIconImg.src = marked ? 'Assets/Marked.svg' : 'Assets/Mark.svg';
     }
 
@@ -610,14 +805,18 @@
           }
         } else {
           fav.className = 'tab-favicon' + (tab.isNewTab ? ' mono' : '');
-          const nextSrc = tab.isNewTab ? 'Assets/Proxy.svg' : (tab.favicon || faviconForUrl(tab.url));
+          const nextSrc = tab.isNewTab
+            ? 'Assets/Proxy.svg'
+            : (tab.game ? 'Assets/nexus-game.svg' : (tab.favicon || faviconForUrl(tab.url)));
           if (fav.getAttribute('src') !== nextSrc) {
             fav.src = nextSrc;
           }
         }
 
         const title = el.querySelector('.tab-title');
-        const nextTitle = tab.isNewTab ? 'New Tab' : (tab.title || tab.url || 'Loading...');
+        const nextTitle = tab.isNewTab
+          ? 'New Tab'
+          : (tab.game ? 'Flappy' : (tab.title || tab.url || 'Loading...'));
         if (title.textContent !== nextTitle) {
           title.textContent = nextTitle;
         }
@@ -642,7 +841,17 @@
         url: '',
         title: 'New Tab',
         favicon: 'Assets/Proxy.svg',
-        iframe
+        iframe,
+        game: false,
+        gameEl: null,
+        gameHandle: null,
+        history: [],
+        historyIndex: -1,
+        pendingNav: false,
+        historyMode: 'push',
+        loadStartedAt: 0,
+        searchLoad: false,
+        reloading: false
       };
 
       const attachFrameListeners = () => {
@@ -654,6 +863,18 @@
           cw.addEventListener('beforeunload', () => {
             if (tab.isNewTab) return;
             tab.isLoading = true;
+            // A navigation started here (URL bar, back/forward, reload) already
+            // set its history mode and loader clock. Only a link click inside
+            // the proxied page needs those started from this event; resetting
+            // them here would turn a back/forward move into a new entry.
+            if (!tab.pendingNav) {
+              tab.loadStartedAt = Date.now();
+              tab.searchLoad = false;
+              tab.historyMode = 'push';
+              if (tab.id === activeTabId) {
+                proxyLoader.begin({ tabId: tab.id, startedAt: tab.loadStartedAt, search: false });
+              }
+            }
             renderTabs();
           });
         } catch {}
@@ -665,9 +886,15 @@
         try {
           href = iframe.contentWindow.location.href || '';
         } catch {}
-        if (href === 'about:blank') return;
+        if (href === 'about:blank') {
+          // A refresh that lands on the blank document has failed. End it on
+          // this real load event instead of leaving the spin for the deadline.
+          if (tab.reloading) failReload(tab, 'The page could not be reloaded.');
+          return;
+        }
 
-        stopNavWatchdog();
+        // A background load must not cancel the active tab's pending check.
+        if (tab.id === activeTabId) stopNavWatchdog();
         diag('nav', 'frame load', { href: href.slice(0, 120) });
 
         // The service worker answers failed proxy requests with its own error
@@ -685,17 +912,18 @@
         if (swError) {
           diag('nav', 'service worker error page', { text: bodyText.slice(0, 160), title: frameTitle.slice(0, 80) });
           tab.isLoading = false;
+          tab.pendingNav = false;
+          finishReload(tab);
           renderTabs();
           hideInitialOverlay();
-          showProxyError(swError, { retry: true });
+          if (tab.id === activeTabId) proxyLoader.hide();
+          showProxyError(swError);
           return;
         }
 
-        if (tab.id === activeTabId) showProxyError('');
         tab.isLoading = false;
+        finishReload(tab);
         attachFrameListeners();
-        // A background load must not cancel the active tab's pending check.
-        if (tab.id === activeTabId) scheduleFrameCheck(tab, iframe);
         try {
           const decoded = decodeProxyFrameUrl(href);
           if (decoded) {
@@ -706,11 +934,14 @@
           if (docTitle) tab.title = docTitle;
           else if (tab.url) tab.title = new URL(tab.url).hostname;
         } catch {}
+        recordHistory(tab);
         if (tab.id === activeTabId) {
           urlInput.value = tab.url;
           updateBookmarkIcon();
+          proxyLoader.end(tab.id);
         }
         renderTabs();
+        if (tab.id === activeTabId) scheduleFrameCheck(tab, iframe);
       });
 
       tabs.push(tab);
@@ -722,25 +953,44 @@
       activeTabId = id;
       const active = getActiveTab();
       for (const t of tabs) {
-        t.iframe.classList.toggle('active', t.id === id && !t.isNewTab);
-        // Only the active frame may carry the emergency display override; an
-        // inactive frame has to stay hidden by the .active rule.
-        if (t.id !== id || t.isNewTab) t.iframe.style.removeProperty('display');
+        if (t.iframe) {
+          t.iframe.classList.toggle('active', t.id === id && !t.isNewTab);
+          // Only the active frame may carry the emergency display override; an
+          // inactive frame has to stay hidden by the .active rule.
+          if (t.id !== id || t.isNewTab) t.iframe.style.removeProperty('display');
+        }
+        if (t.gameEl) t.gameEl.classList.toggle('active', t.id === id);
+        if (t.gameHandle) {
+          if (t.id === id) t.gameHandle.resume();
+          else t.gameHandle.pause();
+        }
       }
       if (active) {
         homeEl.classList.toggle('hidden', !active.isNewTab);
         proxyLabelEl.classList.toggle('visible', !!active.showProxyLabel && active.isNewTab);
-        urlInput.value = active.isNewTab ? '' : active.url;
-        if (!active.isNewTab) {
+        urlInput.value = active.isNewTab || active.game ? '' : active.url;
+        if (active.game || active.isNewTab) {
+          proxyLoader.hide();
+        } else if (active.isLoading) {
           // A frame that loaded while it was in the background never had its
           // content checked. A frame that is still loading (or stuck on
           // about:blank) needs its watchdog restarted, or it stays a spinner.
-          if (active.isLoading) startNavWatchdog(active, active.url);
-          else scheduleFrameCheck(active, active.iframe);
+          // A refresh owns its own completion: keep spinning until its load
+          // event, and do not let a navigation timeout stop it early.
+          if (!active.reloading) startNavWatchdog(active, active.url);
+          proxyLoader.begin({
+            tabId: active.id,
+            startedAt: active.loadStartedAt || Date.now(),
+            search: active.searchLoad
+          });
+        } else {
+          proxyLoader.hide();
+          scheduleFrameCheck(active, active.iframe);
         }
       }
       updateBookmarkIcon();
       renderTabs(animateTabId);
+      updateNavButtons();
       if (animateTabId) {
         tabRowEl.scrollLeft = tabRowEl.scrollWidth;
       }
@@ -751,12 +1001,27 @@
       if (idx === -1) return;
       if (tabs.length === 1) {
         const only = tabs[0];
+        if (only.game) {
+          destroyGameTab(only);
+          tabs.length = 0;
+          activeTabId = null;
+          proxyLoader.hide();
+          createTab(false);
+          return;
+        }
         only.isNewTab = true;
         only.isLoading = false;
+        finishReload(only);
         only.url = '';
         only.title = 'New Tab';
         only.favicon = 'Assets/Proxy.svg';
+        only.game = false;
+        only.history = [];
+        only.historyIndex = -1;
+        only.pendingNav = false;
+        only.historyMode = 'push';
         only.iframe.src = 'about:blank';
+        proxyLoader.hide();
         switchTab(only.id);
         return;
       }
@@ -767,22 +1032,45 @@
         const fallback = remaining[Math.min(idx, remaining.length - 1)];
         activeTabId = fallback.id;
         for (const t of remaining) {
-          t.iframe.classList.toggle('active', t.id === fallback.id && !t.isNewTab);
-          if (t.id !== fallback.id) t.iframe.style.removeProperty('display');
+          if (t.iframe) {
+            t.iframe.classList.toggle('active', t.id === fallback.id && !t.isNewTab);
+            if (t.id !== fallback.id) t.iframe.style.removeProperty('display');
+          }
+          if (t.gameEl) t.gameEl.classList.toggle('active', t.id === fallback.id);
+          if (t.gameHandle) {
+            if (t.id === fallback.id) t.gameHandle.resume();
+            else t.gameHandle.pause();
+          }
         }
         homeEl.classList.toggle('hidden', !fallback.isNewTab);
         proxyLabelEl.classList.toggle('visible', !!fallback.showProxyLabel && fallback.isNewTab);
-        urlInput.value = fallback.isNewTab ? '' : fallback.url;
+        urlInput.value = fallback.isNewTab || fallback.game ? '' : fallback.url;
+        if (fallback.isLoading) {
+          if (!fallback.reloading) startNavWatchdog(fallback, fallback.url);
+          proxyLoader.begin({
+            tabId: fallback.id,
+            startedAt: fallback.loadStartedAt || Date.now(),
+            search: fallback.searchLoad
+          });
+        } else {
+          proxyLoader.hide();
+        }
         updateBookmarkIcon();
         const fallbackEl = tabsListEl.querySelector(`.tab-item[data-tab-id="${fallback.id}"]`);
         if (fallbackEl) fallbackEl.classList.add('active');
+        // The fallback is already the active tab; do not leave the closing
+        // tab's refresh spinner over it during the 160ms close animation.
+        updateReloadSpin();
       }
       const finishClose = () => {
         const curIdx = tabs.findIndex(t => t.id === id);
         if (curIdx === -1) return;
         const [removed] = tabs.splice(curIdx, 1);
-        removed.iframe.remove();
+        finishReload(removed);
+        if (removed.iframe) removed.iframe.remove();
+        destroyGameTab(removed);
         renderTabs();
+        updateNavButtons();
       };
       if (tabEl) {
         tabEl.classList.remove('active');
@@ -875,24 +1163,24 @@
       saveSettings({ adblock: next });
       syncAdblockUI();
       const tab = getActiveTab();
-      if (tab && !tab.isNewTab) {
+      if (tab && !tab.isNewTab && !tab.game) {
         tab.isLoading = true;
+        tab.loadStartedAt = Date.now();
+        tab.searchLoad = false;
         renderTabs();
+        proxyLoader.begin({ tabId: tab.id, startedAt: tab.loadStartedAt, search: false });
         setTimeout(() => {
           try { tab.iframe.contentWindow.location.reload(); } catch {}
         }, 30);
       }
     });
 
-    function showProxyError(msg, opts) {
+    // Every proxy message lands in the inbox. Nothing pops up over the page.
+    function showProxyError(msg) {
+      if (!msg) return;
       const E = window.__nexusProxyErrors;
-      if (E && E.showError) {
-        E.showError(msg, opts);
-      } else if (proxyErrorEl) {
-        proxyErrorEl.textContent = msg || '';
-        proxyErrorEl.classList.toggle('on', !!msg);
-      }
-      if (msg) diag('ui', 'error: ' + msg);
+      if (E && E.pushError) E.pushError(msg);
+      else console.warn('[proxy] ' + msg);
     }
 
     let overlayHidden = false;
@@ -986,11 +1274,11 @@
           const stillHidden = framePaintHidden(ap);
           const stillCovered = framePaintCovered(ap) || !!(after && after.frameCovers && after.frameCovers.length);
           if (!after || after.blank) {
-            showProxyError('The page loaded, but nothing was visible. Retry, or open Diagnostics.', { retry: true });
+            showProxyError('The page loaded, but nothing was visible.');
           } else if (stillHidden) {
-            showProxyError('The page is loaded, but the frame is hidden on this device. Retry, or open Diagnostics.', { retry: true });
+            showProxyError('The page is loaded, but the frame is hidden on this device.');
           } else if (stillCovered) {
-            showProxyError('The page is loaded, but another element is covering it on this device. Retry, or open Diagnostics.', { retry: true });
+            showProxyError('The page is loaded, but another element is covering it on this device.');
           }
         }, delay);
       };
@@ -1009,6 +1297,11 @@
     // Proxy engine
     const proxy = new NexusProxy();
     window.__nexusProxy = proxy;
+    // Read-only view of tab history for diagnostics and manual checks.
+    window.__nexusProxyTabs = () => tabs.map(t => ({
+      id: t.id, url: t.url, history: t.history.slice(), index: t.historyIndex,
+      loading: t.isLoading, pending: t.pendingNav, mode: t.historyMode, game: !!t.game
+    }));
 
     // Navigation watchdog. iframe.onerror is unreliable, and a filter that
     // stalls a request produces no error at all, so watch the frame instead.
@@ -1057,48 +1350,58 @@
         }
         stopNavWatchdog();
         tab.isLoading = false;
+        finishReload(tab);
         renderTabs();
         hideInitialOverlay();
         const why = swError || (ready === 'complete' ? 'The page loaded, but nothing was visible.' : 'The page did not load in time.');
         diag('watchdog', why, { url: target, elapsed, ready, text, frame: frameInfo });
         proxy.needsHealth = true;
-        showProxyError(why + ' Retry, or open Diagnostics.', { retry: true });
+        proxyLoader.hide();
+        showProxyError(why);
         proxy.checkTransport().then(ok => diag('health', 'check after watchdog: ' + (ok ? 'ok' : 'fail')));
       }, 700);
     }
-
-    window.__nexusRetry = function () {
-      const tab = getActiveTab();
-      // A boot failure has no URL yet; reloading is the only recovery.
-      if (!tab || !tab.url) { location.reload(); return; }
-      showProxyError('');
-      navigateActiveTab(tab.url);
-    };
 
     // No background transport poll. A second Wisp handshake can fail while the
     // open relay is still carrying traffic, and treating that as a dropped
     // transport replaced a working relay. Health is checked only after a page
     // actually fails (watchdog/retry), and a single miss is not enough to swap.
 
-    async function navigateActiveTab(query) {
-      const tab = getActiveTab();
+    async function navigateActiveTab(query, opts = {}) {
+      let tab = getActiveTab();
       if (!tab) return;
-      showProxyError('');
+      // Typing a URL from the game tab opens a normal tab instead of replacing
+      // the game.
+      if (tab.game) tab = createTab(false);
+
       const previewTarget = normalizeUrl(query);
       if (!previewTarget) return;
+      finishReload(tab);
 
       stopBlankCheck();
       tab.isLoading = true;
+      tab.pendingNav = true;
+      tab.historyMode = opts.history === 'none' ? 'none' : 'push';
+      tab.loadStartedAt = Date.now();
+      tab.searchLoad = isSearchInput(query);
       tab.url = previewTarget;
       try { tab.title = new URL(previewTarget).hostname; } catch { tab.title = previewTarget; }
       renderTabs();
+      updateNavButtons();
       startNavWatchdog(tab, previewTarget);
+      proxyLoader.begin({
+        tabId: tab.id,
+        startedAt: tab.loadStartedAt,
+        search: tab.searchLoad
+      });
 
       try {
         const target = await proxy.navigate(tab.iframe, query);
         if (!target) {
           tab.isLoading = false;
+          tab.pendingNav = false;
           renderTabs();
+          proxyLoader.hide();
           return;
         }
         tab.isNewTab = false;
@@ -1121,6 +1424,8 @@
               tab.url = decoded;
               tab.favicon = faviconForUrl(decoded);
               urlInput.value = decoded;
+              recordHistory(tab);
+              proxyLoader.end(tab.id);
             }
           }
         } catch {}
@@ -1133,9 +1438,11 @@
         console.error('Proxy navigation error:', err);
         stopNavWatchdog();
         tab.isLoading = false;
+        tab.pendingNav = false;
         renderTabs();
         hideInitialOverlay();
-        showProxyError(err && err.message ? err.message : 'Failed to load proxy.', { retry: true });
+        proxyLoader.hide();
+        showProxyError(err && err.message ? err.message : 'Failed to load proxy.');
       }
     }
 
@@ -1149,41 +1456,47 @@
       urlInput.focus();
     });
 
-    document.getElementById('btn-back').addEventListener('click', () => {
-      const tab = getActiveTab();
-      if (!tab || tab.isNewTab) return;
-      try { tab.iframe.contentWindow.history.back(); } catch {}
-    });
+    backBtn.addEventListener('click', () => goHistory(-1));
+    forwardBtn.addEventListener('click', () => goHistory(1));
 
-    document.getElementById('btn-forward').addEventListener('click', () => {
+    reloadBtn.addEventListener('click', () => {
       const tab = getActiveTab();
-      if (!tab || tab.isNewTab) return;
-      try { tab.iframe.contentWindow.history.forward(); } catch {}
-    });
-
-    document.getElementById('btn-reload').addEventListener('click', () => {
-      const tab = getActiveTab();
-      if (!tab || tab.isNewTab) return;
-      tab.isLoading = true;
+      if (!tab || tab.isNewTab || tab.game) return;
+      // A refresh has its own load deadline; it must not inherit the short
+      // navigation watchdog from a page that was already loading.
+      beginReload(tab);
       renderTabs();
-      try { tab.iframe.contentWindow.location.reload(); } catch {}
+      proxyLoader.begin({ tabId: tab.id, startedAt: tab.loadStartedAt, search: false });
+      try { tab.iframe.contentWindow.location.reload(); }
+      catch { failReload(tab, 'The page could not be reloaded.'); }
     });
 
     document.getElementById('btn-home').addEventListener('click', () => {
       const tab = getActiveTab();
       if (!tab) return;
+      if (tab.game) {
+        createTab(true, true);
+        return;
+      }
       tab.isNewTab = true;
       tab.isLoading = false;
+      finishReload(tab);
       tab.url = '';
       tab.title = 'New Tab';
       tab.favicon = 'Assets/Proxy.svg';
+      tab.history = [];
+      tab.historyIndex = -1;
+      tab.pendingNav = false;
       tab.iframe.src = 'about:blank';
+      proxyLoader.hide();
       switchTab(tab.id);
     });
 
+    gameBtn.addEventListener('click', createGameTab);
+
     bookmarkBtn.addEventListener('click', () => {
       const tab = getActiveTab();
-      if (!tab || tab.isNewTab || !tab.url) return;
+      if (!tab || tab.isNewTab || tab.game || !tab.url) return;
       const list = loadBookmarks();
       const idx = list.findIndex(b => b.url === tab.url);
       if (idx >= 0) {
@@ -1219,8 +1532,10 @@
       container: homeEl,
       targetEl: document.getElementById('nexus-wordmark'),
       headerEl: chromeEl,
-      excludeEls: () => [document.getElementById('nexus-proxy-label')],
-      isHidden: () => homeEl.classList.contains('hidden')
+      // The bookmark plates are excluded so the globule stays behind them.
+      excludeEls: () => [document.getElementById('nexus-proxy-label'), bookmarksGridEl],
+      isHidden: () => homeEl.classList.contains('hidden'),
+      wakeEl: homeEl
     });
 
     if (initialUrl) {

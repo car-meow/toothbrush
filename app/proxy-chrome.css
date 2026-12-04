@@ -11,6 +11,12 @@
   --proxy-tab-hover: rgba(255, 255, 255, 0.14);
   --proxy-tab-active-outline: #D083DE;
   --proxy-icon-filter: brightness(0) invert(1);
+  /* Warm orange pulse on the dark chrome; a darker orange stays visible on
+     the light chrome instead of disappearing into the pale background. */
+  --proxy-error-ink: #ffffff;
+  --proxy-error-ink-peak: #ff8a1f;
+  --proxy-error-ink-light: #141414;
+  --proxy-error-ink-light-peak: #8f440f;
   --proxy-adblock-on: #7dff9b;
   --proxy-adblock-off: #ff7b7b;
 }
@@ -308,6 +314,23 @@ body.chrome-autohide #top-hover-zone {
   filter: var(--proxy-icon-filter);
 }
 
+/* Refresh keeps its button perfectly still and spins only the icon while the
+   frame reloads; removing .is-reloading restores the upright rest pose. */
+#proxy-chrome #btn-reload.is-reloading img {
+  animation: proxyReloadSpin 0.9s linear infinite;
+  transform-origin: 50% 50%;
+}
+@keyframes proxyReloadSpin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* No rotation, but keep a quiet static cue that a reload is still running. */
+  #proxy-chrome #btn-reload.is-reloading img {
+    animation: none;
+    opacity: 0.55;
+  }
+}
+
 #proxy-chrome #btn-new-tab {
   padding: 6px !important;
 }
@@ -369,6 +392,33 @@ body.chrome-autohide #top-hover-zone {
   border-radius: 50%;
   display: block;
   filter: none !important;
+}
+
+/* The homescreen badge is a shortcut button (index.html); the proxy's New Tab
+   page keeps its non-interactive badge. Same no-pill look as the icon row,
+   and the icon follows the chrome's light/dark filter. */
+#proxy-chrome button#ddg-badge {
+  /* style.css gives every button a pill with !important; this one is an icon
+     button like the rest of the proxy chrome, so only the icon remains: no
+     fill, no border, no shadow, no focus ring. */
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+  padding: 3px !important;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+}
+#proxy-chrome button#ddg-badge img {
+  filter: var(--proxy-icon-filter) !important;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+  opacity: 0.9;
+}
+#proxy-chrome button#ddg-badge:hover img,
+#proxy-chrome button#ddg-badge:focus-visible img {
+  transform: scale(1.1);
+  opacity: 1;
 }
 
 #proxy-chrome #proxy-url-input {
@@ -442,11 +492,206 @@ body.chrome-autohide #top-hover-zone {
   mask: url('../Assets/adblock.svg') center/contain no-repeat;
 }
 
-/* Shared error toast -------------------------------------------------------
-   The single error surface. prox.html shows it for navigation and boot
-   failures; the launcher popup shows the same component inside
-   .nexus-error-page when prox.html never ran. Same --proxy-* tokens as the
-   rest of the chrome, so it follows light/dark. */
+/* Error inbox button ------------------------------------------------------
+   Sits to the right of Diagnostics, exists only while the inbox has messages,
+   and is a plain icon button (no pill) like the rest of the chrome. It fades
+   in and pulses smoothly white -> orange -> white (dark chrome) or dark ->
+   orange -> dark (light chrome), growing and shrinking slowly, until the
+   inbox has been opened. The SVG is used as an alpha mask and filled with
+   the same variable as the count, so the number always matches it exactly. */
+#proxy-chrome #btn-errors {
+  gap: 3px;
+  padding: 6px 4px !important;
+}
+#proxy-chrome #btn-errors[hidden] { display: none !important; }
+#proxy-chrome #btn-errors .errors-count {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+  color: var(--proxy-error-ink);
+  min-width: 9px;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+html.light-mode #proxy-chrome #btn-errors .errors-count {
+  color: var(--proxy-error-ink-light);
+}
+#proxy-chrome #btn-errors.is-new .errors-count {
+  animation: errorsCountFlash 2.7s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+html.light-mode #proxy-chrome #btn-errors.is-new .errors-count {
+  animation-name: errorsCountFlashLight;
+}
+#proxy-chrome #btn-errors .proxy-error-icon {
+  width: 18px;
+  height: 18px;
+  display: block;
+  background-color: var(--proxy-error-ink);
+  -webkit-mask: url('../Assets/Error.svg') center/contain no-repeat;
+  mask: url('../Assets/Error.svg') center/contain no-repeat;
+}
+html.light-mode #proxy-chrome #btn-errors .proxy-error-icon {
+  background-color: var(--proxy-error-ink-light);
+}
+#proxy-chrome #btn-errors.is-new {
+  animation: errorsFadeIn 0.45s ease;
+}
+#proxy-chrome #btn-errors.is-new .proxy-error-icon {
+  animation: errorsIconFlash 2.7s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+html.light-mode #proxy-chrome #btn-errors.is-new .proxy-error-icon {
+  animation-name: errorsIconFlashLight;
+}
+@keyframes errorsFadeIn {
+  from { opacity: 0; transform: translateY(-3px) scale(0.9); }
+  to { opacity: 0.86; transform: none; }
+}
+@keyframes errorsIconFlash {
+  0%, 100% {
+    background-color: var(--proxy-error-ink);
+    transform: scale(1);
+  }
+  50% {
+    background-color: var(--proxy-error-ink-peak);
+    transform: scale(1.14);
+  }
+}
+@keyframes errorsIconFlashLight {
+  0%, 100% {
+    background-color: var(--proxy-error-ink-light);
+    transform: scale(1);
+  }
+  50% {
+    background-color: var(--proxy-error-ink-light-peak);
+    transform: scale(1.14);
+  }
+}
+@keyframes errorsCountFlash {
+  0%, 100% { color: var(--proxy-error-ink); }
+  50% { color: var(--proxy-error-ink-peak); }
+}
+@keyframes errorsCountFlashLight {
+  0%, 100% { color: var(--proxy-error-ink-light); }
+  50% { color: var(--proxy-error-ink-light-peak); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #proxy-chrome #btn-errors.is-new,
+  #proxy-chrome #btn-errors.is-new .proxy-error-icon,
+  #proxy-chrome #btn-errors.is-new .errors-count { animation: none; }
+  #proxy-chrome #btn-errors.is-new .proxy-error-icon { background-color: var(--proxy-error-ink-peak); }
+  html.light-mode #proxy-chrome #btn-errors.is-new .proxy-error-icon { background-color: var(--proxy-error-ink-light-peak); }
+  #proxy-chrome #btn-errors.is-new .errors-count { color: var(--proxy-error-ink-peak); }
+  html.light-mode #proxy-chrome #btn-errors.is-new .errors-count { color: var(--proxy-error-ink-light-peak); }
+}
+
+/* Error inbox dropdown ---------------------------------------------------- */
+.proxy-error-inbox {
+  position: fixed;
+  top: 94px;
+  right: 12px;
+  z-index: 1300;
+  width: min(340px, calc(100vw - 24px));
+  max-height: min(58vh, 470px);
+  display: flex;
+  flex-direction: column;
+  background: var(--proxy-url-bg);
+  color: var(--proxy-text);
+  border: 1px solid var(--proxy-border);
+  border-radius: 12px;
+  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+  font: 12px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+.proxy-error-inbox[hidden] { display: none; }
+.error-inbox-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 8px 7px 12px;
+  border-bottom: 1px solid var(--proxy-border);
+  background: var(--proxy-chrome-bg);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--proxy-muted);
+}
+#error-inbox-close {
+  background: transparent;
+  border: none;
+  color: var(--proxy-muted);
+  font-size: 17px;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+#error-inbox-close:hover { color: var(--proxy-text); background: var(--proxy-tab-hover); }
+.error-inbox-list { overflow-y: auto; }
+.error-item { padding: 10px 12px; }
+.error-item + .error-item { border-top: 1px solid var(--proxy-border); }
+.error-msg {
+  margin: 0 0 8px;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.error-actions { display: flex; align-items: center; gap: 8px; }
+.error-dismiss {
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--proxy-border);
+  background: var(--proxy-chrome-bg);
+  color: var(--proxy-text);
+  cursor: pointer;
+}
+.error-dismiss:hover { background: var(--proxy-tab-hover); }
+.error-diag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  padding: 3px;
+  border-radius: 8px;
+  cursor: pointer;
+  opacity: 0.82;
+}
+.error-diag:hover { opacity: 1; background: var(--proxy-tab-hover); }
+.error-diag img {
+  width: 15px;
+  height: 15px;
+  display: block;
+  filter: var(--proxy-icon-filter);
+}
+
+/* Dark grey, unclickable history buttons. */
+#proxy-chrome #btn-back.nav-disabled,
+#proxy-chrome #btn-forward.nav-disabled {
+  pointer-events: none;
+  cursor: default;
+  opacity: 0.9;
+}
+#proxy-chrome #btn-back.nav-disabled img,
+#proxy-chrome #btn-forward.nav-disabled img {
+  filter: brightness(0) invert(0.38);
+  opacity: 0.8;
+}
+html.light-mode #proxy-chrome #btn-back.nav-disabled img,
+html.light-mode #proxy-chrome #btn-forward.nav-disabled img {
+  filter: brightness(0) invert(0.52);
+}
+
+/* Shared error page -------------------------------------------------------
+   prox.html no longer shows a toast; every message goes to the error inbox.
+   This component is only the launcher popup's fallback, used when prox.html
+   never ran and there is no inbox to put a message in. Same --proxy-* tokens
+   as the rest of the chrome, so it follows light/dark. */
 .nexus-toast {
   position: fixed;
   left: 50%;

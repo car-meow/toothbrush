@@ -1,4 +1,4 @@
-<!-- nexus-version: 4.48.6 -->
+<!-- nexus-version: 4.49.0 -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -154,9 +154,9 @@ body.chrome-autohide .online-users-bubble {
 <div id="proxy-chrome" role="banner">
     <div id="url-row">
         <form id="proxy-url-form">
-            <div id="ddg-badge" aria-hidden="true">
-                <img src="Assets/ddg.png" alt="" draggable="false">
-            </div>
+            <button id="ddg-badge" type="button" title="Open proxy" aria-label="Open the proxy in a new tab">
+                <img src="Assets/Proxy.svg" alt="" draggable="false">
+            </button>
             <input id="proxy-url-input" type="text" placeholder="Type anything..." autocomplete="off" spellcheck="false">
             <button id="btn-search-submit" class="floating-icon-btn" type="submit" title="Search" aria-label="Search">
                 <img src="Assets/Search.svg" alt="Search">
@@ -241,7 +241,7 @@ body.chrome-autohide .online-users-bubble {
 
 <div class="nexus-version-container" style="pointer-events: auto !important;">
     <button id="nexus-updates-button" class="nexus-version-tag nexus-updates-button" type="button" aria-label="Nexus Updates" aria-haspopup="dialog" aria-controls="nexus-updates-overlay" aria-expanded="false">
-        <span class="nexus-version-label">v4.48.6</span>
+        <span class="nexus-version-label">v4.49.0</span>
         <b id="nexus-updates-badge" class="nexus-updates-badge" aria-hidden="true" hidden></b>
     </button>
 </div>
@@ -375,9 +375,21 @@ body.chrome-autohide .online-users-bubble {
             <section id="nexus-updates-panel-ai" class="nexus-updates-panel nexus-updates-empty" role="tabpanel" aria-labelledby="nexus-updates-tab-ai" data-update-panel="ai" hidden>No updates in this section yet.</section>
             <section id="nexus-updates-panel-proxy" class="nexus-updates-panel" role="tabpanel" aria-labelledby="nexus-updates-tab-proxy" data-update-panel="proxy" hidden>
                 <div class="nexus-update-release">
+                    <div class="nexus-update-version"><span>v4.49.0</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
+                    <ul class="nexus-update-list">
+                        <li class="nexus-update-entry" data-update-notification="v4.49.0-proxy-error-inbox"><div class="nexus-update-entry-heading"><h3>Error inbox</h3><span class="nexus-update-category-label is-new-feature">NEW FEATURE</span><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span></div><p>Added error menu to get popups out of the way. Proxy messages no longer pop up over the page. They collect in an inbox next to Diagnostics: the button only appears when there is something in it, pulses until you open it, keeps a count, and each message has Dismiss and Diagnostics.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.49.0-proxy-history"><div class="nexus-update-entry-heading"><h3>Working back and forward</h3><span class="nexus-update-category-label is-bugfix">BUGFIX</span></div><p>Back and forward now keep a real per-tab history and re-open the page you came from. Both buttons turn dark grey and stop responding when there is nowhere to go.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.49.0-proxy-loading-game"><div class="nexus-update-entry-heading"><h3>Loading timer and Flappy</h3><span class="nexus-update-category-label is-new-feature">NEW FEATURE</span><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span></div><p>Added loading game to play during loading. Slow pages show a loading timer after four seconds, a gentle nudge after ten, and a floating bubble that opens an ASCII Flappy Bird while you wait. The game fades out and stops itself when the page arrives; a game tab opens from the controller icon any time.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.49.0-proxy-loading-bar"><div class="nexus-update-entry-heading"><h3>Added loading bar</h3><span class="nexus-update-category-label is-new-feature">NEW FEATURE</span><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span></div></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.49.0-proxy-performance"><div class="nexus-update-entry-heading"><h3>Faster proxied pages</h3><span class="nexus-update-category-label is-bugfix">BUGFIX</span><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span></div><p>Fixed a bunch of performance issues with the proxy. The new-tab ASCII effect stops drawing while a proxied page is open, the post-load visibility check no longer walks and style-computes every node in the page, and diagnostics only refresh while the panel is open.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.49.0-proxy-search-shortcut"><div class="nexus-update-entry-heading"><h3>Proxy shortcut in the search bar</h3><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span></div><p>The DuckDuckGo badge on the homescreen is now the proxy icon and opens a proxy window on a fresh New Tab. It is a plain icon with no fill, border or focus ring.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.49.0-proxy-typewriter-ascii"><div class="nexus-update-entry-heading"><h3>Flappy in a real typewriter font</h3><span class="nexus-update-category-label is-bugfix">BUGFIX</span></div><p>The ASCII bird, pipes, score and messages now use the bundled Monospace Typewriter face on every part of the game, and the game measures that font's real character width so the sprites line up exactly.</p></li>
+                    </ul>
+                </div>
+                <div class="nexus-update-release">
                     <div class="nexus-update-version"><span>v4.48.6</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
                     <ul class="nexus-update-list">
-                        <li class="nexus-update-entry" data-update-notification="v4.48.6-proxy-blank-frame-detection"><div class="nexus-update-entry-heading"><h3>Blank frame detection</h3><span class="nexus-update-category-label is-bugfix">BUGFIX</span></div><p>A finished load is no longer treated as a working page. The proxy now checks whether the frame actually painted text or media, tries to undo document-level hiding (html/body made invisible by injected CSS), and reports &quot;The page loaded, but nothing was visible&quot; with Retry and Diagnostics when it is still blank.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.48.6-proxy-blank-frame-detection"><div class="nexus-update-entry-heading"><h3>Blank frame detection</h3><span class="nexus-update-category-label is-bugfix">BUGFIX</span></div><p>OH MY FRICKING GOD IT WORKS!!! YAY!!! ONLY 7 HOURS OF WORK :D 🥳🎉💃</p></li>
                         <li class="nexus-update-entry" data-update-notification="v4.48.6-proxy-no-false-transport-drop"><div class="nexus-update-entry-heading"><h3>No more false transport drops</h3><span class="nexus-update-category-label is-bugfix">BUGFIX</span></div><p>Removed the background relay poll that could say &quot;Proxy transport dropped&quot; while the open relay was still fine. A relay is now tested only after a page actually fails, needs two missed handshakes before it is replaced, and never blocks the retry.</p></li>
                         <li class="nexus-update-entry" data-update-notification="v4.48.6-proxy-slow-network-patience"><div class="nexus-update-entry-heading"><h3>Slow-network patience</h3><span class="nexus-update-category-label is-bugfix">BUGFIX</span></div><p>The worker waits up to 8 seconds for the proxy controller before showing its retry page, wakes a controller that has not registered yet during a slow boot, and gives up on a hung request after 25 seconds so an error can appear instead of a page that never finishes.</p></li>
                         <li class="nexus-update-entry" data-update-notification="v4.48.6-proxy-diagnostics-paint"><div class="nexus-update-entry-heading"><h3>Diagnostics show what the frame shows</h3><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span></div><p>The Diag panel now reports the frame's visible text, href, size, computed display/visibility/opacity, the element covering it and whether html/body are hidden. The tab icon is fetched from Google directly, so it can appear even when the proxied page is blank.</p></li>
@@ -616,6 +628,14 @@ body.chrome-autohide .online-users-bubble {
         }, 1000);
     }
 
+    // The badge in the search bar is the proxy shortcut: a real button (so it
+    // can be focused and activated from the keyboard) that opens a proxy window
+    // on its empty New Tab page. type="button" keeps it from submitting the
+    // form, and the popup is opened inside this click for the popup blocker.
+    document.getElementById('ddg-badge').addEventListener('click', () => {
+        openProxyInNewTab();
+    });
+
     urlForm.addEventListener('submit', e => {
         e.preventDefault();
         const q = urlInput.value.trim();
@@ -655,7 +675,8 @@ body.chrome-autohide .online-users-bubble {
         isHidden: () => {
             const wrap = document.getElementById('menu-items-wrapper');
             return document.hidden || (wrap && wrap.classList.contains('menu-hidden'));
-        }
+        },
+        wakeEl: document.getElementById('menu-items-wrapper')
     });
 </script>
 </body>

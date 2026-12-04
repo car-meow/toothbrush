@@ -3,12 +3,16 @@
  * One owner for:
  *   - the strings the service worker writes into its busy/error responses
  *   - the matcher the page uses to recognise those responses
- *   - the single error toast surface (.nexus-toast in prox.html)
- *   - the 22s boot guard that dismisses the loading overlay into that toast
+ *   - the proxy error inbox (Error.svg + count + dropdown in prox.html)
+ *   - the 22s boot guard that dismisses the loading overlay into that inbox
  *     (page only; skipped in the service worker)
  *
+ * There is no pop-up toast in the proxy anymore: every message goes to the
+ * inbox and stays there until the user dismisses it. The inbox button only
+ * exists while it has messages, and flashes until it has been opened.
+ *
  * Classic script so the service worker can importScripts() it and the page can
- * load it before any module runs. */
+ * load it before any module runs. */ 
 
 (function () {
   'use strict';
@@ -17,6 +21,13 @@
   var BUSY = 'Still connecting';
   var FAILED = 'Could not load that page';
   var INTERNAL = 'Internal Service Worker Error';
+  var MAX_MESSAGES = 30;
+
+  var items = [];
+  var nextId = 1;
+  var seen = false;
+  var open = false;
+  var wired = false;
 
   function startsWith(text, needle) {
     return String(text || '').slice(0, needle.length).toLowerCase() === needle.toLowerCase();
@@ -42,18 +53,156 @@
     return '';
   }
 
-  // The single error surface. Safe to call before the module loads: it only
-  // touches the toast markup that is already in the document.
+  // ---- error inbox (page only) -------------------------------------------
+  function byId(id) {
+    try { return document.getElementById(id); } catch (e) { return null; }
+  }
+
+  function setOpen(next) {
+    open = !!next;
+    if (open) seen = true;
+    render();
+    if (open) {
+      var list = byId('error-inbox-list');
+      if (list && list.scrollTo) list.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }
+
+  function makeItem(entry) {
+    var wrap = document.createElement('div');
+    wrap.className = 'error-item';
+    wrap.dataset.errorId = String(entry.id);
+
+    var msg = document.createElement('p');
+    msg.className = 'error-msg';
+    msg.textContent = entry.text;
+
+    var actions = document.createElement('div');
+    actions.className = 'error-actions';
+
+    var dismiss = document.createElement('button');
+    dismiss.type = 'button';
+    dismiss.className = 'error-dismiss';
+    dismiss.textContent = 'Dismiss';
+    dismiss.addEventListener('click', function () {
+      dismissError(entry.id);
+    });
+
+    var diag = document.createElement('button');
+    diag.type = 'button';
+    diag.className = 'error-diag';
+    diag.title = 'Open diagnostics';
+    diag.setAttribute('aria-label', 'Open diagnostics');
+    var icon = document.createElement('img');
+    icon.src = 'Assets/Diag.svg';
+    icon.alt = '';
+    diag.appendChild(icon);
+    diag.addEventListener('click', function () {
+      try {
+        if (typeof window.__nexusDiagShow === 'function') window.__nexusDiagShow(true);
+      } catch (e) {}
+    });
+
+    actions.append(dismiss, diag);
+    wrap.append(msg, actions);
+    return wrap;
+  }
+
+  function render() {
+    var btn = byId('btn-errors');
+    var count = byId('errors-count');
+    var panel = byId('error-inbox');
+    var list = byId('error-inbox-list');
+    if (!btn || !count) return;
+
+    var n = items.length;
+    btn.hidden = n === 0;
+    count.textContent = String(n);
+    if (n === 0) {
+      open = false;
+      seen = false;
+    }
+    btn.classList.toggle('is-new', n > 0 && !seen);
+    btn.setAttribute('aria-expanded', String(open && n > 0));
+
+    if (panel) {
+      panel.hidden = !(open && n > 0);
+      panel.classList.toggle('is-open', open && n > 0);
+    }
+    if (btn.hidden) btn.blur();
+
+    if (!list) return;
+    // Rebuild only when the message set changed; render() also runs on open.
+    var key = items.map(function (m) { return m.id; }).join(',');
+    if (list.dataset.key === key) return;
+    list.dataset.key = key;
+    list.textContent = '';
+    for (var i = 0; i < items.length; i++) list.appendChild(makeItem(items[i]));
+  }
+
+  function pushError(msg, opts) {
+    var text = String(msg || '').trim();
+    if (!text) return;
+    for (var i = 0; i < items.length; i++) {
+      // The same failure can be reported by the watchdog and the load handler;
+      // one line in the inbox is enough.
+      if (items[i].text === text) return;
+    }
+    items.push({ id: nextId++, text: text, at: Date.now() });
+    if (items.length > MAX_MESSAGES) items.splice(0, items.length - MAX_MESSAGES);
+    if (!open) seen = false;
+    render();
+    try { if (window.__nexusDiagLog) window.__nexusDiagLog('ui', 'error: ' + text); } catch (e) {}
+  }
+
+  function dismissError(id) {
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].id === id) {
+        items.splice(i, 1);
+        break;
+      }
+    }
+    var list = byId('error-inbox-list');
+    if (list) delete list.dataset.key;
+    render();
+  }
+
+  function wire() {
+    if (wired) return;
+    var btn = byId('btn-errors');
+    var panel = byId('error-inbox');
+    if (!btn || !panel) return;
+    wired = true;
+
+    btn.addEventListener('click', function () {
+      setOpen(!open);
+    });
+
+    var close = byId('error-inbox-close');
+    if (close) close.addEventListener('click', function () { setOpen(false); });
+
+    document.addEventListener('pointerdown', function (e) {
+      if (!open) return;
+      var t = e.target;
+      if (panel.contains(t) || btn.contains(t)) return;
+      setOpen(false);
+    }, true);
+
+    document.addEventListener('keydown', function (e) {
+      if (!open) return;
+      if (e.key === 'Escape') {
+        setOpen(false);
+        try { btn.focus(); } catch (err) {}
+      }
+    });
+
+    render();
+  }
+
+  // The legacy error surface name. A message always goes to the inbox; there is
+  // no separate toast to show or hide.
   function showError(msg, opts) {
-    var el = document.getElementById('proxy-error');
-    if (!el) return;
-    var text = document.getElementById('proxy-error-text');
-    if (text) text.textContent = msg || '';
-    else el.textContent = msg || '';
-    el.classList.toggle('on', !!msg);
-    el.setAttribute('aria-hidden', String(!msg));
-    var retry = document.getElementById('proxy-error-retry');
-    if (retry) retry.hidden = !(opts && opts.retry);
+    if (msg) pushError(msg, opts);
   }
 
   // Boot guard (page only): the loading overlay is only removed from inside the
@@ -77,7 +226,7 @@
       fail: function (msg) {
         try { if (window.__nexusDiagLog) window.__nexusDiagLog('boot', 'boot guard fired: ' + (msg || '')); } catch (e) {}
         guard.dismiss();
-        showError(msg || 'The proxy did not finish starting.', { retry: true });
+        pushError(msg || 'The proxy did not finish starting.');
       }
     };
     window.__nexusBootGuard = guard;
@@ -93,6 +242,9 @@
         }, 22000);
       }
     } catch (e) {}
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire, { once: true });
+    else wire();
   }
 
   self.__nexusProxyErrors = {
@@ -102,6 +254,16 @@
     isErrorPage: isErrorPage,
     message: message,
     showError: showError,
-    hideError: function () { showError(''); }
+    pushError: pushError,
+    dismiss: dismissError,
+    hideError: function () {},
+    count: function () { return items.length; },
+    list: function () { return items.slice(); },
+    clear: function () {
+      items = [];
+      var list = byId('error-inbox-list');
+      if (list) delete list.dataset.key;
+      render();
+    }
   };
 })();

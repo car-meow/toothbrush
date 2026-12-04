@@ -1,0 +1,527 @@
+// ASCII Flappy Bird. One implementation for both places it is used:
+//   - the overlay that fades in during a slow page load
+//   - the "nexus://flappy" tab opened from the chrome game button
+// The game is only animated while it is actually visible (rAF is stopped when
+// paused or when the bird has fallen), and destroy() removes every listener.
+
+const HISCORE_KEY = 'nexus-flappy-hiscore';
+
+// ---- ASCII art (all monospace, one cell per character) --------------------
+const START_ART = [
+  '      _ _      _      _              _             _   ',
+  '  ___| (_) ___| | __ | |_ ___    ___| |_ __ _ _ __| |_ ',
+  ' / __| | |/ __| |/ / | __/ _ \\  / __| __/ _` | \'__| __|',
+  '| (__| | | (__|   <  | || (_) | \\__ \\ || (_| | |  | |_ ',
+  ' \\___|_|_|\\___|_|\\_\\  \\__\\___/  |___/\\__\\__,_|_|   \\__|',
+  '                                                       '
+];
+
+const RETRY_ART = [
+  '      _ _      _      _                   _              ',
+  '  ___| (_) ___| | __ | |_ ___    _ __ ___| |_ _ __ _   _ ',
+  ' / __| | |/ __| |/ / | __/ _ \\  | \'__/ _ \\ __| \'__| | | |',
+  '| (__| | | (__|   <  | || (_) | | | |  __/ |_| |  | |_| |',
+  ' \\___|_|_|\\___|_|\\_\\  \\__\\___/  |_|  \\___|\\__|_|   \\__, |',
+  '                                                   |___/ '
+];
+
+const SCORE_ART = [
+  '                          ',
+  ' ___  ___ ___  _ __ ___ _ ',
+  '/ __|/ __/ _ \\| \'__/ _ (_)',
+  '\\__ \\ (_| (_) | | |  __/_ ',
+  '|___/\\___\\___/|_|  \\___(_)',
+  '                          '
+];
+
+const HISCORE_ART = [
+  ' _     _                                ',
+  '| |__ (_)      ___  ___ ___  _ __ ___ _ ',
+  '| \'_ \\| |_____/ __|/ __/ _ \\| \'__/ _ (_)',
+  '| | | | |_____\\__ \\ (_| (_) | | |  __/_ ',
+  '|_| |_|_|     |___/\\___\\___/|_|  \\___(_)',
+  '                                        '
+];
+
+const DIGITS = {
+  0: ['   ___  ', ' / _ \\ ', '| | | |', '| |_| |', ' \\___/ ', '       '],
+  1: [' _ ', '/ |', '| |', '| |', '|_|', '   '],
+  2: ['  ____  ', '|___ \\ ', '  __) |', ' / __/ ', '|_____|', '       '],
+  3: ['  _____ ', '|___ / ', '  |_ \\ ', ' ___) |', '|____/ ', '       '],
+  4: [' _  _   ', '| || |  ', '| || |_ ', '|__   _|', '   |_|  ', '        '],
+  5: ['  ____  ', '| ___| ', '|___ \\ ', ' ___) |', '|____/ ', '       '],
+  6: ['   __   ', ' / /_  ', '| \'_ \\ ', '| (_) |', ' \\___/ ', '       '],
+  7: ['  _____ ', '|___  |', '   / / ', '  / /  ', ' /_/   ', '       '],
+  8: ['   ___  ', ' ( _ ) ', ' / _ \\ ', '| (_) |', ' \\___/ ', '       '],
+  9: ['   ___  ', ' / _ \\ ', '| (_) |', ' \\__, |', '   /_/ ', '       ']
+};
+
+// Three sprites. A click holds the flap sprite for FLAP_HOLD_MS; death wins
+// over both until begin() restarts the run.
+// Idle and flap are swapped by request: the wing-up art is the resting pose,
+// and a click briefly shows the wing-down pose.
+const BIRD_IDLE = [
+  ' \\|/',
+  '( ->',
+  '  ^'
+].join('\n');
+const BIRD_FLAP = [
+  ' __',
+  '( ^>',
+  ' /|\\'
+].join('\n');
+const BIRD_DEAD = [
+  '  __',
+  '/( x>\\',
+  ' -^-'
+].join('\n');
+
+// ---- helpers -------------------------------------------------------------
+function joinBlocks(blocks, gap) {
+  const widthOf = block => block.reduce((max, line) => Math.max(max, line.length), 0);
+  const height = blocks.reduce((max, block) => Math.max(max, block.length), 0);
+  const widths = blocks.map(widthOf);
+  const out = [];
+  for (let i = 0; i < height; i++) {
+    out.push(blocks.map((block, b) => String(block[i] || '').padEnd(widths[b], ' ')).join(gap || ' '));
+  }
+  return out.join('\n');
+}
+
+function digitBlock(value) {
+  const chars = String(Math.max(0, value | 0)).split('');
+  const lines = [];
+  for (let i = 0; i < 6; i++) {
+    lines.push(chars.map(d => (DIGITS[d] || DIGITS[0])[i].padEnd(8, ' ')).join(' '));
+  }
+  return lines;
+}
+
+function readHiscore() {
+  try {
+    const n = parseInt(localStorage.getItem(HISCORE_KEY) || '0', 10);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  } catch (e) {
+    return 0;
+  }
+}
+
+function writeHiscore(value) {
+  try { localStorage.setItem(HISCORE_KEY, String(value)); } catch (e) {}
+}
+
+// ---- game ----------------------------------------------------------------
+export function createAsciiFlappy(mount, options = {}) {
+  if (!mount) return null;
+  const doc = mount.ownerDocument;
+  const isActive = typeof options.isActive === 'function' ? options.isActive : () => true;
+  // The loading overlay is a window over live UI; the game tab fills its tab.
+  const loaderMode = options.mode === 'loading';
+
+  const COLS = 88;
+  const ROWS = 22;
+  // Reserved, empty band above the playfield for the score/high-score art.
+  const HEADER_ROWS = 6;
+  const FLAP_HOLD_MS = 200;
+  const FRAME_MS = 1000 / 30;
+  const GRAVITY = 26;
+  const JUMP = -8.6;
+  const PIPE_SPEED = 11;
+  const PIPE_GAP = 7.2;
+  const PIPE_EVERY = 25;
+  const PIPE_W = 6;
+  const BIRD_COL = 16;
+  const BIRD_W = 4.2;
+  const BIRD_H = 2.1;
+
+  const root = doc.createElement('div');
+  root.className = 'flappy';
+  root.tabIndex = 0;
+  root.setAttribute('role', 'application');
+  root.setAttribute('aria-label', 'ASCII Flappy Bird');
+  root.classList.toggle('flappy-loader', loaderMode);
+
+  const world = doc.createElement('div');
+  world.className = 'flappy-world';
+  const field = doc.createElement('div');
+  field.className = 'flappy-field';
+  const pipesBox = doc.createElement('div');
+  pipesBox.className = 'flappy-pipes';
+
+  const birdEl = doc.createElement('pre');
+  birdEl.className = 'flappy-bird';
+  birdEl.textContent = BIRD_IDLE;
+
+  const hud = doc.createElement('div');
+  hud.className = 'flappy-hud';
+  const scoreEl = doc.createElement('pre');
+  scoreEl.className = 'flappy-score';
+  const hiscoreEl = doc.createElement('pre');
+  hiscoreEl.className = 'flappy-hiscore';
+  hud.append(scoreEl, hiscoreEl);
+
+  const startEl = doc.createElement('pre');
+  startEl.className = 'flappy-start';
+  const startText = doc.createElement('span');
+  startText.className = 'flappy-start-text';
+  startText.textContent = START_ART.join('\n');
+  startEl.appendChild(startText);
+  const retryEl = doc.createElement('pre');
+  retryEl.className = 'flappy-retry';
+  const retryText = doc.createElement('span');
+  retryText.className = 'flappy-retry-text';
+  retryText.textContent = RETRY_ART.join('\n');
+  retryEl.appendChild(retryText);
+
+  field.append(pipesBox, birdEl, startEl, retryEl);
+  world.append(field, hud);
+  root.appendChild(world);
+  mount.appendChild(root);
+
+  let cellW = 8;
+  let cellH = 15;
+  // Characters in the bundled typewriter face are not necessarily 0.6em wide.
+  // Measure the real advance so a sprite column lines up with its art; the
+  // fallback is used until the font is ready.
+  let advanceRatio = 0.6;
+  let birdY = ROWS / 2;
+  let vy = 0;
+  let state = 'idle'; // idle | playing | dead | fallen
+  let sprite = 'idle'; // idle | flap | dead
+  let flapTimer = 0;
+  let score = 0;
+  let hi = readHiscore();
+  let pipes = [];
+  let rafId = 0;
+  let lastTs = 0;
+  let lastFrame = 0;
+  let lastScoreShown = -1;
+  let lastHiShown = -1;
+  let destroyed = false;
+  let paused = false;
+
+  // Pipe art: same font size as the bird, generated once per pipe.
+  function pipeArt(rows) {
+    const top = '|____|';
+    const body = '|    |';
+    const bottom = '|____|';
+    const count = Math.max(2, Math.round(rows));
+    const lines = [top];
+    for (let i = 1; i < count - 1; i++) lines.push(body);
+    lines.push(bottom);
+    return lines.join('\n');
+  }
+
+  function randomGapTop() {
+    return 2 + Math.floor(Math.random() * Math.max(1, ROWS - PIPE_GAP - 4));
+  }
+
+  function updateHud() {
+    if (lastScoreShown !== score) {
+      scoreEl.textContent = joinBlocks([SCORE_ART, digitBlock(score)]);
+      lastScoreShown = score;
+    }
+    if (lastHiShown !== hi) {
+      hiscoreEl.textContent = joinBlocks([HISCORE_ART, digitBlock(hi)]);
+      lastHiShown = hi;
+    }
+  }
+
+  function setSprite(next) {
+    if (sprite === next) return;
+    sprite = next;
+    birdEl.textContent = next === 'flap' ? BIRD_FLAP : next === 'dead' ? BIRD_DEAD : BIRD_IDLE;
+  }
+
+  function clearFlapTimer() {
+    if (flapTimer) {
+      clearTimeout(flapTimer);
+      flapTimer = 0;
+    }
+  }
+
+  // Every click restarts the 0.2s hold; when it runs out the bird is idle.
+  function flap() {
+    if (state === 'dead') return;
+    setSprite('flap');
+    clearFlapTimer();
+    flapTimer = setTimeout(() => {
+      flapTimer = 0;
+      if (!destroyed && state !== 'dead') setSprite('idle');
+    }, FLAP_HOLD_MS);
+  }
+
+  function setState(next) {
+    state = next;
+    startEl.style.display = next === 'idle' ? '' : 'none';
+    retryEl.style.display = next === 'fallen' ? '' : 'none';
+    scoreEl.style.display = next === 'playing' ? '' : 'none';
+    hiscoreEl.style.display = next === 'playing' ? 'none' : '';
+    updateHud();
+  }
+
+  function clearPipes() {
+    for (const p of pipes) {
+      p.topEl.remove();
+      p.botEl.remove();
+    }
+    pipes = [];
+  }
+
+  function addPipe(x, gapTop) {
+    const topEl = doc.createElement('pre');
+    topEl.className = 'flappy-pipe flappy-pipe-top';
+    topEl.textContent = pipeArt(Math.max(1, Math.round(gapTop)));
+    const botEl = doc.createElement('pre');
+    botEl.className = 'flappy-pipe flappy-pipe-bottom';
+    const bottomRows = Math.max(1, Math.round(ROWS - gapTop - PIPE_GAP));
+    botEl.textContent = pipeArt(bottomRows);
+    pipesBox.append(topEl, botEl);
+    pipes.push({ x, gapTop, topEl, botEl, scored: false });
+  }
+
+  function place() {
+    const tx = (x) => 'translate3d(' + (x * cellW).toFixed(2) + 'px,';
+    for (const p of pipes) {
+      p.topEl.style.transform = tx(p.x) + '0px,0)';
+      p.botEl.style.transform = tx(p.x) + (p.gapTop + PIPE_GAP) * cellH + 'px,0)';
+    }
+    birdEl.style.transform = tx(BIRD_COL) + (birdY * cellH).toFixed(2) + 'px,0)';
+  }
+
+  // A hidden 100px row of M's gives the font's real advance in em. The probe
+  // inherits .flappy's family, so it measures exactly what the art uses.
+  const probe = doc.createElement('span');
+  probe.setAttribute('aria-hidden', 'true');
+  probe.textContent = 'MMMMMMMMMMMMMMMMMMMM';
+  probe.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden;white-space:pre;font-size:100px;line-height:1;';
+  root.appendChild(probe);
+
+  function measureAdvance() {
+    try {
+      // offsetWidth is a layout measurement, so an ancestor's transform (the
+      // loader's entry scale animation) cannot shrink the measured advance.
+      const width = probe.offsetWidth || probe.getBoundingClientRect().width;
+      if (width > 0) {
+        const ratio = width / 20 / 100;
+        if (ratio > 0.3 && ratio < 1.2) advanceRatio = ratio;
+      }
+    } catch (e) {}
+  }
+
+  function layout() {
+    measureAdvance();
+    const w = mount.clientWidth || 800;
+    const h = mount.clientHeight || 500;
+    // While loading, keep the game a window that leaves the proxy UI and the
+    // page around it usable instead of covering the whole viewport.
+    const maxW = loaderMode ? Math.max(240, Math.min(w - 40, 760)) : w;
+    const maxH = loaderMode ? Math.min(Math.max(220, h - 200), 440) : h;
+    const fs = Math.max(5, Math.min(26, (maxW - 20) / (COLS * advanceRatio), (maxH - 20) / ((HEADER_ROWS + ROWS) * 1.15)));
+    root.style.fontSize = fs.toFixed(2) + 'px';
+    cellW = fs * advanceRatio;
+    cellH = fs * 1.15;
+    const width = (COLS * cellW).toFixed(2) + 'px';
+    world.style.width = width;
+    world.style.height = ((HEADER_ROWS + ROWS) * cellH).toFixed(2) + 'px';
+    field.style.top = (HEADER_ROWS * cellH).toFixed(2) + 'px';
+    field.style.width = width;
+    field.style.height = (ROWS * cellH).toFixed(2) + 'px';
+    root.style.setProperty('--flappy-mask-spread', (cellW * 2).toFixed(2) + 'px');
+    place();
+  }
+
+  function resetIdle() {
+    clearFlapTimer();
+    clearPipes();
+    score = 0;
+    vy = 0;
+    birdY = ROWS * 0.46;
+    addPipe(COLS * 0.62, randomGapTop());
+    addPipe(COLS * 0.62 + PIPE_EVERY, randomGapTop());
+    setState('idle');
+    setSprite('idle');
+    place();
+  }
+
+  function begin() {
+    clearFlapTimer();
+    clearPipes();
+    score = 0;
+    vy = JUMP * 0.55;
+    birdY = ROWS * 0.42;
+    addPipe(COLS * 0.85, randomGapTop());
+    addPipe(COLS * 0.85 + PIPE_EVERY, randomGapTop());
+    setState('playing');
+    setSprite('idle');
+    paused = false;
+    ensureLoop();
+  }
+
+  function die() {
+    if (state !== 'playing') return;
+    if (score > hi) {
+      hi = score;
+      writeHiscore(hi);
+    }
+    state = 'dead';
+    clearFlapTimer();
+    setSprite('dead');
+    setState('dead');
+  }
+
+  function update(dt) {
+    if (state === 'playing') {
+      vy += GRAVITY * dt;
+      birdY += vy * dt;
+      if (birdY < 0) { birdY = 0; vy = 0; }
+      for (const p of pipes) p.x -= PIPE_SPEED * dt;
+
+      const newest = pipes[pipes.length - 1];
+      if (!newest || newest.x < COLS - PIPE_EVERY) addPipe(COLS + 2, randomGapTop());
+      while (pipes.length && pipes[0].x + PIPE_W < -3) {
+        pipes[0].topEl.remove();
+        pipes[0].botEl.remove();
+        pipes.shift();
+      }
+
+      for (const p of pipes) {
+        if (!p.scored && p.x + PIPE_W < BIRD_COL) {
+          p.scored = true;
+          score++;
+          updateHud();
+        }
+      }
+
+      const left = BIRD_COL + 0.4;
+      const right = BIRD_COL + BIRD_W;
+      const top = birdY + 0.35;
+      const bottom = birdY + BIRD_H;
+      for (const p of pipes) {
+        if (right > p.x + 0.2 && left < p.x + PIPE_W - 0.2 &&
+            (top < p.gapTop || bottom > p.gapTop + PIPE_GAP)) {
+          die();
+          break;
+        }
+      }
+      if (state === 'playing' && birdY > ROWS - 0.4) die();
+    } else if (state === 'dead') {
+      vy += GRAVITY * dt;
+      birdY += vy * dt;
+      if (birdY > ROWS + 2) {
+        state = 'fallen';
+        setState('fallen');
+      }
+    }
+    place();
+  }
+
+  function tick(ts) {
+    rafId = 0;
+    if (destroyed || paused || !isActive() || !root.isConnected) return;
+    // 30fps is plenty for ASCII and leaves the main thread to the page load.
+    if (ts - lastFrame < FRAME_MS - 1) {
+      rafId = requestAnimationFrame(tick);
+      return;
+    }
+    const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0;
+    lastTs = ts;
+    lastFrame = ts;
+    update(dt);
+    if (state === 'playing' || state === 'dead') {
+      rafId = requestAnimationFrame(tick);
+    }
+  }
+
+  function ensureLoop() {
+    if (rafId || destroyed || paused || !isActive()) return;
+    lastTs = 0;
+    lastFrame = 0;
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function press() {
+    if (!isActive()) return;
+    if (state === 'idle' || state === 'fallen') begin();
+    else if (state === 'playing') vy = JUMP;
+    if (state === 'playing') flap();
+  }
+
+  function onPointer(e) {
+    if (!isActive()) return;
+    if (e.button != null && e.button !== 0) return;
+    e.preventDefault();
+    press();
+    if (root.focus) root.focus({ preventScroll: true });
+  }
+
+  function onKey(e) {
+    if (!isActive() || destroyed || !root.isConnected) return;
+    const el = doc.activeElement;
+    // A focused UI control keeps its own keys (Space on a button, typing in a
+    // field); the game only owns keys when it has focus or nothing else does.
+    if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' ||
+        el.tagName === 'BUTTON' || el.tagName === 'A' || el.isContentEditable)) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === ' ' || e.key === 'Spacebar' || e.key === 'ArrowUp' || (e.key && e.key.length === 1)) {
+      e.preventDefault();
+      press();
+    }
+  }
+
+  root.addEventListener('pointerdown', onPointer);
+  window.addEventListener('keydown', onKey);
+
+  let resizeObserver = null;
+  if (window.ResizeObserver) {
+    resizeObserver = new ResizeObserver(() => layout());
+    resizeObserver.observe(mount);
+  }
+  window.addEventListener('resize', layout);
+
+  // The first layout can run before swap-fonts finishes; re-measure once the
+  // typewriter face is actually available so later positions use its advance.
+  try {
+    if (doc.fonts && doc.fonts.load) {
+      doc.fonts.load('16px "Monospace Typewriter"').then(() => {
+        if (destroyed) return;
+        layout();
+      }).catch(() => {});
+    }
+  } catch (e) {}
+
+  layout();
+  resetIdle();
+
+  return {
+    root,
+    restart: begin,
+    pause() {
+      paused = true;
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = 0;
+      lastTs = 0;
+      lastFrame = 0;
+    },
+    resume() {
+      if (destroyed) return;
+      paused = false;
+      // A tab layer is display:none until it is switched to, so the first
+      // layout happens with a zero-sized mount. Re-measure on resume.
+      layout();
+      if (state === 'playing' || state === 'dead') ensureLoop();
+    },
+    destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      clearFlapTimer();
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = 0;
+      if (resizeObserver) resizeObserver.disconnect();
+      window.removeEventListener('resize', layout);
+      window.removeEventListener('keydown', onKey);
+      root.removeEventListener('pointerdown', onPointer);
+      root.remove();
+    }
+  };
+}

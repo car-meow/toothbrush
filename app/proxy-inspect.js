@@ -140,7 +140,7 @@
         top = first.tagName.toLowerCase() +
           (first.id ? '#' + first.id : '') +
           (typeof first.className === 'string' && first.className ? '.' + first.className.trim().split(/\s+/).slice(0, 2).join('.') : '');
-        topOwnUI = !!(first.closest && first.closest('#proxy-chrome, #url-row, #nexus-diag, #proxy-error, #page-fade-overlay, #proxy-home'));
+        topOwnUI = !!(first.closest && first.closest('#proxy-chrome, #url-row, #nexus-diag, #error-inbox, #proxy-loader, #page-fade-overlay, #proxy-home'));
       }
       // elementsFromPoint skips pointer-events:none elements, which is exactly
       // how a click-through overlay can hide a frame. Scan fixed/absolute
@@ -149,13 +149,17 @@
       for (var i = 0; i < nodes.length && i < 1500; i++) {
         var el2 = nodes[i];
         if (el2 === iframe || el2.contains(iframe) || iframe.contains(el2)) continue;
-        if (el2.closest && el2.closest('#proxy-chrome, #url-row, #nexus-diag, #proxy-error, #page-fade-overlay, #proxy-home')) continue;
+        if (el2.closest && el2.closest('#proxy-chrome, #url-row, #nexus-diag, #error-inbox, #proxy-loader, #page-fade-overlay, #proxy-home')) continue;
+        // Cheap geometry first: most nodes on a heavy page are nowhere near the
+        // frame center, and getComputedStyle on thousands of them is what made
+        // the post-load check stutter on Chromebooks.
+        var r2;
+        try { r2 = el2.getBoundingClientRect(); } catch (e) { continue; }
+        if (r2.width < 8 || r2.height < 8) continue;
+        if (!(r2.left <= cx && r2.right >= cx && r2.top <= cy && r2.bottom >= cy)) continue;
         var cs = styleOf(win, el2);
         if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.02) continue;
         if (cs.position !== 'fixed' && cs.position !== 'absolute') continue;
-        var r2 = el2.getBoundingClientRect();
-        if (r2.width < 8 || r2.height < 8) continue;
-        if (!(r2.left <= cx && r2.right >= cx && r2.top <= cy && r2.bottom >= cy)) continue;
         var alpha = 1;
         var m = /rgba?\(([^)]+)\)/.exec(cs.backgroundColor || '');
         if (m) {
@@ -221,13 +225,15 @@
         var el = nodes[i];
         var tag = el.tagName.toLowerCase();
         if (/^(html|body|script|style|link|meta|head|title|img|canvas|video|svg|picture|iframe|object|embed)$/.test(tag)) continue;
+        // Geometry before style, for the same reason as parentState().
+        var r;
+        try { r = el.getBoundingClientRect(); } catch (e) { continue; }
+        if (r.width < 8 || r.height < 8) continue;
+        if (!(r.left <= cx && r.right >= cx && r.top <= cy && r.bottom >= cy)) continue;
         var s = styleOf(win, el);
         if (!s || (s.position !== 'fixed' && s.position !== 'absolute')) continue;
         if (s.display === 'none' || s.visibility === 'hidden' || parseFloat(s.opacity) < 0.02) continue;
         if (s.pointerEvents !== 'none') continue;
-        var r = el.getBoundingClientRect();
-        if (r.width < 8 || r.height < 8) continue;
-        if (!(r.left <= cx && r.right >= cx && r.top <= cy && r.bottom >= cy)) continue;
         var alpha = 1;
         var m = /rgba?\(([^)]+)\)/.exec(s.backgroundColor || '');
         if (m) {

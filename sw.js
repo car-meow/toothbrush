@@ -1,5 +1,5 @@
-// nexus-version: 4.49.1
-const CACHE_NAME = 'nexus-cache-v73';
+// nexus-version: 4.50.0
+const CACHE_NAME = 'nexus-cache-v74';
 self.__NEXUS_BASE = new URL('./', self.location).pathname;
 
 // Proxy middleware & dual-engine (Scramjet + Ultraviolet) imports
@@ -280,8 +280,18 @@ const PROXY_CORE_ASSETS = [
     './prox.html',
     './app/proxy-engine.mjs',
     './app/proxy-inspect.js',
+    './app/proxy-errors.js',
+    './app/proxy-loader.mjs',
+    './app/proxy-loader.css',
+    './app/ascii-flappy.mjs',
     './app/proxy-chrome.css',
+    './app/diag.js',
+    './app/diag.css',
     './app/ascii-effect.mjs',
+    './Assets/Error.svg',
+    './Assets/Diag.svg',
+    './Assets/nexus-game.svg',
+    './Assets/MonospaceTypewriter.ttf',
     './edu/res/rt.js?v=8',
     './edu/res/rt.wasm?v=8',
     './edu/core/controller.api.js?v=8.8e29',

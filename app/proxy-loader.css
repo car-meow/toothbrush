@@ -1,0 +1,328 @@
+/* Nexus proxy loading overlay + ASCII game --------------------------------
+   Sits over the proxied frame but never blocks it: the root is
+   pointer-events:none, and only the bubble and a deliberately-open game take
+   input. Colours follow the same --proxy-* tokens as the chrome. */
+
+/* The ASCII art must use a truly fixed-width face on every device. The bundled
+   typewriter font is used only for the game's ASCII (bird, pipes, score,
+   messages); the JS measures its real advance so the sprite grid lines up. */
+@font-face {
+  font-family: 'Monospace Typewriter';
+  src: url('../Assets/MonospaceTypewriter.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+#proxy-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.4s ease, visibility 0s linear 0.4s;
+}
+#proxy-loader.on {
+  opacity: 1;
+  visibility: visible;
+  /* Appear almost at once; the longer 0.4s fade stays on hide only. */
+  transition: opacity 0.12s ease, visibility 0s;
+}
+#proxy-loader.is-fading {
+  opacity: 0;
+  /* The loaded text lingers, then leaves slowly. */
+  transition: opacity 1.2s ease, visibility 0s linear 1.2s;
+}
+
+/* ---- centered loading card --------------------------------------------- */
+#loader-center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  color: #ffffff;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.9), 0 1px 3px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+  user-select: none;
+  transition: opacity 0.35s ease;
+}
+#loader-center .loader-label {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+#loader-roll {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.55));
+  transition: opacity 0.45s ease, transform 0.45s ease;
+}
+#loader-center .loader-timer {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+}
+#loader-center .loader-note {
+  margin: 2px 0 0;
+  max-width: min(420px, 80vw);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  opacity: 0.88;
+}
+#loader-center .loader-note-phrase.is-fading-in {
+  animation: loaderPhraseFadeIn 1s ease both;
+}
+@keyframes loaderPhraseFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Loaded: the roll goes first, then the text glides to the top-right. */
+#loader-center.is-loaded #loader-roll {
+  opacity: 0;
+  transform: scale(0.82);
+}
+#loader-center.is-docked {
+  left: auto;
+  right: 16px;
+  top: 12px;
+  transform: none;
+  align-items: flex-end;
+  gap: 2px;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+}
+#loader-center.is-docked .loader-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+#loader-center.is-docked .loader-timer {
+  font-size: 13px;
+  font-weight: 700;
+}
+#loader-center.is-docked #loader-roll,
+#loader-center.is-docked .loader-note {
+  display: none;
+}
+
+/* ---- floating game bubble ---------------------------------------------- */
+#loader-bubble {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(19, 13, 34, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  opacity: 0.7;
+  cursor: pointer;
+  pointer-events: auto;
+  will-change: transform;
+  outline: none;
+  z-index: 902;
+  transition: opacity 0.2s ease;
+}
+#loader-bubble.is-visible { display: flex; }
+#loader-bubble.is-fading {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+}
+#loader-bubble:hover,
+#loader-bubble:focus-visible { opacity: 0.95; }
+#loader-bubble img {
+  width: 44px;
+  height: 44px;
+  display: block;
+  filter: brightness(0) invert(1);
+  pointer-events: none;
+}
+
+/* ---- full-screen game mount -------------------------------------------- */
+#loader-game {
+  position: fixed;
+  inset: 0;
+  z-index: 903;
+  display: none;
+  pointer-events: none;
+}
+#loader-game.on {
+  display: block;
+  animation: loaderGameIn 0.34s ease both;
+}
+#loader-game.is-leaving {
+  animation: loaderGameOut 0.32s ease both;
+}
+@keyframes loaderGameIn {
+  from { opacity: 0; transform: scale(0.965); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes loaderGameOut {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(0.97); }
+}
+
+/* ---- ASCII game -------------------------------------------------------- */
+.flappy {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Monospace Typewriter', ui-monospace, SFMono-Regular, Menlo, Consolas, 'Courier New', monospace;
+  /* One weight only: synthetic bold can change the advance and break the grid. */
+  font-weight: 400;
+  color: #f2ecff;
+  /* Opaque colour used by the retry mask; both game surfaces use this scene. */
+  --flappy-mask-bg: #1b0f2e;
+  pointer-events: auto;
+  outline: none;
+  user-select: none;
+  cursor: pointer;
+  /* One short shadow instead of the old 10px blur: the scene is dark and the
+     smaller shadow keeps every ASCII frame cheap on low-end devices. */
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+}
+.flappy-world {
+  position: relative;
+  flex: none;
+}
+
+/* In the loading overlay the game is a window over live UI: only the card
+   takes clicks, so the chrome and page around it keep working. */
+.flappy-loader {
+  pointer-events: none;
+  cursor: default;
+}
+.flappy-loader .flappy-world {
+  pointer-events: auto;
+  cursor: pointer;
+  background: #1b0f2e;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+/* The playfield sits below the reserved score band; clipping keeps pipes out
+   of that band and off the HUD. */
+.flappy-field {
+  position: absolute;
+  left: 0;
+  overflow: hidden;
+}
+
+/* prox.html sets `* { font-family: var(--app-font) }`, which reaches every
+   descendant directly and beats inheritance. The game needs the bundled
+   fixed-width face at every level or the sprites are laid out in a
+   proportional font (the art stops lining up). */
+.flappy,
+.flappy * {
+  font-family: 'Monospace Typewriter', ui-monospace, SFMono-Regular, Menlo, Consolas, 'Courier New', monospace;
+  font-weight: 400;
+}
+.flappy-world pre {
+  margin: 0;
+  padding: 0;
+  font: inherit;
+  font-size: inherit;
+  line-height: 1.15;
+  white-space: pre;
+  letter-spacing: 0;
+  text-align: left;
+}
+.flappy-bird,
+.flappy-pipe {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+  pointer-events: none;
+}
+.flappy-hud {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0.95;
+}
+.flappy-hud pre {
+  font-size: 0.72em;
+}
+.flappy-start,
+.flappy-retry {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  pointer-events: none;
+  z-index: 3;
+}
+/* Both centre messages get the same two-cell opaque pixel buffer so pipes
+   and the bird cannot show through the art. The text animates separately, so
+   the mask itself never fades or blinks. */
+.flappy-world .flappy-start,
+.flappy-world .flappy-retry {
+  background: var(--flappy-mask-bg, #1b0f2e);
+  box-shadow: 0 0 0 var(--flappy-mask-spread, 20px) var(--flappy-mask-bg, #1b0f2e);
+}
+.flappy-world .flappy-start {
+  font-size: 0.78em;
+}
+.flappy-world .flappy-retry {
+  font-size: 0.82em;
+}
+.flappy-start-text {
+  animation: flappyStartFadeIn 0.35s ease both;
+}
+.flappy-retry-text {
+  animation: flappyBlink 1.05s steps(1, end) infinite;
+}
+@keyframes flappyStartFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes flappyBlink {
+  0%, 55% { opacity: 1; }
+  56%, 100% { opacity: 0.12; }
+}
+
+/* The proxy game tab opened from the chrome. */
+.proxy-game-tab {
+  position: absolute;
+  inset: 0;
+  display: none;
+  background: #1b0f2e;
+  overflow: hidden;
+}
+.proxy-game-tab.active { display: block; }
+.proxy-game-tab .flappy { color: #f3ebff; }
+
+@media (max-width: 620px) {
+  #loader-center .loader-timer { font-size: 17px; }
+  #loader-bubble { width: 60px; height: 60px; }
+  #loader-bubble img { width: 36px; height: 36px; }
+}
