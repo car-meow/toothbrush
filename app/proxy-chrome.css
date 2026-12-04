@@ -2,6 +2,9 @@
    Used identically by both prox.html and index.html. */
 
 :root {
+  /* Native scrollbars, form controls, and the canvas follow the app's dark
+     theme instead of the OS preference. */
+  color-scheme: dark;
   --proxy-chrome-bg: #130d22;
   --proxy-url-bg: #0d0818;
   --proxy-text: #e2dcf0;
@@ -22,6 +25,11 @@
 }
 
 html.light-mode {
+  /* `only light` is the important part on ChromeOS: it stops Auto Dark Theme
+     from force-darkening the light UI on a dark OS. The plain `light` first is
+     the fallback for Chrome versions that do not parse the `only` keyword. */
+  color-scheme: light;
+  color-scheme: only light;
   --proxy-chrome-bg: #ded6eb;
   --proxy-url-bg: #ffffff;
   --proxy-text: #140d24;
@@ -70,6 +78,25 @@ body.home-screen #proxy-chrome #url-row {
   margin: 0 auto;
   gap: clamp(8px, 1.4vw, 12px);
   pointer-events: none;
+}
+/* The home widget grid measures this row and treats it as blocked space. On
+   narrower screens give the side widgets (clock, active users, etc.) room by
+   keeping the search bar away from the edges instead of running full width. */
+/* On narrower screens reserve a steady side gutter for the clock and
+   active-users widgets. The row shrinks smoothly with the viewport instead of
+   stepping at breakpoints, and stops at a 300px floor so the input stays
+   usable on phones. */
+@media (max-width: 1100px) {
+  body.home-screen #proxy-chrome #url-row {
+    width: clamp(300px, calc(100% - 285px), 760px);
+  }
+}
+/* Tiny screens cannot spare the full gutter; give the primary input the room
+   back while keeping a small inset from the edges. */
+@media (max-width: 360px) {
+  body.home-screen #proxy-chrome #url-row {
+    width: calc(100% - 32px);
+  }
 }
 body.home-screen #proxy-chrome #proxy-url-form,
 body.home-screen #proxy-chrome #btn-adblock {

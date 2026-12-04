@@ -1,5 +1,5 @@
 // nexus-version: 4.50.0
-const CACHE_NAME = 'nexus-cache-v74';
+const CACHE_NAME = 'nexus-cache-v77';
 self.__NEXUS_BASE = new URL('./', self.location).pathname;
 
 // Proxy middleware & dual-engine (Scramjet + Ultraviolet) imports
@@ -127,8 +127,9 @@ const ASSETS_TO_CACHE = [
     './media.html',
     './settings.html',
     './prox.html',
+    './prox.html?v=77',
     './app/proxy-engine.mjs',
-    './app/proxy-chrome.css',
+    './app/proxy-chrome.css?v=75',
     './app/ascii-effect.mjs',
     './clSINGLEFILE.html',
     './stash-manifest.json',
@@ -278,15 +279,16 @@ function fetchWithDeadline(request, ms) {
 
 const PROXY_CORE_ASSETS = [
     './prox.html',
+    './prox.html?v=77',
     './app/proxy-engine.mjs',
     './app/proxy-inspect.js',
     './app/proxy-errors.js',
-    './app/proxy-loader.mjs',
-    './app/proxy-loader.css',
+    './app/proxy-loader.mjs?v=77',
+    './app/proxy-loader.css?v=77',
     './app/ascii-flappy.mjs',
-    './app/proxy-chrome.css',
+    './app/proxy-chrome.css?v=75',
     './app/diag.js',
-    './app/diag.css',
+    './app/diag.css?v=75',
     './app/ascii-effect.mjs',
     './Assets/Error.svg',
     './Assets/Diag.svg',

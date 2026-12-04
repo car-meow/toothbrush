@@ -3,12 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light dark">
 <title>New Tab</title>
 <link rel="icon" id="dynamic-favicon" type="image/png" href="Assets/newtab.png">
 <link rel="shortcut icon" type="image/png" href="Assets/newtab.png">
-<link rel="stylesheet" href="app/proxy-chrome.css">
-<link rel="stylesheet" href="app/diag.css">
-<link rel="stylesheet" href="app/proxy-loader.css">
+<link rel="stylesheet" href="app/proxy-chrome.css?v=75">
+<link rel="stylesheet" href="app/diag.css?v=75">
+<link rel="stylesheet" href="app/proxy-loader.css?v=77">
 <script>
   (function () {
     try {
@@ -452,13 +453,21 @@
 
   <!-- Non-blocking loading overlay + ASCII game (app/proxy-loader.mjs). -->
   <div id="proxy-loader" aria-hidden="true">
+    <!-- Hangs from the top edge; only the elapsed timer lives in it. -->
+    <div id="loader-timer-hud" aria-hidden="true">
+      <div class="loader-timer-hud-shape">
+        <span class="loader-timer" id="loader-timer">0:00</span>
+      </div>
+    </div>
     <div id="loader-center">
-      <span class="loader-label" id="loader-label">Loading for</span>
       <img class="loader-roll" id="loader-roll" src="Assets/loadingRoll.gif" alt="">
-      <span class="loader-timer" id="loader-timer">0 seconds</span>
       <p class="loader-note" id="loader-note" hidden><span id="loader-note-lead"></span> <span id="loader-note-phrase" class="loader-note-phrase"></span></p>
     </div>
     <div id="loader-game"></div>
+    <!-- Solid progress line pinned to the bottom edge. -->
+    <div id="loader-progress" aria-hidden="true">
+      <div id="loader-progress-fill"></div>
+    </div>
   </div>
 
   <!-- TEMPORARY: diagnostics panel (app/diag.css, app/diag.js). Delete it with
@@ -477,7 +486,7 @@
   <script type="module">
     import { NexusProxy, getSettings, saveSettings, decodeProxyFrameUrl, normalizeUrl } from './app/proxy-engine.mjs';
     import { initAsciiEffect } from './app/ascii-effect.mjs';
-    import { initProxyLoader } from './app/proxy-loader.mjs';
+    import { initProxyLoader } from './app/proxy-loader.mjs?v=77';
     import { createAsciiFlappy } from './app/ascii-flappy.mjs';
 
     // Tells the launcher (the about:blank popup wrapper) that this module graph

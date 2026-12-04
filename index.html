@@ -3,10 +3,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta name="color-scheme" content="light dark">
 <title>New Tab</title>
 <link rel="stylesheet" href="style.css?v=96">
 <link rel="stylesheet" href="home-widgets.css?v=11">
-<link rel="stylesheet" href="app/proxy-chrome.css">
+<link rel="stylesheet" href="app/proxy-chrome.css?v=75">
     <script src="bgm-manager.js?v=66"></script>
     <script src="nexus-transition.js?v=1"></script>
     <script>
@@ -613,7 +614,9 @@ body.chrome-autohide .online-users-bubble {
         iframe.style.height = '100%';
         iframe.style.border = 'none';
         const base = window.location.href.substring(0, window.location.href.lastIndexOf('/') + 1);
-        iframe.src = query ? `${base}prox.html?url=${encodeURIComponent(query)}` : `${base}prox.html`;
+        // Version the proxy entry so a device cannot keep an old prox.html
+        // that still points at the pre-light-mode chrome stylesheet.
+        iframe.src = `${base}prox.html?v=77${query ? `&url=${encodeURIComponent(query)}` : ''}`;
         win.document.body.appendChild(iframe);
 
         // If prox.html's module graph never runs (blocked or stalled before it
@@ -634,7 +637,7 @@ body.chrome-autohide .online-users-bubble {
                 // this fallback is not a second error surface.
                 const css = doc.createElement('link');
                 css.rel = 'stylesheet';
-                css.href = new URL('app/proxy-chrome.css', window.location.href).href;
+                css.href = new URL('app/proxy-chrome.css?v=75', window.location.href).href;
                 doc.head.appendChild(css);
                 const page = doc.createElement('div');
                 page.className = 'nexus-error-page';

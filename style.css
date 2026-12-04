@@ -51,6 +51,8 @@ html[data-font="phikeqe"] {
 }
 
 :root {
+    /* Match native UI (scrollbars, controls, canvas) to the app theme. */
+    color-scheme: dark;
     --bg-color: #0b0713;
     --text-color: #e2dcf0;
     --panel-bg: #130d22;
@@ -82,6 +84,10 @@ html[data-font="phikeqe"] {
 }
 
 html.light-mode {
+    /* Opt out of ChromeOS Auto Dark Theme when the app itself is in light
+       mode; older Chrome falls back to the first declaration. */
+    color-scheme: light;
+    color-scheme: only light;
     --bg-color: #ede8f5;
     --text-color: #140d24;
     --panel-bg: #ded6eb;
@@ -459,12 +465,23 @@ html.light-mode #nexus-local-date {
     background: #fff;
     box-shadow: 0 4px 18px rgba(0, 0, 0, .12);
 }
+/* On narrower screens the greeting is the largest block on the page. Trim its
+   type and vertical rhythm so it leaves room for the top bar and for widget
+   slots on either side instead of crowding the whole centre. */
+@media (max-width: 900px) {
+    .nexus-greeting-opening { font-size: clamp(16px, 2.3vw, 30px); margin-bottom: 14px; }
+    .nexus-greeting-name { font-size: clamp(17px, 2.5vw, 32px); margin-top: 22px; }
+    /* ID-qualified so it wins over the later base .home-title-text rule. */
+    #nexus-logo.home-title-text { font-size: clamp(60px, 18.5vw, 180px); }
+    .nexus-greeting-comma { font-size: clamp(28px, 3.8vw, 46px); }
+}
 @media (max-width: 520px) {
-    .nexus-greeting-opening { font-size: clamp(16px, 5vw, 22px); }
-    .nexus-greeting-name { font-size: clamp(17px, 5vw, 24px); }
+    /* Only tighten the rhythm here; the 900px type clamps stay in charge so
+       the text never grows when the screen gets narrower. */
+    .nexus-greeting-opening { margin-bottom: 12px; }
+    .nexus-greeting-name { margin-top: 18px; }
     .nexus-greeting-logo-row img { max-height: 100px; }
-    .nexus-greeting-logo-row .home-title-text { font-size: clamp(56px, 19vw, 140px); }
-    .nexus-greeting-comma { font-size: clamp(26px, 8vw, 40px); }
+    #nexus-logo.home-title-text { font-size: clamp(50px, 17vw, 120px); }
     body.home-screen .nexus-update-card { width: min(280px, calc(100vw - 40px)); }
 }
 

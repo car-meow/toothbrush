@@ -1,21 +1,19 @@
 // Loading overlay for proxied pages.
 //
 // The page behind stays interactive: the overlay root is pointer-events: none
-// and only an open game takes input. The roll, text, and timer appear as soon
-// as loading begins; the "Loading for / N seconds" text becomes "Loaded in /
-// N seconds" when the frame finishes, and everything removes itself. A load
-// started from the URL bar (a typed search or URL) opens the ASCII Flappy on
-// its frosted backdrop without a click; clicking outside the game (or pressing
-// Escape) closes it and brings the loading UI back. The game fades out and is
-// destroyed when the page arrives.
+// and only an open game takes input. The roll and elapsed-time tab appear as
+// soon as loading begins; a thin progress line crawls along the bottom edge.
+// When the frame finishes, the timer tab pauses, flashes, and slides up into
+// the top chrome. A load started from the URL bar (a typed search or URL)
+// opens the ASCII Flappy on its frosted backdrop without a click; clicking
+// outside the game (or pressing Escape) closes it and brings the loading UI
+// back. The game fades out and is destroyed when the page arrives.
 
 import { createAsciiFlappy } from './ascii-flappy.mjs';
 
 const NOTE_AFTER_SECONDS = 10;
-const ROLL_FADE_DELAY_MS = 200;
-const DOCK_DELAY_MS = 720;
-const LOADED_HOLD_MS = 5000;
-const LOADED_FADE_MS = 1200;
+// Safety net if an animation event is missed; normal cleanup is event-driven.
+const FINISH_FALLBACK_MS = 8000;
 const AUTO_GAME_DELAY_MS = 120;
 
 // The order in the original list is irregular (1, 2, 3, 5, 6, ...); this is
@@ -58,14 +56,15 @@ export function initProxyLoader(root) {
   if (!root) return noop;
 
   const center = root.querySelector('#loader-center');
-  const labelEl = root.querySelector('#loader-label');
+  const timerHud = root.querySelector('#loader-timer-hud');
   const timerEl = root.querySelector('#loader-timer');
+  const progressFill = root.querySelector('#loader-progress-fill');
   const rollEl = root.querySelector('#loader-roll');
   const noteEl = root.querySelector('#loader-note');
   const noteLeadEl = root.querySelector('#loader-note-lead');
   const notePhraseEl = root.querySelector('#loader-note-phrase');
   const gameMount = root.querySelector('#loader-game');
-  if (!center || !labelEl || !timerEl || !noteEl || !noteLeadEl || !notePhraseEl || !gameMount) return noop;
+  if (!center || !timerHud || !timerEl || !progressFill || !noteEl || !noteLeadEl || !notePhraseEl || !gameMount) return noop;
 
   let session = 0;
   let currentTab = null;
@@ -74,6 +73,11 @@ export function initProxyLoader(root) {
   let shown = false;
   let leaving = false;
   let clockTimer = null;
+  let progressFrame = null;
+  let progressStartedAt = 0;
+  let finishAnimationListener = null;
+  let finishFadeListener = null;
+  let finishFallbackTimer = null;
   let game = null;
   let lastPhrase = -1;
   // The auto-opened game is a one-shot per loading session: closing it must
@@ -91,16 +95,58 @@ export function initProxyLoader(root) {
   }
 
   function secondsNow() {
-    return Math.max(1, Math.floor((Date.now() - startedAt) / 1000));
+    return Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
+  }
+
+  function formatClock(secs) {
+    const minutes = Math.floor(secs / 60);
+    const seconds = secs % 60;
+    return minutes + ':' + String(seconds).padStart(2, '0');
   }
 
   function updateClock() {
-    if (!shown) return;
+    if (!shown || leaving) return;
     const secs = secondsNow();
-    timerEl.textContent = secs + ' seconds';
+    timerEl.textContent = formatClock(secs);
     if (secs >= NOTE_AFTER_SECONDS && noteEl.hidden && !game) {
       showNote();
     }
+  }
+
+  // A load has no real percentage, so the line follows a monotonic easing
+  // curve toward (but never onto) the end. It keeps moving even after a long
+  // load; only end() snaps it to 100%. Frame updates avoid a width transition
+  // that would lag behind and make the fill look stopped late in a load.
+  function progressTick() {
+    progressFrame = null;
+    if (!shown || leaving) return;
+    const elapsed = (Date.now() - progressStartedAt) / 1000;
+    const pct = Math.min(99.9, 99.9 * (1 - Math.exp(-elapsed / 18)));
+    progressFill.style.width = pct.toFixed(3) + '%';
+    progressFrame = requestAnimationFrame(progressTick);
+  }
+
+  function startProgress() {
+    stopProgress();
+    progressStartedAt = Date.now();
+    progressFill.style.width = '0%';
+    progressFrame = requestAnimationFrame(progressTick);
+  }
+
+  function stopProgress() {
+    if (progressFrame !== null) cancelAnimationFrame(progressFrame);
+    progressFrame = null;
+  }
+
+  function clearFinishListeners() {
+    if (finishAnimationListener) {
+      timerHud.removeEventListener('animationend', finishAnimationListener);
+    }
+    if (finishFadeListener) {
+      root.removeEventListener('transitionend', finishFadeListener);
+    }
+    finishAnimationListener = null;
+    finishFadeListener = null;
   }
 
   function showNote() {
@@ -115,12 +161,11 @@ export function initProxyLoader(root) {
     notePhraseEl.classList.add('is-fading-in');
   }
 
-  // The roll, label, timer, and encouragement are the loading state. The game
-  // covers them while it is open; dismissing it puts that state back, centered
-  // again, instead of leaving only the docked timer behind.
+  // The roll and encouragement are the loading state. The game covers them
+  // while it is open; dismissing it restores that state in the center. The
+  // timer tab lives at the top independently and never gets covered.
   function restoreLoaderUi() {
     if (!shown || leaving || game) return;
-    undockCenter();
     rollEl.style.display = '';
     if (!notePhraseEl.textContent) {
       showNote();
@@ -129,42 +174,6 @@ export function initProxyLoader(root) {
       notePhraseEl.classList.remove('is-fading-in');
       void notePhraseEl.offsetWidth;
       notePhraseEl.classList.add('is-fading-in');
-    }
-  }
-
-  function dockCenter() {
-    if (center.classList.contains('is-docked')) return;
-    const first = center.getBoundingClientRect();
-    center.classList.add('is-docked');
-    const last = center.getBoundingClientRect();
-    if (typeof center.animate === 'function' && first.width && last.width) {
-      const dx = first.left - last.left;
-      const dy = first.top - last.top;
-      try {
-        center.animate(
-          [{ transform: 'translate(' + dx + 'px,' + dy + 'px)' }, { transform: 'translate(0,0)' }],
-          { duration: 720, easing: 'cubic-bezier(.2,.86,.25,1)' }
-        );
-      } catch (e) {}
-    }
-  }
-
-  // Closing the game returns the loading card to the middle of the page, where
-  // the roll and encouragement live, rather than leaving it docked top-right.
-  function undockCenter() {
-    if (!center.classList.contains('is-docked')) return;
-    const first = center.getBoundingClientRect();
-    center.classList.remove('is-docked');
-    const last = center.getBoundingClientRect();
-    if (typeof center.animate === 'function' && first.width && last.width) {
-      const dx = first.left - last.left;
-      const dy = first.top - last.top;
-      try {
-        center.animate(
-          [{ transform: 'translate(' + dx + 'px,' + dy + 'px)' }, { transform: 'translate(0,0)' }],
-          { duration: 520, easing: 'cubic-bezier(.2,.86,.25,1)' }
-        );
-      } catch (e) {}
     }
   }
 
@@ -178,7 +187,6 @@ export function initProxyLoader(root) {
 
   function openGame() {
     if (!shown || leaving || game) return;
-    dockCenter();
     noteEl.hidden = true;
     notePhraseEl.classList.remove('is-fading-in');
     rollEl.style.display = 'none';
@@ -237,13 +245,14 @@ export function initProxyLoader(root) {
     root.classList.remove('is-fading');
     root.classList.add('on');
     root.setAttribute('aria-hidden', 'false');
-    center.classList.remove('is-docked', 'is-loaded');
+    center.classList.remove('is-loaded');
+    timerHud.classList.remove('is-finishing', 'is-leaving');
     rollEl.style.display = '';
-    labelEl.textContent = 'Loading for';
     noteEl.hidden = true;
     notePhraseEl.textContent = '';
     notePhraseEl.classList.remove('is-fading-in');
     updateClock();
+    startProgress();
     if (clockTimer) clearInterval(clockTimer);
     clockTimer = setInterval(updateClock, 250);
   }
@@ -251,10 +260,14 @@ export function initProxyLoader(root) {
   function clearTimers() {
     if (clockTimer) clearInterval(clockTimer);
     clockTimer = null;
+    stopProgress();
+    if (finishFallbackTimer) clearTimeout(finishFallbackTimer);
+    finishFallbackTimer = null;
   }
 
   function reset() {
     clearTimers();
+    clearFinishListeners();
     cancelAutoGame();
     shown = false;
     closeGame(true);
@@ -263,12 +276,13 @@ export function initProxyLoader(root) {
     autoGameUsed = false;
     root.classList.remove('on', 'is-fading');
     root.setAttribute('aria-hidden', 'true');
-    center.classList.remove('is-docked', 'is-loaded');
+    center.classList.remove('is-loaded');
     noteEl.hidden = true;
     notePhraseEl.textContent = '';
     notePhraseEl.classList.remove('is-fading-in');
-    labelEl.textContent = 'Loading for';
-    timerEl.textContent = '0 seconds';
+    timerEl.textContent = '0:00';
+    timerHud.classList.remove('is-finishing', 'is-leaving');
+    progressFill.style.width = '0%';
     rollEl.style.display = '';
     gameMount.classList.remove('on', 'is-leaving');
   }
@@ -282,7 +296,9 @@ export function initProxyLoader(root) {
     // spinning in this tab.
     const restart = !!(opts && opts.restart);
     if (!restart && shown && !leaving && tabId === currentTab) {
-      startedAt = at;
+      // A redirect can report an earlier timestamp; never let the visible
+      // elapsed time jump backwards while the bar keeps moving forward.
+      startedAt = Math.min(startedAt, at);
       searchLoad = !!(opts && opts.search);
       updateClock();
       return;
@@ -292,48 +308,68 @@ export function initProxyLoader(root) {
     currentTab = tabId;
     startedAt = at;
     searchLoad = !!(opts && opts.search);
-    // No start delay: the roll, timer text, and the loading state are useful
-    // the moment a frame starts loading, not only after a fast page has finished.
+    // No start delay: the roll, timer tab, and loading state are useful the
+    // moment a frame starts loading, not only after a fast page has finished.
     show();
     if (opts && opts.autoGame) scheduleAutoGame();
   }
 
   function end(tabId) {
     if (tabId != null && tabId !== currentTab) return;
-    const mySession = session;
-    clearTimers();
-    cancelAutoGame();
     if (leaving) return;
     if (!shown) {
       reset();
       return;
     }
+    const mySession = session;
+    clearTimers();
+    clearFinishListeners();
+    cancelAutoGame();
     leaving = true;
     const secs = secondsNow();
-    labelEl.textContent = 'Loaded in';
-    timerEl.textContent = secs + ' seconds';
+    timerEl.textContent = formatClock(secs);
     noteEl.hidden = true;
     notePhraseEl.classList.remove('is-fading-in');
-    // The game fades first, then the roll, then the loaded text docks.
+    // The line snaps to the end while the game and roll fade. The tab's CSS
+    // animation pauses, flashes the final time, then slides up; the events
+    // below chain the root fade to the actual animation ends.
+    progressFill.style.width = '100%';
     closeGame(false);
-    setTimeout(() => {
-      if (session !== mySession) return;
-      center.classList.add('is-loaded');
-    }, ROLL_FADE_DELAY_MS);
-    setTimeout(() => {
-      if (session !== mySession) return;
-      dockCenter();
-    }, DOCK_DELAY_MS);
-    // Keep "Loaded in" up for five seconds before the slow fade.
-    setTimeout(() => {
-      if (session !== mySession) return;
+    center.classList.add('is-loaded');
+    timerHud.classList.add('is-finishing');
+    finishAnimationListener = function (event) {
+      if (session !== mySession) {
+        clearFinishListeners();
+        return;
+      }
+      if (event.animationName === 'loaderTimeFlash') {
+        timerHud.classList.remove('is-finishing');
+        timerHud.classList.add('is-leaving');
+        return;
+      }
+      if (event.animationName !== 'loaderHudExit') return;
+      timerHud.removeEventListener('animationend', finishAnimationListener);
+      finishAnimationListener = null;
       root.classList.add('is-fading');
       root.setAttribute('aria-hidden', 'true');
-    }, LOADED_HOLD_MS);
-    setTimeout(() => {
+      finishFadeListener = function (e) {
+        if (e.target !== root || e.propertyName !== 'opacity') return;
+        if (session !== mySession) {
+          clearFinishListeners();
+          return;
+        }
+        clearFinishListeners();
+        reset();
+      };
+      root.addEventListener('transitionend', finishFadeListener);
+    };
+    timerHud.addEventListener('animationend', finishAnimationListener);
+    finishFallbackTimer = setTimeout(() => {
+      finishFallbackTimer = null;
       if (session !== mySession) return;
+      clearFinishListeners();
       reset();
-    }, LOADED_HOLD_MS + LOADED_FADE_MS);
+    }, FINISH_FALLBACK_MS);
   }
 
   function hide() {

@@ -6229,7 +6229,7 @@ if (proxyBtn) {
             iframe.style.width = '100%';
             iframe.style.height = '100%';
             iframe.style.border = 'none';
-            iframe.src = window.location.href.substring(0, window.location.href.lastIndexOf('/') + 1) + 'prox.html';
+            iframe.src = window.location.href.substring(0, window.location.href.lastIndexOf('/') + 1) + 'prox.html?v=77';
             win.document.body.appendChild(iframe);
         } else {
             nexusAlert('Pop-up blocked! Please allow pop-ups to open the proxy.');
