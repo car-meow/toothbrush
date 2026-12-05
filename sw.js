@@ -1,4 +1,4 @@
-// nexus-version: 4.50.0
+// nexus-version: 4.50.6
 const CACHE_NAME = 'nexus-cache-v108';
 self.__NEXUS_BASE = new URL('./', self.location).pathname;
 
@@ -146,10 +146,10 @@ const ASSETS_TO_CACHE = [
     './SpaceflightSimulator/TemplateData/favicon.ico',
     './style.css',
     './style.css?v=64',
-    './style.css?v=108',
-    './style.css?v=108',
-    './style.css?v=108',
-    './style.css?v=108',
+    './style.css?v=109',
+    './style.css?v=109',
+    './style.css?v=109',
+    './style.css?v=109',
     './style.css?v=68',
     './style.css?v=69',
     './style.css?v=70',

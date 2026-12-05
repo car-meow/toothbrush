@@ -5834,6 +5834,11 @@ html.performance-mode-lite .nexus-updates-overlay {
     color: #fff4e5;
 }
 
+.nexus-update-category-label.is-minor {
+    background: #c4b5fd;
+    color: #2e1065;
+}
+
 .nexus-update-version-rule {
     flex: 1 1 auto;
     height: 1px;
@@ -5972,6 +5977,11 @@ html.light-mode .nexus-update-category-label.is-potential-fix {
 html.light-mode .nexus-update-category-label.is-major {
     background: #a84300;
     color: #fff4e5;
+}
+
+html.light-mode .nexus-update-category-label.is-minor {
+    background: #4c1d95;
+    color: #ede9fe;
 }
 
 html.light-mode .nexus-updates-header {

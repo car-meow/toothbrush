@@ -1,11 +1,11 @@
-<!-- nexus-version: 4.49.0 -->
+<!-- nexus-version: 4.50.6 -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="color-scheme" content="light dark">
 <title>New Tab</title>
-<link rel="stylesheet" href="style.css?v=108">
+<link rel="stylesheet" href="style.css?v=109">
 <link rel="stylesheet" href="home-widgets.css?v=11">
 <link rel="stylesheet" href="app/proxy-chrome.css?v=108">
     <script src="bgm-manager.js?v=66"></script>
@@ -270,7 +270,7 @@ body.chrome-autohide .online-users-bubble {
 
 <div class="nexus-version-container" style="pointer-events: auto !important;">
     <button id="nexus-updates-button" class="nexus-version-tag nexus-updates-button" type="button" aria-label="Nexus Updates" aria-haspopup="dialog" aria-controls="nexus-updates-overlay" aria-expanded="false">
-        <span class="nexus-version-label">v4.49.0</span>
+        <span class="nexus-version-label">v4.50.6</span>
         <b id="nexus-updates-badge" class="nexus-updates-badge" aria-hidden="true" hidden></b>
     </button>
 </div>
@@ -298,6 +298,12 @@ body.chrome-autohide .online-users-bubble {
         </header>
         <div class="nexus-updates-panels">
             <section id="nexus-updates-panel-games" class="nexus-updates-panel" role="tabpanel" aria-labelledby="nexus-updates-tab-games" data-update-panel="games" hidden>
+                <div class="nexus-update-release">
+                    <div class="nexus-update-version"><span>v4.50.6</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
+                    <ul class="nexus-update-list">
+                        <li class="nexus-update-entry" data-update-notification="v4.50.6-games-flappy-performance"><div class="nexus-update-entry-heading"><h3>Faster Flappy Bird</h3><span class="nexus-update-category-label is-bugfix">BUGFIX</span><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span></div></li>
+                    </ul>
+                </div>
                 <div class="nexus-update-release">
                     <div class="nexus-update-version"><span>v4.47.13</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
                     <ul class="nexus-update-list">
@@ -404,6 +410,17 @@ body.chrome-autohide .online-users-bubble {
             <section id="nexus-updates-panel-ai" class="nexus-updates-panel nexus-updates-empty" role="tabpanel" aria-labelledby="nexus-updates-tab-ai" data-update-panel="ai" hidden>No updates in this section yet.</section>
             <section id="nexus-updates-panel-proxy" class="nexus-updates-panel" role="tabpanel" aria-labelledby="nexus-updates-tab-proxy" data-update-panel="proxy" hidden>
                 <div class="nexus-update-release">
+                    <div class="nexus-update-version"><span>v4.50.6</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
+                    <ul class="nexus-update-list">
+                        <li class="nexus-update-entry" data-update-notification="v4.50.6-proxy-loading-bar"><div class="nexus-update-entry-heading"><h3>Loading bar instead of the loading roll</h3><span class="nexus-update-category-label is-new-feature">NEW FEATURE</span><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span></div></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.50.6-proxy-visibility-guard"><div class="nexus-update-entry-heading"><h3>Active tab visibility guard</h3><span class="nexus-update-category-label is-bugfix">BUGFIX</span></div><p>The active tab is checked continuously, and anything hidden with CSS is repaired: display, visibility, opacity, filters, transforms and clipping, on the page, its ancestors and html/body. Pages hidden by admin tools come back.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.50.6-proxy-fewer-restrictions"><div class="nexus-update-entry-heading"><h3>Fewer site restrictions</h3><span class="nexus-update-category-label is-bugfix">BUGFIX</span><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span></div><p>Proxy requests now send the Referer, Origin and Sec-Fetch-Site headers a site expects, so sign-ins, embeds and media checks see a normal browser visit instead of a proxy. A failed relay also retries the page on another one.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.50.6-proxy-autocomplete"><div class="nexus-update-entry-heading"><h3>Smarter URL bar with autocomplete</h3><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span></div><p>The URL bar completes sites you've visited and suggests Google searches as you type; use the arrow keys, Tab and Enter.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.50.6-proxy-popups-reload"><div class="nexus-update-entry-heading"><h3>Quieter popups and reload recovery</h3><span class="nexus-update-category-label is-bugfix">BUGFIX</span><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span></div><p>Proxy errors now use a small bottom popup instead of covering the page. It can retry the failed link or reload just that tab, then clears itself after six seconds.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.50.6-proxy-bookmark-titles"><div class="nexus-update-entry-heading"><h3>Bookmark title editing</h3><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span><span class="nexus-update-category-label is-minor">MINOR</span></div><p>Bookmark titles can now be edited directly on the New Tab page.</p></li>
+                    </ul>
+                </div>
+                <div class="nexus-update-release">
                     <div class="nexus-update-version"><span>v4.49.0</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
                     <ul class="nexus-update-list">
                         <li class="nexus-update-entry" data-update-notification="v4.49.0-proxy-error-inbox"><div class="nexus-update-entry-heading"><h3>Error inbox</h3><span class="nexus-update-category-label is-new-feature">NEW FEATURE</span><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span></div><p>Added error menu to get popups out of the way. Proxy messages no longer pop up over the page. They collect in an inbox next to Diagnostics: the button only appears when there is something in it, pulses until you open it, keeps a count, and each message has Dismiss and Diagnostics.</p></li>
@@ -488,6 +505,12 @@ body.chrome-autohide .online-users-bubble {
                 </div>
             </section>
             <section id="nexus-updates-panel-misc" class="nexus-updates-panel" role="tabpanel" aria-labelledby="nexus-updates-tab-misc" data-update-panel="misc" hidden>
+                <div class="nexus-update-release">
+                    <div class="nexus-update-version"><span>v4.50.6</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
+                    <ul class="nexus-update-list">
+                        <li class="nexus-update-entry" data-update-notification="v4.50.6-misc-style-parity"><div class="nexus-update-entry-heading"><h3>Styling parity with the Nexus version</h3><span class="nexus-update-category-label is-style">STYLE</span></div></li>
+                    </ul>
+                </div>
                 <div class="nexus-update-release">
                     <div class="nexus-update-version"><span>v4.47.4</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
                     <ul class="nexus-update-list">
