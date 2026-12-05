@@ -1,5 +1,5 @@
-// nexus-version: 4.50.6
-const CACHE_NAME = 'nexus-cache-v108';
+// nexus-version: 4.50.7
+const CACHE_NAME = 'nexus-cache-v125';
 self.__NEXUS_BASE = new URL('./', self.location).pathname;
 
 // Proxy middleware & dual-engine (Scramjet + Ultraviolet) imports
@@ -12,7 +12,7 @@ importScripts(
     './app/proxy-errors.js',
     './app/proxy-cache.js?v=4',
     './app/proxy-priority.js',
-    './edu/core/controller.sw.js?v=8.8e30',
+    './edu/core/controller.sw.js?v=8.8e34',
     './app/modules/net/index.js',
     './app/modules/core/core.js',
     './app/settings.js',
@@ -56,11 +56,13 @@ function __nocSwReady(e) {
 // live port.
 let __nocLastRevive = 0;
 const __nocKnownControllers = new Set();
-function __nocSwRevive() {
+function __nocSwRevive(force) {
     // Nocturne's worker only revives when it has never seen a controller:
     // setupMessagePort() closes the live port, so reviving a working controller
-    // mid-request would be worse than the stall it tries to fix.
-    if (__nocKnownControllers.size > 0) return;
+    // mid-request would be worse than the stall it tries to fix. The route
+    // watchdog passes force after a real timeout: at that point the live port
+    // is already presumed dead, and a fresh one is the only way forward.
+    if (!force && __nocKnownControllers.size > 0) return;
     const now = Date.now();
     if (now - __nocLastRevive < 900) return;
     __nocLastRevive = now;
@@ -74,16 +76,17 @@ function __nocSwRevive() {
 }
 
 function __nocSwWait(e) {
-    // 8s for a navigation (Nocturne's worker waits 8s); a managed device can
-    // take several seconds to boot the controller, and a premature "Connecting"
-    // page was indistinguishable from a blank frame.
-    const max = e.request.mode === 'navigate' ? 8000 : 12000;
+    // A managed Chromebook can take far longer than the old 8s to boot the
+    // controller after the worker wakes. Waiting is invisible: the frame keeps
+    // the previous document until this request is answered. Subresources keep
+    // a shorter budget so a dead controller cannot stall a whole page.
+    const max = e.request.mode === 'navigate' ? 15000 : 20000;
     return new Promise(resolve => {
         const t0 = Date.now();
         (function tick() {
             if (__nocSwReady(e)) return resolve(true);
             if (Date.now() - t0 > max) return resolve(false);
-            __nocSwRevive();
+            __nocSwRevive(Date.now() - t0 > 1000);
             setTimeout(tick, Date.now() - t0 < 2000 ? 40 : 150);
         })();
     });
@@ -99,8 +102,8 @@ function __nocSwBusy(e) {
         '<body style="background:#0b0a14;color:#cfcfe6;font:14px system-ui,sans-serif;padding:24px">' +
         ERR.BUSY + '. Retrying...' +
         '<script>try{var k="noc-sc-retry",v=(sessionStorage.getItem(k)||"0|0").split("|"),n=+v[0];' +
-        'if(Date.now()-(+v[1])>60000)n=0;if(n<3){sessionStorage.setItem(k,(n+1)+"|"+Date.now());' +
-        'setTimeout(function(){location.reload()},1500)}else{document.body.textContent="' + ERR.BUSY + '. Try that page again."}}catch(x){}<\/script>',
+        'if(Date.now()-(+v[1])>120000)n=0;if(n<4){sessionStorage.setItem(k,(n+1)+"|"+Date.now());' +
+        'setTimeout(function(){location.reload()},2500)}else{document.body.textContent="' + ERR.BUSY + '. Try that page again."}}catch(x){}<\/script>',
         { status: 503, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } }
     );
 }
@@ -127,10 +130,12 @@ const ASSETS_TO_CACHE = [
     './media.html',
     './settings.html',
     './prox.html',
-    './prox.html?v=108',
+    './prox.html?v=124',
+    './nexus-storage.js?v=1',
     './app/proxy-engine.mjs',
-    './app/proxy-chrome.css?v=108',
-    './app/search-autocomplete.mjs?v=108',
+    './app/proxy-engine.mjs?v=124',
+    './app/proxy-chrome.css?v=124',
+    './app/search-autocomplete.mjs?v=124',
     './app/ascii-effect.mjs',
     './clSINGLEFILE.html',
     './stash-manifest.json',
@@ -146,10 +151,10 @@ const ASSETS_TO_CACHE = [
     './SpaceflightSimulator/TemplateData/favicon.ico',
     './style.css',
     './style.css?v=64',
-    './style.css?v=109',
-    './style.css?v=109',
-    './style.css?v=109',
-    './style.css?v=109',
+    './style.css?v=124',
+    './style.css?v=124',
+    './style.css?v=124',
+    './style.css?v=124',
     './style.css?v=68',
     './style.css?v=69',
     './style.css?v=70',
@@ -165,7 +170,7 @@ const ASSETS_TO_CACHE = [
     './app.js?v=78',
     './app.js?v=79',
     './app.js?v=80',
-    './app.js?v=108',
+    './app.js?v=124',
     './nexus-backup.js?v=3',
     './bgm-manager.js',
     './game-title-utils.js',
@@ -285,18 +290,20 @@ function fetchWithDeadline(request, ms) {
 
 const PROXY_CORE_ASSETS = [
     './prox.html',
-    './prox.html?v=108',
+    './prox.html?v=124',
+    './nexus-storage.js?v=1',
     './app/proxy-engine.mjs',
-    './app/proxy-inspect.js?v=108',
+    './app/proxy-engine.mjs?v=124',
+    './app/proxy-inspect.js?v=124',
     './app/proxy-errors.js',
-    './app/proxy-errors.js?v=108',
-    './app/proxy-loader.mjs?v=108',
-    './app/proxy-loader.css?v=108',
-    './app/ascii-flappy.mjs?v=108',
-    './app/search-autocomplete.mjs?v=108',
-    './app/proxy-chrome.css?v=108',
-    './app/diag.js?v=108',
-    './app/diag.css?v=108',
+    './app/proxy-errors.js?v=124',
+    './app/proxy-loader.mjs?v=124',
+    './app/proxy-loader.css?v=124',
+    './app/ascii-flappy.mjs?v=124',
+    './app/search-autocomplete.mjs?v=124',
+    './app/proxy-chrome.css?v=124',
+    './app/diag.js?v=124',
+    './app/diag.css?v=124',
     './app/ascii-effect.mjs',
     './Assets/Error.svg',
     './Assets/Diag.svg',
@@ -307,7 +314,7 @@ const PROXY_CORE_ASSETS = [
     './edu/res/rt.wasm?v=8.7',
     './edu/core/controller.api.js?v=8.8e33',
     './edu/core/controller.inject.js?v=8.8e33',
-    './app/modules/io/index.mjs?v=4.9',
+    './app/modules/io/index.mjs?v=4.13',
     './Assets/loadingRoll.gif',
     './Assets/Proxy.svg',
     './Assets/World.svg',
@@ -394,6 +401,109 @@ function returnRangeResponse(request, cachedResponse) {
     });
 }
 
+// Route watchdog. Scramjet's controller route() waits on a message port with
+// no deadline. If the worker was terminated and restarted, the page's old port
+// belongs to the dead instance and the promise never settles: the frame then
+// sits on the previous page forever with no error. A deadline, a revive and a
+// single retry turn that silent hang into either a working page or an honest
+// error the tab loader can retry.
+const ROUTE_ATTEMPT_TIMEOUT = 45000;
+
+function __nocDelay(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function __nocRouteOnce(event, rc) {
+    const run = () => self.__nocPrioritize
+        ? self.__nocPrioritize(event, () => rc.route(event))
+        : rc.route(event);
+    return self.__nocCachedRoute
+        ? self.__nocCachedRoute(event, run)
+        : run();
+}
+
+function __nocRouteTimeout(promise, ms) {
+    return new Promise((resolve, reject) => {
+        let settled = false;
+        const timer = setTimeout(() => {
+            if (settled) return;
+            settled = true;
+            reject(new Error('Proxy route timed out after ' + ms + 'ms'));
+        }, ms);
+        Promise.resolve(promise).then(value => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            resolve(value);
+        }, error => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            reject(error);
+        });
+    });
+}
+
+async function __nocRouteFailed(res) {
+    if (!res) return true;
+    if (res.type === 'error') return true;
+    if (res.status !== 502) return false;
+    // The controller's failure page is a short plain-text body. A site's own
+    // 502 is usually HTML and may stream, so never read it just to classify it.
+    const type = res.headers.get('content-type') || '';
+    if (!/text\/plain/i.test(type)) return false;
+    try {
+        // Only the controller's own failure page starts with this marker. A real
+        // site 502 keeps its own body and must not be retried. Bound the read:
+        // a streaming plain-text 502 must not hold the whole route open.
+        const text = await Promise.race([
+            res.clone().text().catch(() => ''),
+            __nocDelay(2000).then(() => '')
+        ]);
+        return /^\s*Could not load that page/i.test(String(text).slice(0, 200));
+    } catch (err) {
+        return false;
+    }
+}
+
+function __nocRouteFailurePage(event, error) {
+    const navigation = event.request.mode === 'navigate';
+    diagToClients('route', 'proxy route failed' + (navigation ? ' (navigation)' : ''), {
+        path: event.request.url.slice(0, 180),
+        error: String(error && error.message || error || 'unknown')
+    });
+    if (!navigation) return Response.error();
+    return new Response(ERR.FAILED + '. The proxy request did not complete. Reload to try again.', {
+        status: 502,
+        headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }
+    });
+}
+
+async function __nocRouteWithRecovery(event, rc, url) {
+    const navigation = event.request.mode === 'navigate';
+    // One attempt only. The tab already owns navigation recovery (it rebuilds
+    // the frame and can switch relays), and a second route inside the worker
+    // made a navigation run for up to 105s while the tab retried at 90s. A
+    // navigation timeout still revives the controller so the tab's retry gets
+    // a fresh port; subresources fail fast and are re-requested by the page.
+    try {
+        const res = await __nocRouteTimeout(
+            __nocRouteOnce(event, rc),
+            navigation ? ROUTE_ATTEMPT_TIMEOUT : 20000
+        );
+        if (!await __nocRouteFailed(res)) return res;
+        if (navigation) __nocSwRevive(true);
+        return __nocRouteFailurePage(event, new Error('Proxy route returned its failure response'));
+    } catch (error) {
+        diagToClients('route', 'route attempt failed', {
+            path: url.pathname.slice(0, 140),
+            error: String(error && error.message || error)
+        });
+        if (navigation) __nocSwRevive(true);
+        return __nocRouteFailurePage(event, error);
+    }
+}
+
 // Fetch Event - Proxy routing first, then Nexus Network-First + Cache fallback
 self.addEventListener('fetch', event => {
     const url = new URL(event.request.url);
@@ -451,28 +561,20 @@ self.addEventListener('fetch', event => {
             const rc = __nocRc();
             // A routed request that never settles is the one failure mode a
             // completed-resource observer cannot see. Report (do not abort) it
-            // after 5s so the diagnostics panel can name it.
+            // after 8s so the diagnostics panel can name it.
             const stuckTimer = setTimeout(() => {
-                diagToClients('stuck', 'still pending after 5s: ' + url.pathname, {
+                diagToClients('stuck', 'still pending after 8s: ' + url.pathname, {
                     host: url.host,
                     search: url.search.slice(0, 80)
                 });
-            }, 5000);
+            }, 8000);
             try {
-                const run = () => self.__nocPrioritize
-                    ? self.__nocPrioritize(event, () => rc.route(event))
-                    : rc.route(event);
-                const res = self.__nocCachedRoute
-                    ? await self.__nocCachedRoute(event, run)
-                    : await run();
+                const res = await __nocRouteWithRecovery(event, rc, url);
                 return (self.__nocAdblock && self.__nocCosmetic)
                     ? self.__nocCosmetic(event.request, res)
                     : res;
             } catch (err) {
-                return new Response(ERR.FAILED + '.', {
-                    status: 502,
-                    headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }
-                });
+                return __nocRouteFailurePage(event, err);
             } finally {
                 clearTimeout(stuckTimer);
             }

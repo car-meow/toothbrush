@@ -6,7 +6,7 @@ const BASE_PATH = BASE_URL.pathname; // '/' or '/toothbrush/'
 
 const SJ_VER = '8.7';
 const CTL_VER = '8.8e33';
-const IO_VER = '4.9';
+const IO_VER = '4.13';
 // Fallback sources for the Scramjet runtime scripts, tried in order after the
 // local copy. raw.githubusercontent is deliberately absent: it serves JS as
 // text/plain with nosniff, so a <script> tag refuses to execute it.
@@ -29,11 +29,23 @@ const PUBLIC_WISP_HOSTS = [
 const PRIMARY_WISP_HOST = 'ao.soccer';
 
 const STORAGE_KEYS = {
-    mode: 'nexus-proxy-mode',       // 'exp' | 'std'
-    adblock: 'nexus-proxy-adblock', // '1' | '0'
-    cache: 'nexus-proxy-cache',     // '1' | '0'
-    customWisp: 'nexus-proxy-wisp',
-    lastWisp: 'nexus-proxy-wisp-last'
+    mode: 'tb_nexus_proxy_mode',       // 'exp' | 'std'
+    adblock: 'tb_nexus_proxy_adblock', // '1' | '0'
+    cache: 'tb_nexus_proxy_cache',     // '1' | '0'
+    customWisp: 'tb_nexus_proxy_wisp',
+    lastWisp: 'tb_nexus_proxy_wisp_last'
+};
+
+// Game-save restore treats every non-tb_ key as disposable, which used to
+// reset the proxy mode, adblock state, cache flag and custom relay between
+// sessions. Read the old keys once and copy them forward; writing the new keys
+// makes the choice survive the wipe.
+const LEGACY_STORAGE_KEYS = {
+    [STORAGE_KEYS.mode]: 'nexus-proxy-mode',
+    [STORAGE_KEYS.adblock]: 'nexus-proxy-adblock',
+    [STORAGE_KEYS.cache]: 'nexus-proxy-cache',
+    [STORAGE_KEYS.customWisp]: 'nexus-proxy-wisp',
+    [STORAGE_KEYS.lastWisp]: 'nexus-proxy-wisp-last'
 };
 
 // Diagnostics bus. prox.html owns the buffer and the panel; this only appends,
@@ -48,6 +60,79 @@ function diag(kind, msg, extra) {
 
 function hostOfUrl(url) {
     try { return new URL(url).host.toLowerCase(); } catch { return ''; }
+}
+
+// A managed Chromebook can block localStorage entirely or expose it only
+// through Nexus's window.name-backed wrapper. Reading the raw API made
+// getSettings() throw before the proxy could boot, and made relay preferences
+// disappear between sessions. Prefer the wrapper, but still read native
+// storage so data written by an older page is not stranded.
+function settingStores() {
+    const stores = [];
+    try { if (self.nexusStorage) stores.push(self.nexusStorage); } catch {}
+    try {
+        if (self.localStorage && self.localStorage !== self.nexusStorage) stores.push(self.localStorage);
+    } catch {}
+    return stores;
+}
+
+function readSetting(key) {
+    for (const store of settingStores()) {
+        try {
+            const value = store.getItem(key);
+            if (value !== null && value !== undefined) {
+                // Keep the old key current even for values written before this
+                // mirror existed. A system backup restore removes tb_ keys but
+                // leaves legacy keys alone, and the next boot would otherwise
+                // migrate back whatever stale value happened to be there.
+                const legacyKey = LEGACY_STORAGE_KEYS[key];
+                if (legacyKey) {
+                    try { store.setItem(legacyKey, value); } catch {}
+                }
+                return value;
+            }
+        } catch {}
+    }
+    const legacyKey = LEGACY_STORAGE_KEYS[key];
+    if (legacyKey) {
+        for (const store of settingStores()) {
+            try {
+                const value = store.getItem(legacyKey);
+                if (value !== null && value !== undefined) {
+                    writeSetting(key, value);
+                    return value;
+                }
+            } catch {}
+        }
+    }
+    return null;
+}
+
+function writeSetting(key, value) {
+    let ok = false;
+    const legacyKey = LEGACY_STORAGE_KEYS[key];
+    for (const store of settingStores()) {
+        try { store.setItem(key, String(value)); ok = true; } catch {}
+        // Keep the old key in step too. A system backup restore removes the
+        // tb_ keys but leaves non-tb_ keys alone; a stale legacy value would
+        // otherwise be migrated back as if it were the user's current choice.
+        if (legacyKey) {
+            try { store.setItem(legacyKey, String(value)); ok = true; } catch {}
+        }
+    }
+    return ok;
+}
+
+function removeSetting(key) {
+    let ok = false;
+    const keys = [key];
+    if (LEGACY_STORAGE_KEYS[key]) keys.push(LEGACY_STORAGE_KEYS[key]);
+    for (const store of settingStores()) {
+        for (const name of keys) {
+            try { store.removeItem(name); ok = true; } catch {}
+        }
+    }
+    return ok;
 }
 
 // Nocturne normalises the request identity instead of inventing a new one.
@@ -154,10 +239,91 @@ export function normalizeUrl(input) {
     return 'https://duckduckgo.com/?q=' + encodeURIComponent(raw);
 }
 
+// The plugin may see a URL Scramjet already rewrote (a proxy path on this
+// origin). Posting that to the parent would proxy our own proxy URL, so decode
+// it back to the site URL first. A real http(s) URL is returned unchanged.
+function popupRealUrl(raw, base) {
+    try {
+        const abs = new URL(raw, base).href;
+        if (!/^https?:/i.test(abs)) return '';
+        return decodeProxyFrameUrl(abs) || abs;
+    } catch { return ''; }
+}
+
+function popupStub(notify, base) {
+    // Sign-in flows often touch more than .closed on the popup: they read
+    // .location, write into .document, or attach an onload. Returning an object
+    // without those members made the caller throw and blank the whole page.
+    // The handle stays inert, but every common member is safe to read or call.
+    // A URL assigned to .location or .location.href is forwarded to the parent
+    // so a blank popup that is navigated later still opens a Nexus tab.
+    const noop = () => {};
+    const openUrl = value => {
+        try {
+            const abs = popupRealUrl(String(value == null ? '' : value), base || location.href);
+            if (abs && typeof notify === 'function') notify(abs);
+        } catch {}
+    };
+    let locationHref = 'about:blank';
+    const locationObj = { assign: openUrl, replace: openUrl, reload: noop };
+    Object.defineProperty(locationObj, 'href', {
+        enumerable: true,
+        get: () => locationHref,
+        set: value => { locationHref = String(value == null ? '' : value); openUrl(value); }
+    });
+    const inertBody = { innerHTML: '', style: {}, appendChild: noop, addEventListener: noop };
+    const inertDocument = {
+        readyState: 'complete',
+        title: '',
+        body: inertBody,
+        documentElement: { style: {}, appendChild: noop },
+        write: noop,
+        writeln: noop,
+        open: noop,
+        close: noop,
+        createElement: () => ({ style: {}, setAttribute: noop, appendChild: noop }),
+        getElementById: () => null,
+        querySelector: () => null,
+        querySelectorAll: () => [],
+        addEventListener: noop,
+        removeEventListener: noop,
+        location: locationObj
+    };
+    const handle = {
+        closed: false,
+        name: '',
+        length: 0,
+        document: inertDocument,
+        focus: noop,
+        blur: noop,
+        close() { handle.closed = true; },
+        postMessage: noop,
+        addEventListener: noop,
+        removeEventListener: noop,
+        dispatchEvent: () => false
+    };
+    Object.defineProperty(handle, 'location', {
+        enumerable: true,
+        get: () => locationObj,
+        set: value => { if (!value || typeof value !== 'object') openUrl(value); }
+    });
+    // Self-references are what popup code expects when it walks the window
+    // tree; pointing them back at the inert handle keeps that traversal safe.
+    // Keep them non-enumerable so JSON.stringify/structured clone of the handle
+    // does not hit a cycle.
+    for (const key of ['self', 'parent', 'top', 'opener', 'frames']) {
+        Object.defineProperty(handle, key, { value: handle, enumerable: false });
+    }
+    return handle;
+}
+
 export function decodeProxyFrameUrl(frameSrc) {
     if (!frameSrc || frameSrc === 'about:blank') return '';
     try {
         const u = new URL(frameSrc, location.origin);
+        // Only this proxy's own paths are encoded. A real site URL that happens
+        // to contain /c/<a>/<b>/ must not be decoded into a different address.
+        if (u.origin !== location.origin) return '';
         const p = u.pathname;
         const viewPrefix = BASE_PATH + 'view/';
         if (p.startsWith(viewPrefix)) {
@@ -217,7 +383,7 @@ function loadScriptOnce(src, checkGlobal, fallbacks = [], lockName = '') {
                 el.onload = el.onerror = null;
                 diag('asset', 'timeout ' + source, { attempt: index, ms: Date.now() - startedAt });
                 tryNext();
-            }, source === src ? 6000 : 4000);
+            }, source === src ? 15000 : 10000);
             el.onload = () => {
                 clearTimeout(timer);
                 const ready = !checkGlobal || !!checkGlobal();
@@ -246,7 +412,7 @@ function findScramjetController() {
     return null;
 }
 
-function testWisp(url, timeoutMs = 2000) {
+function testWisp(url, timeoutMs = 5000) {
     return new Promise(resolve => {
         let settled = false;
         let ws;
@@ -280,29 +446,29 @@ function buildWispUrl(host) {
 
 export function getSettings() {
     return {
-        mode: localStorage.getItem(STORAGE_KEYS.mode) === 'std' ? 'std' : 'exp',
-        adblock: localStorage.getItem(STORAGE_KEYS.adblock) !== '0',
-        proxyCache: localStorage.getItem(STORAGE_KEYS.cache) !== '0',
-        customWisp: localStorage.getItem(STORAGE_KEYS.customWisp) || ''
+        mode: readSetting(STORAGE_KEYS.mode) === 'std' ? 'std' : 'exp',
+        adblock: readSetting(STORAGE_KEYS.adblock) !== '0',
+        proxyCache: readSetting(STORAGE_KEYS.cache) !== '0',
+        customWisp: readSetting(STORAGE_KEYS.customWisp) || ''
     };
 }
 
 export function saveSettings(partial) {
     if (partial.mode !== undefined) {
-        localStorage.setItem(STORAGE_KEYS.mode, partial.mode === 'std' ? 'std' : 'exp');
+        writeSetting(STORAGE_KEYS.mode, partial.mode === 'std' ? 'std' : 'exp');
     }
     if (partial.adblock !== undefined) {
-        localStorage.setItem(STORAGE_KEYS.adblock, partial.adblock ? '1' : '0');
+        writeSetting(STORAGE_KEYS.adblock, partial.adblock ? '1' : '0');
         syncWorkerFlags();
     }
     if (partial.proxyCache !== undefined) {
-        localStorage.setItem(STORAGE_KEYS.cache, partial.proxyCache ? '1' : '0');
+        writeSetting(STORAGE_KEYS.cache, partial.proxyCache ? '1' : '0');
         syncWorkerFlags();
     }
     if (partial.customWisp !== undefined) {
         const v = String(partial.customWisp || '').trim();
-        if (v) localStorage.setItem(STORAGE_KEYS.customWisp, v);
-        else localStorage.removeItem(STORAGE_KEYS.customWisp);
+        if (v) writeSetting(STORAGE_KEYS.customWisp, v);
+        else removeSetting(STORAGE_KEYS.customWisp);
     }
 }
 
@@ -351,11 +517,11 @@ async function ensureServiceWorker() {
 
     await Promise.race([
         navigator.serviceWorker.ready,
-        new Promise((_, reject) => setTimeout(() => reject(new Error('Service Worker ready timeout')), 8000))
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Service Worker ready timeout')), 25000))
     ]);
 
     sendClaim(reg.active || reg.waiting || reg.installing);
-    await waitForController(3000);
+    await waitForController(8000);
 
     if (!hasController()) {
         let reloaded = false;
@@ -365,7 +531,7 @@ async function ensureServiceWorker() {
             location.reload();
             await new Promise(() => {});
         }
-        await waitForController(5000);
+        await waitForController(12000);
     }
 
     if (!hasController()) {
@@ -374,18 +540,50 @@ async function ensureServiceWorker() {
     try { sessionStorage.removeItem('sj-sw-claim'); } catch {}
 
     syncWorkerFlags();
+    startServiceWorkerKeepAlive();
     return navigator.serviceWorker.controller;
 }
 
+// Browsers terminate an idle service worker after roughly thirty seconds. A
+// terminated worker wakes with an empty routing table, so the next proxied
+// navigation is either not intercepted at all (the old page stays put) or
+// stalls on a message port that belongs to the dead worker. Posting any
+// message resets the idle timer; a plain string is the safest payload because
+// every message listener ignores non-object data. Fifteen seconds leaves
+// enough margin for a throttled background tab.
+let serviceWorkerKeepAlive = null;
+export function startServiceWorkerKeepAlive() {
+    if (serviceWorkerKeepAlive) return serviceWorkerKeepAlive;
+    if (!('serviceWorker' in navigator)) return null;
+    const ping = () => {
+        try {
+            const controller = navigator.serviceWorker.controller;
+            if (controller) controller.postMessage('keepalive');
+        } catch {}
+    };
+    ping();
+    serviceWorkerKeepAlive = setInterval(() => {
+        try {
+            if (!document.hidden) ping();
+        } catch {}
+    }, 15000);
+    try {
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
+        window.addEventListener('focus', ping);
+        window.addEventListener('pageshow', ping);
+    } catch {}
+    return serviceWorkerKeepAlive;
+}
+
 async function resolveWispServer(excludeHost = '') {
-    const custom = (localStorage.getItem(STORAGE_KEYS.customWisp) || '').trim();
+    const custom = (readSetting(STORAGE_KEYS.customWisp) || '').trim();
     if (custom) {
         const u = new URL(custom);
         if (u.protocol !== 'wss:' && u.protocol !== 'ws:') {
             throw new Error('Custom Wisp URL must start with wss:// or ws://');
         }
         const t0 = Date.now();
-        const ok = await testWisp(custom, 3000);
+        const ok = await testWisp(custom, 6000);
         diag('wisp', (ok ? 'ok ' : 'fail ') + custom, { ms: Date.now() - t0, custom: true });
         if (!ok) throw new Error('Custom Wisp server did not respond: ' + custom);
         return custom;
@@ -394,52 +592,78 @@ async function resolveWispServer(excludeHost = '') {
     // excludeHost is a hostname, so compare hosts rather than raw URLs.
     const excluded = String(excludeHost || '').toLowerCase();
     const primary = buildWispUrl(PRIMARY_WISP_HOST);
-    const last = localStorage.getItem(STORAGE_KEYS.lastWisp);
-
-    // Always try the Nocturne relay first, even when an older session cached a
-    // different public relay. This is the one-time migration that puts existing
-    // devices back on the same egress instead of preserving a flagged one.
-    if (hostOfUrl(primary) !== excluded && await testWisp(primary, 3000)) {
-        try { localStorage.setItem(STORAGE_KEYS.lastWisp, primary); } catch {}
-        diag('wisp', 'ok ' + primary, { primary: true });
-        return primary;
-    }
-    diag('wisp', 'fail ' + primary, { primary: true });
-
-    // A known-good fallback from this browser is kept only for the case where
-    // the primary is unreachable. It is never preferred over the primary.
-    if (last && hostOfUrl(last) !== excluded && last !== primary) {
-        const t0 = Date.now();
-        const ok = await testWisp(last, 2500);
-        diag('wisp', (ok ? 'ok ' : 'fail ') + last, { ms: Date.now() - t0, last: true });
-        if (ok) return last;
-    }
-
-    const candidates = PUBLIC_WISP_HOSTS
-        .filter(host => host !== PRIMARY_WISP_HOST)
-        .map(buildWispUrl)
-        .filter(url => url !== last && hostOfUrl(url) !== excluded);
-    if (!candidates.length) {
+    const last = readSetting(STORAGE_KEYS.lastWisp);
+    const urls = [];
+    const seen = new Set();
+    const add = url => {
+        if (!url || seen.has(url) || hostOfUrl(url) === excluded) return;
+        seen.add(url);
+        urls.push(url);
+    };
+    add(primary);
+    if (last) add(last);
+    for (const host of PUBLIC_WISP_HOSTS) add(buildWispUrl(host));
+    if (!urls.length) {
         throw new Error('Could not connect to any public Wisp server. Try a custom Wisp URL in Settings.');
     }
 
-    return new Promise((resolve, reject) => {
-        let remaining = candidates.length;
-        for (const url of candidates) {
-            // 3s, not 2s: a managed network can need longer than 2s for a
-            // WebSocket handshake, and a false negative skips a working relay.
+    // Start every probe immediately. The old order waited six seconds for the
+    // primary and five more for a cached fallback before trying the rest; a
+    // network that blocks either host looked like an eleven-second boot and
+    // could outlast the navigation budget. The primary still gets a short head
+    // start so a healthy network stays on one egress.
+    const probes = new Map();
+    const probe = url => {
+        if (!probes.has(url)) {
             const t0 = Date.now();
-            testWisp(url, 3000).then(ok => {
-                diag('wisp', (ok ? 'ok ' : 'fail ') + url, { ms: Date.now() - t0 });
-                if (ok) {
-                    try { localStorage.setItem(STORAGE_KEYS.lastWisp, url); } catch {}
-                    resolve(url);
-                } else if (--remaining === 0) {
-                    reject(new Error('Could not connect to any public Wisp server. Try a custom Wisp URL in Settings.'));
+            probes.set(url, testWisp(url, 6000).then(ok => {
+                diag('wisp', (ok ? 'ok ' : 'fail ') + url, {
+                    ms: Date.now() - t0,
+                    primary: url === primary,
+                    last: url === last
+                });
+                return { url, ok };
+            }));
+        }
+        return probes.get(url);
+    };
+    for (const url of urls) probe(url);
+
+    const primaryProbe = urls.includes(primary)
+        ? probe(primary)
+        : Promise.resolve({ url: primary, ok: false });
+    const headStart = await Promise.race([
+        primaryProbe,
+        new Promise(resolve => setTimeout(() => resolve(null), 1200))
+    ]);
+    if (headStart && headStart.ok) {
+        writeSetting(STORAGE_KEYS.lastWisp, primary);
+        return primary;
+    }
+
+    const winner = await new Promise(resolve => {
+        let remaining = urls.length;
+        let settled = false;
+        for (const url of urls) {
+            probe(url).then(result => {
+                if (settled) return;
+                if (result.ok) {
+                    settled = true;
+                    resolve(result);
+                    return;
+                }
+                if (--remaining === 0) {
+                    settled = true;
+                    resolve(null);
                 }
             });
         }
     });
+    if (!winner) {
+        throw new Error('Could not connect to any public Wisp server. Try a custom Wisp URL in Settings.');
+    }
+    writeSetting(STORAGE_KEYS.lastWisp, winner.url);
+    return winner.url;
 }
 
 function requestBodyBranches(body, count) {
@@ -504,7 +728,7 @@ class WispFailoverTransport {
         try {
             await Promise.race([
                 Promise.resolve(entry.transport.init?.()),
-                new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Wisp init timeout')), 5000); })
+                new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Wisp init timeout')), 20000); })
             ]);
             entry.inited = true;
         } finally {
@@ -518,7 +742,7 @@ class WispFailoverTransport {
 
     _usable(response) {
         const status = Number(response && response.status);
-        return !(status === 403 || status === 429 || status === 502 || status === 503 || status === 504);
+        return !(status === 403 || status === 429 || status === 451 || status === 502 || status === 503 || status === 504);
     }
 
     async request(url, method, body, headers, signal) {
@@ -526,7 +750,7 @@ class WispFailoverTransport {
         let lastError = null;
         const upper = String(method || 'GET').toUpperCase();
         const safeToRetry = upper === 'GET' || upper === 'HEAD' || upper === 'OPTIONS';
-        const deadline = Date.now() + 24000;
+        const deadline = Date.now() + 60000;
         const usableEntries = this.entries.filter(entry => !entry.failed || Date.now() - (entry.failedAt || 0) > 30000);
         const candidates = usableEntries.length ? usableEntries : this.entries;
         // A non-idempotent request gets one alternate relay, not all four. The
@@ -683,14 +907,21 @@ function buildScramjetPlugins(ctlModule) {
                 const parentWin = win.parent;
                 const origOpen = win.open;
                 win.open = function (url, target, features) {
-                    if (url && target !== '_self') {
-                        try {
-                            const abs = new URL(url, win.location.href).href;
-                            if (/^https?:/i.test(abs)) {
-                                parentWin.postMessage({ type: 'nexus:popup', url: abs }, '*');
-                                return null;
-                            }
-                        } catch {}
+                    // Every non-_self popup gets a handle, even '' or
+                    // about:blank. The common OAuth pattern opens a blank
+                    // window first and assigns its location later; falling
+                    // through to the blocked native open returned null there,
+                    // and touching null.closed blanked the whole page.
+                    if (target !== '_self') {
+                        const frameUrl = win.location.href;
+                        const base = decodeProxyFrameUrl(frameUrl) || frameUrl;
+                        const raw = String(url == null ? '' : url).trim();
+                        const notify = abs => {
+                            try { parentWin.postMessage({ type: 'nexus:popup', url: abs }, '*'); } catch {}
+                        };
+                        const abs = raw ? popupRealUrl(raw, base) : '';
+                        if (abs) notify(abs);
+                        return popupStub(notify, base);
                     }
                     return origOpen ? origOpen.call(this, url, target, features) : null;
                 };
@@ -698,13 +929,11 @@ function buildScramjetPlugins(ctlModule) {
                     win.document.addEventListener('click', e => {
                         const a = e.target && e.target.closest && e.target.closest('a');
                         if (!a || a.target !== '_blank' || !a.href) return;
-                        try {
-                            const abs = new URL(a.href, win.location.href).href;
-                            if (/^https?:/i.test(abs)) {
-                                e.preventDefault();
-                                parentWin.postMessage({ type: 'nexus:popup', url: abs }, '*');
-                            }
-                        } catch {}
+                        const abs = popupRealUrl(a.href, win.location.href);
+                        if (abs) {
+                            e.preventDefault();
+                            parentWin.postMessage({ type: 'nexus:popup', url: abs }, '*');
+                        }
                     }, true);
                 }
             }, this);
@@ -718,17 +947,44 @@ function buildScramjetPlugins(ctlModule) {
 // controller can only show its error page if the promise settles. Cap the wait
 // for response headers; bodies still stream normally after that. The transport
 // does not honour abort signals, so this settles the promise, not the socket.
-const PROXY_REQUEST_TIMEOUT = 10000;
+// Epoxy 3.x can reuse a keep-alive socket that the site or a NAT has already
+// closed; the request then never settles. The old race rejected after 20s but
+// left the socket and request running, and could spend most of the route
+// budget before trying another relay. Abort it so the failover transport can
+// move to the next egress. A slow first byte from a real site still gets a
+// generous deadline.
+const PROXY_REQUEST_TIMEOUT = 15000;
 
 function createTransport(EpoxyClass, wisp) {
     class NexusTransport extends EpoxyClass {
         request(url, method, body, headers, signal) {
+            const timeoutMs = /^(GET|HEAD|OPTIONS)$/i.test(String(method || 'GET'))
+                ? PROXY_REQUEST_TIMEOUT
+                : PROXY_REQUEST_TIMEOUT + 5000;
+            const controller = new AbortController();
+            const onAbort = () => {
+                try { controller.abort(signal && signal.reason); } catch { try { controller.abort(); } catch {} }
+            };
+            if (signal) {
+                if (signal.aborted) onAbort();
+                else signal.addEventListener('abort', onAbort, { once: true });
+            }
             let timer;
             const timeout = new Promise((_, reject) => {
-                timer = setTimeout(() => reject(new Error('Proxy request timed out')), PROXY_REQUEST_TIMEOUT);
+                timer = setTimeout(() => {
+                    onAbort();
+                    reject(new Error('Proxy request timed out'));
+                }, timeoutMs);
             });
-            return Promise.race([super.request(url, method, body, withIdentityHeaders(headers), signal), timeout])
-                .finally(() => clearTimeout(timer));
+            const pending = Promise.resolve().then(() => super.request(url, method, body, withIdentityHeaders(headers), controller.signal));
+            // The timeout can win the race; keep a late rejection from becoming
+            // an unhandled rejection after that.
+            pending.catch(() => {});
+            return Promise.race([pending, timeout])
+                .finally(() => {
+                    clearTimeout(timer);
+                    if (signal) signal.removeEventListener('abort', onAbort);
+                });
         }
     }
     return new NexusTransport({ wisp });
@@ -777,8 +1033,21 @@ export class NexusProxy {
             this.onStatus('Connected (' + new URL(this.wispUrl).host + ')');
             await this._initUltraviolet();
         }
+        startServiceWorkerKeepAlive();
         diag('boot', 'proxy ready');
         return this.wispUrl;
+    }
+
+    // A Scramjet frame and its message port can outlive the worker that owned
+    // them. Dropping the frame makes the next navigation build a fresh one
+    // instead of reusing a routing table that no longer answers. This is the
+    // same recovery as reloading the frame, without losing the Nexus tab.
+    resetFrame(iframe) {
+        if (!iframe) return;
+        const frame = this.sjFrames.get(iframe);
+        this.sjFrames.delete(iframe);
+        try { if (frame && typeof frame.destroy === 'function') frame.destroy(); } catch {}
+        try { iframe.src = 'about:blank'; } catch {}
     }
 
     async _initScramjet(swController) {
@@ -834,7 +1103,7 @@ export class NexusProxy {
 
         await Promise.race([
             this.sjController.wait(),
-            new Promise((_, reject) => setTimeout(() => reject(new Error('Scramjet init timeout')), 10000))
+            new Promise((_, reject) => setTimeout(() => reject(new Error('Scramjet init timeout')), 40000))
         ]);
         this.sjController.setTransport(transport);
         diag('boot', 'scramjet controller ready');
@@ -923,20 +1192,34 @@ export class NexusProxy {
                     let lastError = null;
                     for (const transport of pool) {
                         let timer;
+                        const controller = new AbortController();
+                        const onAbort = () => {
+                            try { controller.abort(s && s.reason); } catch { try { controller.abort(); } catch {} }
+                        };
+                        if (s && typeof s.addEventListener === 'function') {
+                            if (s.aborted) onAbort();
+                            else s.addEventListener('abort', onAbort, { once: true });
+                        }
                         try {
                             if (!transport.__nexusInit) transport.__nexusInit = transport.init?.();
                             await transport.__nexusInit;
                             const timeout = new Promise((_, reject) => {
-                                timer = setTimeout(() => reject(new Error('Proxy request timed out')), 15000);
+                                timer = setTimeout(() => {
+                                    onAbort();
+                                    reject(new Error('Proxy request timed out'));
+                                }, 15000);
                             });
-                            const res = await Promise.race([transport.request(r, m, b, withIdentityHeaders(h), s), timeout]);
+                            const pending = Promise.resolve().then(() => transport.request(r, m, b, withIdentityHeaders(h), controller.signal));
+                            pending.catch(() => {});
+                            const res = await Promise.race([pending, timeout]);
                             res.headers = toObject(res.headers);
-                            if (![502, 503, 504].includes(Number(res.status))) return res;
+                            if (![403, 429, 451, 502, 503, 504].includes(Number(res.status))) return res;
                             last = res;
                         } catch (error) {
                             lastError = error;
                         } finally {
                             clearTimeout(timer);
+                            if (s && typeof s.removeEventListener === 'function') s.removeEventListener('abort', onAbort);
                         }
                     }
                     if (last) return last;
@@ -1001,7 +1284,7 @@ export class NexusProxy {
     // the watchdog and by a retry after a failure, in both modes. Never on a
     // timer while a page is open: a second handshake can fail while the live
     // relay is still working, which is not a dropped transport.
-    async checkTransport(timeoutMs = 6000) {
+    async checkTransport(timeoutMs = 10000) {
         if (!this.wispUrl) return false;
         if (this._healthPromise) return this._healthPromise;
         this._healthPromise = (async () => {
@@ -1047,9 +1330,9 @@ export class NexusProxy {
         if (!this.wispUrl) return false;
         // Two attempts with a generous deadline: one stalled handshake is not
         // evidence that the relay carrying this page is dead.
-        if (await this.checkTransport(6000)) return true;
+        if (await this.checkTransport(10000)) return true;
         await new Promise(resolve => setTimeout(resolve, 400));
-        if (await this.checkTransport(6000)) return true;
+        if (await this.checkTransport(10000)) return true;
         try {
             await this.reconnect();
             return true;

@@ -1,13 +1,13 @@
-<!-- nexus-version: 4.50.6 -->
+<!-- nexus-version: 4.50.7 -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="color-scheme" content="light dark">
 <title>New Tab</title>
-<link rel="stylesheet" href="style.css?v=109">
+<link rel="stylesheet" href="style.css?v=124">
 <link rel="stylesheet" href="home-widgets.css?v=11">
-<link rel="stylesheet" href="app/proxy-chrome.css?v=108">
+<link rel="stylesheet" href="app/proxy-chrome.css?v=124">
     <script src="bgm-manager.js?v=66"></script>
     <script src="nexus-transition.js?v=1"></script>
     <script>
@@ -270,7 +270,7 @@ body.chrome-autohide .online-users-bubble {
 
 <div class="nexus-version-container" style="pointer-events: auto !important;">
     <button id="nexus-updates-button" class="nexus-version-tag nexus-updates-button" type="button" aria-label="Nexus Updates" aria-haspopup="dialog" aria-controls="nexus-updates-overlay" aria-expanded="false">
-        <span class="nexus-version-label">v4.50.6</span>
+        <span class="nexus-version-label">v4.50.7</span>
         <b id="nexus-updates-badge" class="nexus-updates-badge" aria-hidden="true" hidden></b>
     </button>
 </div>
@@ -409,6 +409,15 @@ body.chrome-autohide .online-users-bubble {
             </section>
             <section id="nexus-updates-panel-ai" class="nexus-updates-panel nexus-updates-empty" role="tabpanel" aria-labelledby="nexus-updates-tab-ai" data-update-panel="ai" hidden>No updates in this section yet.</section>
             <section id="nexus-updates-panel-proxy" class="nexus-updates-panel" role="tabpanel" aria-labelledby="nexus-updates-tab-proxy" data-update-panel="proxy" hidden>
+                <div class="nexus-update-release">
+                    <div class="nexus-update-version"><span>v4.50.7</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
+                    <ul class="nexus-update-list">
+                        <li class="nexus-update-entry" data-update-notification="v4.50.7-proxy-stall-recovery"><div class="nexus-update-entry-heading"><h3>Blank pages and stalls recover</h3><span class="nexus-update-category-label is-bugfix">BUGFIX</span><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span></div><p>Blank, white or stalled proxy pages now show an honest error and retry instead of staying stuck. Searches, clicked links and tab switches recover after 20 seconds with a fresh frame and relay, and service-worker updates no longer reload the page twice.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.50.7-proxy-persistence"><div class="nexus-update-entry-heading"><h3>Bookmarks and proxy settings survive updates</h3><span class="nexus-update-category-label is-bugfix">BUGFIX</span></div><p>Bookmarks and proxy preferences now keep a backup copy, repair it on load, and use Nexus's storage fallback when a browser blocks localStorage. If neither store can save, the New Tab page says so.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.50.7-proxy-relay-fallback"><div class="nexus-update-entry-heading"><h3>More reliable relay fallback</h3><span class="nexus-update-category-label is-bugfix">BUGFIX</span><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span></div><p>Wisp relays are checked in parallel with timeouts, rejected relays are skipped, and retries start a fresh connection instead of reusing a dead socket. Relay recovery uses the same path on home and managed Wi-Fi.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.50.7-proxy-loading-bar-cap"><div class="nexus-update-entry-heading"><h3>Rounded loading bar</h3><span class="nexus-update-category-label is-style">STYLE</span><span class="nexus-update-category-label is-minor">MINOR</span></div><p>The proxy loading bar now finishes with a semicircular cap on its right edge.</p></li>
+                    </ul>
+                </div>
                 <div class="nexus-update-release">
                     <div class="nexus-update-version"><span>v4.50.6</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
                     <ul class="nexus-update-list">
@@ -603,9 +612,11 @@ body.chrome-autohide .online-users-bubble {
 <script src="home-widgets.js?v=9" defer></script>
 <script type="module">
     import { initAsciiEffect } from './app/ascii-effect.mjs';
-    import { initSearchAutocomplete } from './app/search-autocomplete.mjs?v=108';
+    import { initSearchAutocomplete } from './app/search-autocomplete.mjs?v=124';
 
-    const ADBLOCK_KEY = 'nexus-proxy-adblock';
+    const ADBLOCK_KEY = 'tb_nexus_proxy_adblock';
+    const LEGACY_ADBLOCK_KEY = 'nexus-proxy-adblock';
+    const adblockStorage = window.nexusStorage || window.localStorage;
     const urlForm = document.getElementById('proxy-url-form');
     const urlInput = document.getElementById('proxy-url-input');
     const adblockBtn = document.getElementById('btn-adblock');
@@ -649,7 +660,7 @@ body.chrome-autohide .online-users-bubble {
         const base = window.location.href.substring(0, window.location.href.lastIndexOf('/') + 1);
         // Version the proxy entry so a device cannot keep an old prox.html
         // that still points at the pre-light-mode chrome stylesheet.
-        iframe.src = `${base}prox.html?v=108${query ? `&url=${encodeURIComponent(query)}` : ''}${opts.autoGame ? '&flappy=1' : ''}`;
+        iframe.src = `${base}prox.html?v=124${query ? `&url=${encodeURIComponent(query)}` : ''}${opts.autoGame ? '&flappy=1' : ''}`;
         win.document.body.appendChild(iframe);
 
         // If prox.html's module graph never runs (blocked or stalled before it
@@ -670,7 +681,7 @@ body.chrome-autohide .online-users-bubble {
                 // this fallback is not a second error surface.
                 const css = doc.createElement('link');
                 css.rel = 'stylesheet';
-                css.href = new URL('app/proxy-chrome.css?v=108', window.location.href).href;
+                css.href = new URL('app/proxy-chrome.css?v=124', window.location.href).href;
                 doc.head.appendChild(css);
                 const page = doc.createElement('div');
                 page.className = 'nexus-error-page';
@@ -710,22 +721,50 @@ body.chrome-autohide .online-users-bubble {
         if (searchAutocomplete) searchAutocomplete.refresh();
     });
 
+    function readAdblockSetting() {
+        try {
+            const current = adblockStorage.getItem(ADBLOCK_KEY);
+            if (current !== null) return current;
+        } catch (e) {}
+        try {
+            const legacy = window.localStorage.getItem(LEGACY_ADBLOCK_KEY);
+            if (legacy !== null) {
+                try { adblockStorage.setItem(ADBLOCK_KEY, legacy); } catch (e) {}
+                return legacy;
+            }
+        } catch (e) {}
+        return null;
+    }
+
+    function writeAdblockSetting(value) {
+        try { adblockStorage.setItem(ADBLOCK_KEY, value); } catch (e) {}
+        try {
+            if (window.localStorage && window.localStorage !== adblockStorage) {
+                window.localStorage.setItem(ADBLOCK_KEY, value);
+            }
+        } catch (e) {}
+        // Keep the old key readable by an older Nexus copy until it updates.
+        try { window.localStorage.setItem(LEGACY_ADBLOCK_KEY, value); } catch (e) {}
+    }
+
     function syncAdblockUI() {
-        const on = localStorage.getItem(ADBLOCK_KEY) !== '0';
+        const on = readAdblockSetting() !== '0';
         adblockBtn.classList.toggle('off', !on);
         adblockBtn.setAttribute('aria-pressed', String(on));
     }
     syncAdblockUI();
     adblockBtn.addEventListener('click', () => {
-        const next = localStorage.getItem(ADBLOCK_KEY) === '0';
-        localStorage.setItem(ADBLOCK_KEY, next ? '1' : '0');
+        const next = readAdblockSetting() === '0';
+        writeAdblockSetting(next ? '1' : '0');
         syncAdblockUI();
         try {
             const sw = navigator.serviceWorker && navigator.serviceWorker.controller;
             if (sw) sw.postMessage({ type: 'nocturne-adblock', on: next });
         } catch (e) {}
     });
-    window.addEventListener('storage', syncAdblockUI);
+    window.addEventListener('storage', event => {
+        if (!event.key || event.key === ADBLOCK_KEY || event.key === LEGACY_ADBLOCK_KEY) syncAdblockUI();
+    });
 
     initAsciiEffect({
         canvas: document.getElementById('ascii-bg-canvas'),

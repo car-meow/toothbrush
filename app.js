@@ -6,7 +6,7 @@ appStorage.setItem('tb_preload_stash', 'true');
 
 const dbName = "GameStorageDB";
 const NEXUS_SHARED_DATABASE_NAMES = new Set(['GameStorageDB', 'AIChatDB', 'NexusSidebarSettings']);
-const NEXUS_APP_LOCAL_STORAGE_KEYS = new Set(['sidebar-game-order', 'sidebar-game-order-updated-at', 'nexus-updates-read-v1', 'nexus_popup_closed']);
+const NEXUS_APP_LOCAL_STORAGE_KEYS = new Set(['sidebar-game-order', 'sidebar-game-order-updated-at', 'nexus-updates-read-v1', 'nexus_popup_closed', 'tb_nexus_proxy_bookmarks', 'nexus-proxy-bookmarks', 'tb_nexus_proxy_mode', 'nexus-proxy-mode', 'tb_nexus_proxy_adblock', 'nexus-proxy-adblock', 'tb_nexus_proxy_cache', 'nexus-proxy-cache', 'tb_nexus_proxy_wisp', 'nexus-proxy-wisp', 'tb_nexus_proxy_wisp_last', 'nexus-proxy-wisp-last']);
 const NEXUS_GAME_SNAPSHOT_META_STORE = 'gameSnapshotMeta';
 const NEXUS_GAME_SNAPSHOT_ESTIMATE_VERSION = 2;
 let db, games =[], currentGame = null;

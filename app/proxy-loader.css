@@ -197,6 +197,9 @@ html.light-mode .loader-timer-hud-shape {
   height: 100%;
   overflow: hidden;
   background: var(--proxy-tab-active-outline);
+  /* The fill starts flush at the left edge; only its leading (right) edge is
+     capped. A radius of half the bar height makes that cap a semicircle. */
+  border-radius: 0 calc(var(--proxy-url-gap, 9px) / 2) calc(var(--proxy-url-gap, 9px) / 2) 0;
 }
 /* The bands shift right-to-left at one fixed speed. Progress only changes the
    clip width, so the visual speed never accelerates or stalls. A 120deg

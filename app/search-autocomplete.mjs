@@ -591,11 +591,13 @@ export function initSearchAutocomplete(options = {}) {
         commitSuggestion(suggestionValues[selectedIndex]);
         return;
       }
-      if (completion) {
-        event.preventDefault();
-        acceptCompletion();
-        submitForm();
-      }
+      // Always submit explicitly. Relying on the browser's implicit form
+      // submission meant Enter did nothing whenever there was no inline
+      // completion or highlighted suggestion, so a fresh search never left
+      // the current page and showed no error.
+      event.preventDefault();
+      if (completion) acceptCompletion();
+      submitForm();
     }
   }
 

@@ -7,9 +7,10 @@
 <title>New Tab</title>
 <link rel="icon" id="dynamic-favicon" type="image/png" href="Assets/newtab.png">
 <link rel="shortcut icon" id="shortcut-favicon" type="image/png" href="Assets/newtab.png">
-<link rel="stylesheet" href="app/proxy-chrome.css?v=108">
-<link rel="stylesheet" href="app/diag.css?v=108">
-<link rel="stylesheet" href="app/proxy-loader.css?v=108">
+<script src="nexus-storage.js?v=1"></script>
+<link rel="stylesheet" href="app/proxy-chrome.css?v=124">
+<link rel="stylesheet" href="app/diag.css?v=124">
+<link rel="stylesheet" href="app/proxy-loader.css?v=124">
 <script>
   (function () {
     try {
@@ -44,9 +45,9 @@
   })();
 </script>
 <script src="app/probe.js"></script>
-<script src="app/proxy-errors.js?v=108"></script>
-<script src="app/proxy-inspect.js?v=108"></script>
-<script src="app/diag.js?v=108"></script>
+<script src="app/proxy-errors.js?v=124"></script>
+<script src="app/proxy-inspect.js?v=124"></script>
+<script src="app/diag.js?v=124"></script>
 <style>
   @font-face {
     font-family: 'Google Sans Flex';
@@ -165,6 +166,7 @@
   .proxy-frame {
     position: absolute;
     inset: 0;
+    z-index: 1;
     width: 100%;
     height: 100%;
     border: none;
@@ -174,11 +176,22 @@
   .proxy-frame.active {
     display: block;
   }
+  /* A new tab's first navigation happens under the New Tab screen. Showing the
+     frame lets the site measure a real viewport instead of a 0x0 one; the home
+     screen paints over it until the load commits. */
+  .proxy-frame.preloading {
+    display: block;
+  }
 
   /* ---- New Tab Page ---- */
   #proxy-home {
     position: absolute;
     inset: 0;
+    /* Keep the home screen above a frame that is preloading under it. A
+       display:none iframe has a 0x0 viewport, and heavy sites (YouTube,
+       TikTok) can initialize their layout against it and never recover. */
+    z-index: 3;
+    background-color: var(--bg-color);
     background-image: var(--newtab-bg);
     background-size: cover;
     background-position: center;
@@ -242,6 +255,18 @@
     user-select: none;
     text-align: center;
     text-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  }
+
+  #bookmark-storage-note {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    max-width: 540px;
+    margin-top: 14px;
+    color: #e9a0a0;
+    font-size: 12.5px;
+    line-height: 1.4;
+    text-align: center;
   }
 
   /* Bookmarks Grid: 4 per row, floating items, no background card */
@@ -465,6 +490,7 @@
 
       </div>
       <div id="bookmarks-grid"></div>
+      <div id="bookmark-storage-note" role="status" aria-live="polite" hidden>Bookmarks may not survive an update; this browser blocked part of storage.</div>
     </div>
   </main>
 
@@ -520,11 +546,11 @@
 
 
   <script type="module">
-    import { NexusProxy, getSettings, saveSettings, decodeProxyFrameUrl, normalizeUrl } from './app/proxy-engine.mjs?v=108';
+    import { NexusProxy, getSettings, saveSettings, decodeProxyFrameUrl, normalizeUrl } from './app/proxy-engine.mjs?v=124';
     import { initAsciiEffect } from './app/ascii-effect.mjs';
-    import { initProxyLoader } from './app/proxy-loader.mjs?v=108';
-    import { initSearchAutocomplete, recordVisit } from './app/search-autocomplete.mjs?v=108';
-    import { createAsciiFlappy } from './app/ascii-flappy.mjs?v=108';
+    import { initProxyLoader } from './app/proxy-loader.mjs?v=124';
+    import { initSearchAutocomplete, recordVisit } from './app/search-autocomplete.mjs?v=124';
+    import { createAsciiFlappy } from './app/ascii-flappy.mjs?v=124';
 
     // Tells the launcher (the about:blank popup wrapper) that this module graph
     // loaded at all. If it never runs, the launcher shows its own error.
@@ -534,8 +560,14 @@
       try { if (window.__nexusDiagLog) window.__nexusDiagLog(kind, msg, extra); } catch (e) {}
     };
 
-    const BOOKMARKS_KEY = 'nexus-proxy-bookmarks';
+    // Bookmarks live under a tb_ key so the game-save restore and backup code
+    // treat them as user data, not as a game's disposable storage. The old key
+    // is still written as a mirror so an older copy of Nexus can read it and a
+    // failed migration does not lose the list.
+    const BOOKMARKS_KEY = 'tb_nexus_proxy_bookmarks';
+    const LEGACY_BOOKMARKS_KEY = 'nexus-proxy-bookmarks';
     const storage = window.nexusStorage || window.localStorage;
+    let bookmarksCache = null;
 
     const tabRowEl = document.getElementById('tab-row');
     const tabsListEl = document.getElementById('tabs-list');
@@ -561,6 +593,16 @@
       urlGoodIconSrc: 'Assets/WorldGood.svg',
       urlBadIconSrc: 'Assets/WorldBad.svg'
     });
+    // Enter must never be a no-op. The autocomplete handles the cases it knows
+    // about, but when it has no suggestion to commit the browser's implicit
+    // form submission did not fire for this form at all: the query stayed in
+    // the bar and the old page remained, with no error. Submit explicitly for
+    // any Enter the autocomplete did not already consume.
+    urlInput.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' || event.isComposing || event.defaultPrevented) return;
+      event.preventDefault();
+      if (urlInput.value.trim()) navigateActiveTab(urlInput.value, { autoGame: true });
+    });
     const bookmarkBtn = document.getElementById('btn-bookmark');
     const bookmarkIconImg = document.getElementById('bookmark-icon-img');
     const adblockBtn = document.getElementById('btn-adblock');
@@ -579,19 +621,107 @@
     }
     window.addEventListener('storage', applyPreferences);
 
-    // Bookmarks persistence
-    function loadBookmarks() {
+    // Bookmarks persistence. localStorage can be blocked, full, or replaced
+    // by the nexusStorage window.name fallback on a managed Chromebook; using
+    // the raw API here lost the whole list. Keep an in-memory copy so the grid
+    // still works for this session even when neither store accepts a write.
+    function normalizeBookmarks(list) {
+      return (Array.isArray(list) ? list : [])
+        .filter(bm => bm && typeof bm === 'object' && typeof bm.url === 'string')
+        .map(bm => ({
+          url: bm.url,
+          title: typeof bm.title === 'string' && bm.title ? bm.title : bm.url,
+          icon: typeof bm.icon === 'string' ? bm.icon : ''
+        }))
+        .filter(bm => /^https?:\/\//i.test(bm.url));
+    }
+
+    function parseBookmarks(raw) {
+      if (raw == null) return null;
       try {
-        const parsed = JSON.parse(localStorage.getItem(BOOKMARKS_KEY) || '[]');
-        return Array.isArray(parsed) ? parsed : [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? normalizeBookmarks(parsed) : null;
       } catch {
-        return [];
+        return null;
       }
     }
 
-    function saveBookmarks(list) {
-      localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(list));
+    function readBookmarksKey(key) {
+      const stores = [storage];
+      try {
+        if (window.localStorage && window.localStorage !== storage) stores.push(window.localStorage);
+      } catch (e) {}
+      for (const store of stores) {
+        try {
+          const parsed = parseBookmarks(store.getItem(key));
+          if (parsed !== null) return parsed;
+        } catch (e) {}
+      }
+      return null;
     }
+
+    function loadBookmarks() {
+      if (bookmarksCache) return bookmarksCache.slice();
+      // The new key wins even when it is an empty list: an explicit delete-all
+      // must not resurrect old entries from the mirror.
+      for (const key of [BOOKMARKS_KEY, LEGACY_BOOKMARKS_KEY]) {
+        const list = readBookmarksKey(key);
+        if (list !== null) {
+          bookmarksCache = list;
+          const raw = JSON.stringify(list);
+          let newCurrent = false;
+          let legacyCurrent = false;
+          try { newCurrent = storage.getItem(BOOKMARKS_KEY) === raw; } catch (e) {}
+          try { legacyCurrent = storage.getItem(LEGACY_BOOKMARKS_KEY) === raw; } catch (e) {}
+          // Repair a missing or stale legacy mirror even when the new key was
+          // the one that supplied the list.
+          if (!newCurrent || !legacyCurrent) saveBookmarks(list);
+          return list.slice();
+        }
+      }
+      bookmarksCache = [];
+      return [];
+    }
+
+    function saveBookmarks(list) {
+      const clean = normalizeBookmarks(list);
+      bookmarksCache = clean;
+      const raw = JSON.stringify(clean);
+      const stores = [storage];
+      try {
+        if (window.localStorage && window.localStorage !== storage) stores.push(window.localStorage);
+      } catch (e) {}
+      let saved = false;
+      for (const store of stores) {
+        for (const key of [BOOKMARKS_KEY, LEGACY_BOOKMARKS_KEY]) {
+          try { store.setItem(key, raw); saved = true; } catch (e) {}
+        }
+      }
+      // A store can accept setItem and still lose the value (for example a
+      // blocked native store that silently falls back to memory). Read both
+      // keys back before telling the user the list is durable; the legacy key
+      // is the copy that survives a system backup restore.
+      let newSaved = false;
+      let legacySaved = false;
+      try { newSaved = storage.getItem(BOOKMARKS_KEY) === raw; } catch (e) {}
+      try { legacySaved = storage.getItem(LEGACY_BOOKMARKS_KEY) === raw; } catch (e) {}
+      saved = newSaved && legacySaved;
+      const note = document.getElementById('bookmark-storage-note');
+      if (note) note.hidden = saved;
+      if (!saved) {
+        try { if (window.__nexusDiagLog) window.__nexusDiagLog('bookmarks', 'could not persist bookmarks in this browser'); } catch (e) {}
+      }
+      return saved;
+    }
+
+    // Another Nexus or proxy tab can rewrite the list. Storage events do not
+    // fire in the tab that wrote it, so this only refreshes the other documents.
+    window.addEventListener('storage', event => {
+      if (event.key && event.key !== BOOKMARKS_KEY && event.key !== LEGACY_BOOKMARKS_KEY) return;
+      bookmarksCache = null;
+      renderBookmarks();
+      updateBookmarkIcon();
+    });
 
     function beginBookmarkTitleEdit(item, label, bookmark, index) {
       if (!item || !label || item.querySelector('.bookmark-title-input')) return;
@@ -611,9 +741,12 @@
         finished = true;
         if (save) {
           const list = loadBookmarks();
-          if (list[index]) {
+          // The index can shift if another tab removed an earlier bookmark
+          // while this title was being edited. Match the URL first.
+          const target = list.find(b => b.url === bookmark.url) || list[index];
+          if (target) {
             const next = input.value.trim();
-            list[index].title = next || list[index].url || bookmark.url || '';
+            target.title = next || target.url || bookmark.url || '';
             saveBookmarks(list);
           }
         }
@@ -1005,7 +1138,11 @@
         loadStartedAt: 0,
         searchLoad: false,
         loadState: '',
-        reloading: false
+        reloading: false,
+        navRetries: 0,
+        blankRetries: 0,
+        navSeq: 0,
+        retryTimer: null
       };
       tab.gameHandle = createAsciiFlappy(layer, {
         mode: 'tab',
@@ -1174,7 +1311,11 @@
         loadStartedAt: 0,
         searchLoad: false,
         loadState: '',
-        reloading: false
+        reloading: false,
+        navRetries: 0,
+        blankRetries: 0,
+        navSeq: 0,
+        retryTimer: null
       };
 
       const attachFrameListeners = () => {
@@ -1238,7 +1379,7 @@
                 // deadline as a URL-bar navigation; its load event will stop
                 // the watchdog. When the click was captured, its destination
                 // is also the retry target for the fatal popup.
-                startNavWatchdog(tab, linkTarget, currentUrl);
+                startNavWatchdog(tab, linkTarget, currentUrl, tab.loadStartedAt);
                 proxyLoader.begin({ tabId: tab.id, startedAt: tab.loadStartedAt, search: false, restart: true });
               }
             }
@@ -1301,9 +1442,6 @@
         const swError = E ? E.message(bodyText, frameTitle) : '';
         if (swError) {
           diag('nav', 'service worker error page', { text: bodyText.slice(0, 160), title: frameTitle.slice(0, 80) });
-          setTabLoadState(tab, 'bad');
-          tab.isLoading = false;
-          tab.internalLoading = false;
           const pendingTarget = tab.pendingTarget || '';
           tab.pendingNav = false;
           tab.pendingTarget = '';
@@ -1311,6 +1449,16 @@
           // captured destination is the only correct retry target.
           tab.failedTarget = pendingTarget || tab.url || '';
           if (tab.id === activeTabId) stopNavWatchdog();
+          // The error page is a real response, so the load event fired. A
+          // fresh worker port or a relay that just recovered usually makes the
+          // immediate retry work; keep the spinner until the retries are spent.
+          if (recoverTabNavigation(tab, tab.failedTarget, 'service worker error page')) {
+            renderTabs();
+            return;
+          }
+          setTabLoadState(tab, 'bad');
+          tab.isLoading = false;
+          tab.internalLoading = false;
           finishReload(tab);
           renderTabs();
           hideInitialOverlay();
@@ -1326,6 +1474,8 @@
         tab.internalLoading = false;
         tab.pendingTarget = '';
         tab.failedTarget = '';
+        tab.navRetries = 0;
+        tab.blankRetries = 0;
         if (tab.id === activeTabId) stopNavWatchdog();
         finishReload(tab);
         attachFrameListeners();
@@ -1346,6 +1496,7 @@
         if (tab.id === activeTabId) {
           // This is the first point at which the frame really shows the new
           // document; only now replace the page and the URL-bar text.
+          tab.iframe.classList.remove('preloading');
           homeEl.classList.add('hidden');
           tab.iframe.classList.add('active');
           if (!urlBarUserEdited) setUrlBarValue(tab.url);
@@ -1392,7 +1543,7 @@
           // about:blank) needs its watchdog restarted, or it stays a spinner.
           // A refresh owns its own completion: keep spinning until its load
           // event, and do not let a navigation timeout stop it early.
-          if (!active.reloading) startNavWatchdog(active, active.pendingTarget || active.url, active.previousUrl || '');
+          if (!active.reloading) startNavWatchdog(active, active.pendingTarget || active.url, active.previousUrl || '', active.loadStartedAt);
           proxyLoader.begin({
             tabId: active.id,
             startedAt: active.loadStartedAt || Date.now(),
@@ -1441,6 +1592,7 @@
         only.historyIndex = -1;
         only.pendingNav = false;
         only.historyMode = 'push';
+        only.iframe.classList.remove('preloading');
         only.iframe.src = 'about:blank';
         proxyLoader.hide();
         switchTab(only.id);
@@ -1477,7 +1629,7 @@
         proxyLabelEl.classList.toggle('visible', !!fallback.showProxyLabel && fallback.isNewTab);
         setUrlBarValue(fallback.isNewTab || fallback.game ? '' : fallback.url);
         if (fallback.isLoading) {
-          if (!fallback.reloading) startNavWatchdog(fallback, fallback.pendingTarget || fallback.url, fallback.previousUrl || '');
+          if (!fallback.reloading) startNavWatchdog(fallback, fallback.pendingTarget || fallback.url, fallback.previousUrl || '', fallback.loadStartedAt);
           proxyLoader.begin({
             tabId: fallback.id,
             startedAt: fallback.loadStartedAt || Date.now(),
@@ -2007,7 +2159,7 @@
           const kind = framePostLoadFinding(info);
           const label = kind === 'blank' ? (final ? 'still blank' : 'loaded blank') : (kind === 'hidden' ? 'frame hidden' : 'frame covered');
 
-          diag('frame', label + ' (' + (delay === 2000 ? 2000 : 6000) + 'ms)', {
+          diag('frame', label + ' (' + (final ? 10000 : 3000) + 'ms)', {
             href: info.href.slice(0, 140),
             ready: info.ready,
             title: info.title.slice(0, 80),
@@ -2031,7 +2183,7 @@
           }
 
           if (!final) {
-            run(4000, true);
+            run(10000, true);
             return;
           }
           let after = null;
@@ -2043,6 +2195,13 @@
           }
           const finding = framePostLoadFinding(after);
           if (finding === 'blank') {
+            // A white frame is often the idle-worker/stale-frame failure, not a
+            // dead site. One automatic retry normally repaints it; only the
+            // second blank is reported. The retry reloads the proxy frame too.
+            if ((tab.blankRetries || 0) < 1 && recoverTabNavigation(tab, tab.url, 'post-load blank frame')) {
+              tab.blankRetries = (tab.blankRetries || 0) + 1;
+              return;
+            }
             setTabLoadState(tab, 'bad');
             showProxyError('The page loaded, but nothing was visible.', { fatal: true, tabId: tab.id });
           } else if (finding === 'hidden') {
@@ -2055,7 +2214,9 @@
         }, delay);
       };
 
-      run(2000, false);
+      // A slow Chromebook can take much longer than two seconds to paint the
+      // first frame, and a transient white frame gets a second look later.
+      run(3000, false);
     }
 
     function hasRedirectStarted(tab) {
@@ -2069,6 +2230,19 @@
     // Proxy engine
     const proxy = new NexusProxy();
     window.__nexusProxy = proxy;
+
+    // Two quick searches used to race: each awaited the proxy boot and then
+    // called frame.go(), so the slower one could win and the tab could commit a
+    // page the user had already replaced. Frame navigations are serialized; the
+    // latest one still goes last, and the token check below discards the state
+    // updates from older ones.
+    const frameGoChains = new WeakMap();
+    function queueFrameGo(frame, run) {
+      const chain = frameGoChains.get(frame) || Promise.resolve();
+      const next = chain.then(run, run);
+      frameGoChains.set(frame, next.catch(() => {}));
+      return next;
+    }
     // Read-only view of tab history for diagnostics and manual checks.
     window.__nexusProxyTabs = () => tabs.map(t => ({
       id: t.id, url: t.url, history: t.history.slice(), index: t.historyIndex,
@@ -2077,7 +2251,19 @@
 
     // Navigation watchdog. iframe.onerror is unreliable, and a filter that
     // stalls a request produces no error at all, so watch the frame instead.
-    const NAV_DEADLINE = 18000;
+    // A managed Chromebook can spend a long time on a Wisp handshake, the
+    // rewriter and a heavy first paint; 18s called a slow page dead before it
+    // had a chance. The ceiling now sits above the service worker's own wait
+    // (15s) plus route (45s) budget, so the tab never retries an attempt the
+    // worker is still legitimately running. The no-progress deadline below owns
+    // a frame that never commits; the stale deadline is the fallback once the
+    // retry budget is spent.
+    const NAV_DEADLINE = 90000;
+    const NAV_STALE_DEADLINE = 60000;
+    // A route that has not committed anything after this long is almost always
+    // a dead message port or a stalled relay, not a slow render. Rebuild early;
+    // this is a silent retry, not the visible "did not load in time" error.
+    const NAV_NO_PROGRESS_DEADLINE = 20000;
     let navWatchdog = null;
 
     function stopNavWatchdog() {
@@ -2100,18 +2286,68 @@
       }
     }
 
-    function startNavWatchdog(tab, target, previousUrl) {
+    // Network recovery shared by the load handler, the watchdog and the
+    // post-load blank check. An idle service worker, a dead message port or a
+    // frame that refused to navigate all recover on a fresh attempt. Every
+    // automatic attempt also throws away the Scramjet frame, which is the
+    // documented cure for a routing table left behind by a terminated worker.
+    // Only the tab on screen retries, and only twice.
+    function recoverTabNavigation(tab, target, reason) {
+      if (!tab || tab.game || !target) return false;
+      if (tab.id !== activeTabId) return false;
+      const retryUrl = normalizeUrl(target);
+      if (!retryUrl) return false;
+      if ((tab.navRetries || 0) >= 2) return false;
+      tab.navRetries = (tab.navRetries || 0) + 1;
+      // A failed navigation has no live state worth preserving. Rebuild the
+      // Scramjet frame on every retry: its message port can outlive the worker,
+      // and a fresh port is the documented cure for a route that never answers.
+      diag('nav', 'rebuilding proxy frame before retry', { tabId: tab.id, reason });
+      try { proxy.resetFrame(tab.iframe); } catch (e) {}
+      diag('nav', 'automatic retry ' + tab.navRetries, { tabId: tab.id, url: retryUrl, reason });
       stopNavWatchdog();
-      const startedAt = Date.now();
+      if (tab.retryTimer) clearTimeout(tab.retryTimer);
+      tab.retryTimer = setTimeout(async () => {
+        tab.retryTimer = null;
+        if (!tabs.includes(tab) || tab.game) return;
+        if (tab.id !== activeTabId) return;
+        // Every automatic retry gets a fresh relay and transport. A stalled
+        // response body or a stale HTTP/2 connection on one relay looks exactly
+        // like a dead site; reusing that relay made the retry fail the same way.
+        // Reconnecting disposes the old sockets as well. If no alternate
+        // answers, retry on the current relay.
+        try { await proxy.reconnect(); } catch (err) {
+          diag('health', 'relay switch before retry failed: ' + (err && err.message ? err.message : err));
+        }
+        if (!tabs.includes(tab) || tab.game || tab.id !== activeTabId) return;
+        navigateActiveTab(retryUrl, { history: 'none', retry: true });
+      }, 700);
+      return true;
+    }
+
+    function startNavWatchdog(tab, target, previousUrl, issuedAt = 0) {
+      stopNavWatchdog();
+      // A link click or JS navigation does not call proxy.navigate(), so it has
+      // no lastNavigateAt timestamp. The caller passes its loadStartedAt here;
+      // the same deadline then covers in-frame navigations and tab switches.
+      const startedAt = Number(issuedAt) || Date.now();
+      const seq = tab.navSeq || 0;
       navWatchdog = setInterval(() => {
         if (tab !== getActiveTab() || !tab.isLoading) { stopNavWatchdog(); return; }
+        // A newer navigation owns the tab now; this watchdog must not retry or
+        // report for a target the user already replaced.
+        if ((tab.navSeq || 0) !== seq) { stopNavWatchdog(); return; }
         // A relay check is not page-load time, and it can be slow on a managed
-        // network. Do not let the 18s deadline run during it.
+        // network. Do not let the navigation deadline run during it.
         if (proxy.preflighting) return;
         // A retry may spend several seconds checking the relay before it even
         // starts the frame; that time is not page-load time.
         const navStartedAt = Math.max(startedAt, proxy.lastNavigateAt || 0);
         const elapsed = Date.now() - navStartedAt;
+        // Before frame.go() this navigation is still booting the proxy; the
+        // frame legitimately still shows the previous page. Only a frame that
+        // stayed put after a navigation was actually issued is stale.
+        const goIssued = !!issuedAt || !!(proxy.lastNavigateAt && proxy.lastNavigateAt >= startedAt);
         let ready = '';
         let text = '';
         try {
@@ -2127,14 +2363,55 @@
         const staleDocument = !!(frameUrl && unchanged && !arrived);
         const E = window.__nexusProxyErrors;
         const swError = E ? E.message(text, '') : '';
-        const busy = !!swError;
-        if (!busy && elapsed < NAV_DEADLINE) return;
+        // While the frame still shows the previous document, any error text in
+        // it belongs to the previous attempt, not this one. Calling that a
+        // failure here (the old code did after only 2.5s) burned both retries
+        // on a slow load that was still making progress. The stale deadline
+        // below owns that case; only an error page in the new document is this
+        // attempt's failure.
+        const errorIsCurrent = !!swError && !staleDocument;
+        // No commit at all (or only the previous document) for 20s: rebuild the
+        // frame and switch relay now instead of waiting for the 45s route
+        // timeout. A redirect that changed the frame URL is progress and is
+        // intentionally left to the normal stale/overall deadlines.
+        const noProgress = goIssued && !arrived && !errorIsCurrent && (!frameUrl || staleDocument);
+        if (noProgress && elapsed >= NAV_NO_PROGRESS_DEADLINE && (tab.navRetries || 0) < 2) {
+          diag('watchdog', 'no navigation progress; retrying', {
+            url: target, previousUrl, frameUrl, elapsed, ready
+          });
+          tab.failedTarget = target || '';
+          if (recoverTabNavigation(tab, target, 'no navigation progress')) {
+            renderTabs();
+            return;
+          }
+        }
+        if (goIssued && staleDocument && elapsed >= NAV_STALE_DEADLINE) {
+          stopNavWatchdog();
+          diag('watchdog', 'frame never left the previous page; retrying', {
+            url: target, previousUrl, frameUrl, elapsed, ready
+          });
+          tab.failedTarget = target || '';
+          if (recoverTabNavigation(tab, target, 'frame never left the previous page')) {
+            renderTabs();
+            return;
+          }
+          tab.isLoading = false;
+          tab.internalLoading = false;
+          finishReload(tab);
+          renderTabs();
+          hideInitialOverlay();
+          proxyLoader.hide();
+          if (tab.id === activeTabId) stopVisibilityGuard();
+          showProxyError('The requested page did not load; the previous page is still showing.', { fatal: true, tabId: tab.id });
+          return;
+        }
+        if (!errorIsCurrent && elapsed < NAV_DEADLINE) return;
         // "complete" is not enough: scripts alone produce text but no visible
         // page. Ask the inspector before calling this a success. A complete,
         // visible frame also means a cancelled/blocked beforeunload must not
         // leave the loading bar spinning forever.
         let frameInfo = null;
-        if (!busy && ready === 'complete') {
+        if (!errorIsCurrent && ready === 'complete') {
           const I = window.__nexusInspectFrame;
           try { frameInfo = I ? I(tab.iframe) : null; } catch (e) {}
           const finding = framePostLoadFinding(frameInfo);
@@ -2145,6 +2422,8 @@
             tab.isLoading = false;
             tab.internalLoading = false;
             tab.failedTarget = '';
+            tab.navRetries = 0;
+            tab.blankRetries = 0;
             finishReload(tab);
             renderTabs();
             hideInitialOverlay();
@@ -2154,6 +2433,7 @@
             // normal active-frame guard. It may have missed its load commit; if
             // the frame is active, repair it now; otherwise leave it idle.
             if (tab.id === activeTabId) {
+              tab.iframe.classList.remove('preloading');
               if (tab.iframe.classList.contains('active')) startVisibilityGuard(tab, 'watchdog-commit');
               else stopVisibilityGuard();
             }
@@ -2162,16 +2442,23 @@
         }
         stopNavWatchdog();
         setTabLoadState(tab, 'bad');
-        tab.isLoading = false;
-        tab.internalLoading = false;
         finishReload(tab);
-        renderTabs();
-        hideInitialOverlay();
         const why = swError || (staleDocument
           ? 'The requested page did not load; the previous page is still showing.'
           : (ready === 'complete' ? 'The page loaded, but nothing was visible.' : 'The page did not load in time.'));
         tab.failedTarget = target || '';
         diag('watchdog', why, { url: target, previousUrl, frameUrl, elapsed, ready, text, frame: frameInfo });
+        // An idle worker or a stale frame usually succeeds on the next try;
+        // only surface a fatal once the retries are spent. The loader keeps
+        // running during the retry so the tab never looks dead.
+        if (recoverTabNavigation(tab, target, why)) {
+          renderTabs();
+          return;
+        }
+        tab.isLoading = false;
+        tab.internalLoading = false;
+        renderTabs();
+        hideInitialOverlay();
         proxy.needsHealth = true;
         proxyLoader.hide();
         if (tab.id === activeTabId) stopVisibilityGuard();
@@ -2191,6 +2478,17 @@
       // Typing a URL from the game tab opens a normal tab instead of replacing
       // the game.
       if (tab.game) tab = createTab(false);
+
+      tab.navSeq = (tab.navSeq || 0) + 1;
+      const navSeq = tab.navSeq;
+      if (!opts.retry) {
+        tab.navRetries = 0;
+        tab.blankRetries = 0;
+      }
+      if (tab.retryTimer) {
+        clearTimeout(tab.retryTimer);
+        tab.retryTimer = null;
+      }
 
       const previewTarget = normalizeUrl(query);
       if (!previewTarget) {
@@ -2214,7 +2512,13 @@
       const previousUrl = currentFrameUrl(tab) || tab.url;
       tab.previousUrl = previousUrl;
       tab.failedTarget = '';
+      // The boot cover is only for the blank page before the proxy has a
+      // destination. Once a navigation is issued the seam loader owns the
+      // wait; leaving the cover up here is what let the 45s boot guard fire in
+      // the middle of a legitimately slow first load.
+      hideInitialOverlay();
       finishReload(tab);
+      try { tab.iframe.classList.add('preloading'); } catch (e) {}
 
       stopBlankCheck();
       tab.isLoading = true;
@@ -2238,8 +2542,15 @@
       });
 
       try {
-        const target = await proxy.navigate(tab.iframe, query);
+        const target = await queueFrameGo(tab.iframe, () => proxy.navigate(tab.iframe, query));
+        // A newer navigation started while this one waited for the boot or the
+        // health check. It owns the tab now; do not overwrite its state.
+        if (navSeq !== tab.navSeq) return;
         if (!target) {
+          if (recoverTabNavigation(tab, previewTarget, 'navigation returned no target')) {
+            renderTabs();
+            return;
+          }
           setTabLoadState(tab, 'bad');
           tab.isLoading = false;
           tab.internalLoading = false;
@@ -2278,8 +2589,11 @@
               tab.awaitingLoad = false;
               tab.url = decoded;
               tab.favicon = faviconForUrl(decoded);
+              tab.navRetries = 0;
+              tab.blankRetries = 0;
               setTabLoadState(tab, 'good');
               if (tab.id === activeTabId) {
+                tab.iframe.classList.remove('preloading');
                 homeEl.classList.add('hidden');
                 tab.iframe.classList.add('active');
                 if (!urlBarUserEdited) setUrlBarValue(decoded);
@@ -2306,7 +2620,12 @@
           hideInitialOverlay();
         }
       } catch (err) {
+        if (navSeq !== tab.navSeq) return;
         console.error('Proxy navigation error:', err);
+        if (recoverTabNavigation(tab, previewTarget, 'navigation threw: ' + (err && err.message ? err.message : err))) {
+          renderTabs();
+          return;
+        }
         setTabLoadState(tab, 'bad');
         stopNavWatchdog();
         tab.isLoading = false;
@@ -2410,6 +2729,7 @@
       tab.history = [];
       tab.historyIndex = -1;
       tab.pendingNav = false;
+      tab.iframe.classList.remove('preloading');
       tab.iframe.src = 'about:blank';
       proxyLoader.hide();
       switchTab(tab.id);
@@ -2442,8 +2762,11 @@
       const data = e.data;
       if (!data) return;
       if (data.type === 'nexus:popup' && data.url) {
+        // A popup that was already proxied must be opened by its site URL;
+        // proxying our own proxy path would nest the proxy and blank the tab.
+        const popupUrl = decodeProxyFrameUrl(data.url) || data.url;
         createTab(true, false);
-        navigateActiveTab(data.url);
+        navigateActiveTab(popupUrl);
         return;
       }
       if (data.type !== 'nexus:frame-activity') return;
@@ -2501,7 +2824,7 @@
       proxy.init().catch(err => {
         console.error('Proxy init error:', err);
         // Drop the loading overlay first: it sits above the toast, so a failed
-        // boot would otherwise stay black until the 22s guard fires.
+        // boot would otherwise stay black until the 90s guard fires.
         hideInitialOverlay();
         showProxyError(err && err.message ? err.message : 'Failed to initialize proxy.', { fatal: true });
       });

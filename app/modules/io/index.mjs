@@ -1505,6 +1505,9 @@ function sameSite(a, b) {
     return ah.slice(-2).join(".") === bh.slice(-2).join(".");
   } catch (e) { return false; }
 }
+const SAFE_HEADER_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+const SAFE_HEADER_VALUE = /^[\t\x20-\x7e]*$/;
+const __badHeaderWarned = new Set();
 function rewriteTargetHeaders(remote, headers, method) {
   if (!headers) return;
   var target;
@@ -1704,7 +1707,14 @@ var EpoxyTransport = class {
       for (let [key, value] of (headers || [])) {
         const name = String(key == null ? "" : key).trim().toLowerCase();
         const val = String(value == null ? "" : value);
-        if (!name || /[\r\n\0:]/.test(name) || /[\r\n\0]/.test(val) || forbidden.test(name)) continue;
+        if (!name || !SAFE_HEADER_NAME.test(name) || forbidden.test(name)) continue;
+        // HTTP/2 only accepts visible ASCII (plus tab) in a header value. A
+        // rewritten page can hand us a cookie, referer or token with a Unicode
+        // character, and Epoxy then rejects the whole request with
+        // "InvalidHeaderValue" instead of sending it. Dropping the one bad
+        // header keeps the page loading; otherwise YouTube's API calls and
+        // other sites fail in a burst without ever reaching the network.
+        if (!SAFE_HEADER_VALUE.test(val)) continue;
         if (name === "te" && val.trim().toLowerCase() !== "trailers") continue;
         if (noBody && name === "content-length") continue;
         if (headersObj[name] !== undefined) {
@@ -1716,7 +1726,12 @@ var EpoxyTransport = class {
         }
       }
       rewriteTargetHeaders(remote, headersObj, methodName);
-      let res = await (async (u, o) => { for (let i = 0; ; i++) { try { if (this.__nocDead) await this.__nocRevive(); return await this.client.fetch(u, o); } catch (e) { var m = String(e && (e.message || e)); var mux = /MuxTaskEnded|Multiplexor task ended|Http2.*Reset|Reset.*Http2/i.test(m); if (mux) this.__nocDead = true; if (i >= (mux ? 3 : 2) || (typeof ReadableStream === "function" && o.body instanceof ReadableStream) || !(mux || /SendRequest|BrokenPipe|broken pipe|ChannelClosed|IncompleteMessage|connection closed before|connection reset|ConnectionReset|GoAway|GOAWAY|REFUSED_STREAM|tls handshake eof/i.test(m))) throw e; if (mux) await this.__nocRevive(); else await new Promise((r) => setTimeout(r, 50 * (i + 1))); } } })(remote.href, {
+      // rewriteTargetHeaders may add a referer/origin derived from the page;
+      // re-check those too so nothing unsafe slips past the loop above.
+      for (const name of Object.keys(headersObj)) {
+        if (!SAFE_HEADER_VALUE.test(headersObj[name])) delete headersObj[name];
+      }
+      let res = await (async (u, o) => { let headerRetry = false; for (let i = 0; ; i++) { try { if (this.__nocDead) await this.__nocRevive(); return await this.client.fetch(u, o); } catch (e) { var m = String(e && (e.message || e)); var mux = /MuxTaskEnded|Multiplexor task ended|Http2.*Reset|Reset.*Http2/i.test(m); if (/InvalidHeaderValue/i.test(m) && !headerRetry && !(typeof ReadableStream === "function" && o.body instanceof ReadableStream)) { headerRetry = true; if (!__badHeaderWarned.has(u)) { __badHeaderWarned.add(u); console.warn('[nexus] header rejected; retrying clean', u); } try { delete o.headers.cookie; } catch (e2) {} o.headers['accept-encoding'] = 'identity'; continue; } if (mux) this.__nocDead = true; if (i >= (mux ? 3 : 2) || (typeof ReadableStream === "function" && o.body instanceof ReadableStream) || !(mux || /SendRequest|BrokenPipe|broken pipe|ChannelClosed|IncompleteMessage|connection closed before|connection reset|ConnectionReset|GoAway|GOAWAY|REFUSED_STREAM|tls handshake eof/i.test(m))) throw e; if (mux) await this.__nocRevive(); else await new Promise((r) => setTimeout(r, 50 * (i + 1))); } } })(remote.href, {
         method,
         body,
         headers: headersObj,
@@ -1749,7 +1764,7 @@ var EpoxyTransport = class {
     for (let [key, value] of (requestHeaders || [])) {
       const k = String(key == null ? "" : key).trim().toLowerCase();
       const v = String(value == null ? "" : value);
-      if (!k || /[\r\n\0:]/.test(k) || /[\r\n\0]/.test(v)) continue;
+      if (!k || !SAFE_HEADER_NAME.test(k) || !SAFE_HEADER_VALUE.test(v)) continue;
       wsHeaderObj[k] = wsHeaderObj[k] === undefined
         ? v
         : (k === "cookie" ? wsHeaderObj[k] + "; " + v : wsHeaderObj[k] + ", " + v);

@@ -5,7 +5,7 @@
  *   - the matcher the page uses to recognise those responses
  *   - the proxy error inbox (Error.svg + count + dropdown in prox.html)
  *   - the fatal-error bottom popup (page only)
- *   - the 22s boot guard that dismisses the loading overlay into that inbox
+ *   - the 45s boot guard that dismisses the loading overlay into that inbox
  *     (page only; skipped in the service worker)
  *
  * Every message goes to the inbox for the session; the inbox has no
@@ -380,9 +380,9 @@
         timer = setTimeout(function () {
           var overlay = document.getElementById('page-fade-overlay');
           if (overlay && overlay.classList.contains('is-loading')) {
-            guard.fail('The proxy did not finish starting in 22 seconds.');
+            guard.fail('The proxy did not finish starting in 90 seconds.');
           }
-        }, 22000);
+        }, 90000);
       }
     } catch (e) {}
 
