@@ -4,9 +4,9 @@
 const BASE_URL = new URL('../', import.meta.url);
 const BASE_PATH = BASE_URL.pathname; // '/' or '/toothbrush/'
 
-const SJ_VER = '8';
-const CTL_VER = '8.8e29';
-const IO_VER = '4';
+const SJ_VER = '8.7';
+const CTL_VER = '8.8e33';
+const IO_VER = '4.9';
 // Fallback sources for the Scramjet runtime scripts, tried in order after the
 // local copy. raw.githubusercontent is deliberately absent: it serves JS as
 // text/plain with nosniff, so a <script> tag refuses to execute it.
@@ -22,6 +22,11 @@ const PUBLIC_WISP_HOSTS = [
     'anura.pro',
     'wisp.mercurywork.shop'
 ];
+// Nocturne's relay is the intended primary. Keeping a browser on one egress
+// matters more than choosing the fastest handshake: Reddit and TikTok rate
+// limit an IP, so a device that happened to cache a different relay could be
+// blocked while another device on the same network worked.
+const PRIMARY_WISP_HOST = 'ao.soccer';
 
 const STORAGE_KEYS = {
     mode: 'nexus-proxy-mode',       // 'exp' | 'std'
@@ -43,6 +48,47 @@ function diag(kind, msg, extra) {
 
 function hostOfUrl(url) {
     try { return new URL(url).host.toLowerCase(); } catch { return ''; }
+}
+
+// Nocturne normalises the request identity instead of inventing a new one.
+// Nexus keeps the real browser user agent (so a Chromebook stays a Chromebook
+// and a current Chrome is not reported as an old one), and fills only the
+// client hints and language header that a rewritten fetch can lose. That keeps
+// navigator, HTTP headers and the Wisp connection describing the same device.
+function identityHeaders() {
+    const out = [];
+    const nav = self.navigator || {};
+    const uaData = nav.userAgentData;
+    if (uaData && Array.isArray(uaData.brands) && uaData.brands.length) {
+        const brands = uaData.brands
+            .filter(item => item && item.brand)
+            .map(item => `"${String(item.brand).replace(/["\\]/g, '')}";v="${String(item.version || '').replace(/[^0-9.]/g, '')}"`)
+            .join(', ');
+        if (brands) out.push(['sec-ch-ua', brands]);
+        out.push(['sec-ch-ua-mobile', uaData.mobile ? '?1' : '?0']);
+        if (uaData.platform) {
+            out.push(['sec-ch-ua-platform', `"${String(uaData.platform).replace(/["\\]/g, '')}"`]);
+        }
+    }
+    const languages = Array.isArray(nav.languages) ? nav.languages.filter(Boolean) : (nav.language ? [nav.language] : []);
+    if (languages.length) out.push(['accept-language', languages.join(',')]);
+    return out;
+}
+
+function withIdentityHeaders(headers) {
+    const list = [];
+    if (headers && typeof headers.forEach === 'function' && !Array.isArray(headers)) {
+        headers.forEach((value, key) => list.push([key, value]));
+    } else if (headers) {
+        for (const pair of (Array.isArray(headers) ? headers : Object.entries(headers))) {
+            if (Array.isArray(pair) && pair.length >= 2) list.push([pair[0], pair[1]]);
+        }
+    }
+    const seen = new Set(list.map(pair => String(pair[0] || '').toLowerCase()));
+    for (const pair of identityHeaders()) {
+        if (!seen.has(pair[0])) list.push(pair);
+    }
+    return list;
 }
 
 // Base64-XOR codec matching app/proxy-path.js
@@ -347,20 +393,30 @@ async function resolveWispServer(excludeHost = '') {
 
     // excludeHost is a hostname, so compare hosts rather than raw URLs.
     const excluded = String(excludeHost || '').toLowerCase();
+    const primary = buildWispUrl(PRIMARY_WISP_HOST);
     const last = localStorage.getItem(STORAGE_KEYS.lastWisp);
-    if (last && hostOfUrl(last) !== excluded) {
+
+    // Always try the Nocturne relay first, even when an older session cached a
+    // different public relay. This is the one-time migration that puts existing
+    // devices back on the same egress instead of preserving a flagged one.
+    if (hostOfUrl(primary) !== excluded && await testWisp(primary, 3000)) {
+        try { localStorage.setItem(STORAGE_KEYS.lastWisp, primary); } catch {}
+        diag('wisp', 'ok ' + primary, { primary: true });
+        return primary;
+    }
+    diag('wisp', 'fail ' + primary, { primary: true });
+
+    // A known-good fallback from this browser is kept only for the case where
+    // the primary is unreachable. It is never preferred over the primary.
+    if (last && hostOfUrl(last) !== excluded && last !== primary) {
         const t0 = Date.now();
         const ok = await testWisp(last, 2500);
         diag('wisp', (ok ? 'ok ' : 'fail ') + last, { ms: Date.now() - t0, last: true });
         if (ok) return last;
     }
 
-    const hosts = [...PUBLIC_WISP_HOSTS];
-    const currentHostIndex = hosts.indexOf(location.hostname.toLowerCase());
-    if (currentHostIndex > 0) {
-        hosts.unshift(...hosts.splice(currentHostIndex, 1));
-    }
-    const candidates = hosts
+    const candidates = PUBLIC_WISP_HOSTS
+        .filter(host => host !== PRIMARY_WISP_HOST)
         .map(buildWispUrl)
         .filter(url => url !== last && hostOfUrl(url) !== excluded);
     if (!candidates.length) {
@@ -384,6 +440,206 @@ async function resolveWispServer(excludeHost = '') {
             });
         }
     });
+}
+
+function requestBodyBranches(body, count) {
+    if (count <= 1) return [body];
+    if (body == null) return new Array(count).fill(null);
+    try {
+        if (typeof ReadableStream !== 'undefined' && body instanceof ReadableStream) {
+            const branches = [body];
+            while (branches.length < count) {
+                const last = branches.pop();
+                const pair = last.tee();
+                branches.push(pair[0], pair[1]);
+            }
+            return branches;
+        }
+    } catch {}
+    // Strings, ArrayBuffers and Blobs are replayable as-is.
+    return new Array(count).fill(body);
+}
+
+// A Wisp can accept the WebSocket and still fail target HTTP requests. That
+// is the intermittent "Still connecting" / 503 page: the health check only
+// proves the relay is listening, not that its egress is usable. This transport
+// keeps the same primary relay for every device (so cookies, rate limits and
+// reputation stay put) and only steps to the next relay after a real transport
+// failure. Nocturne's model, adapted to Nexus's public relay set.
+class WispFailoverTransport {
+    constructor(Epoxy, urls) {
+        const seen = new Set();
+        this.entries = [];
+        for (const raw of urls || []) {
+            const url = String(raw || '').trim();
+            if (!url || seen.has(url)) continue;
+            seen.add(url);
+            const transport = createTransport(Epoxy, url);
+            this.entries.push({ url, transport, failed: false });
+        }
+        if (!this.entries.length) throw new Error('No Wisp relay available');
+        // Leave `ready` unset: Scramjet calls init() before the first request and
+        // an Epoxy transport is not usable until its Wisp client is initialised.
+        this._initPromise = null;
+    }
+
+    init() {
+        if (!this._initPromise) {
+            this._initPromise = Promise.all(this.entries.map(entry => this._initEntry(entry).catch(error => {
+                entry.failed = true;
+                entry.failedAt = Date.now();
+                diag('health', 'relay init failed: ' + entry.url, { error: String(error && error.message || error) });
+            }))).then(() => {
+                if (!this.entries.some(entry => entry.inited)) {
+                    throw new Error('All Wisp relays failed to initialise.');
+                }
+            });
+        }
+        return this._initPromise;
+    }
+
+    async _initEntry(entry) {
+        if (entry.inited) return;
+        let timer;
+        try {
+            await Promise.race([
+                Promise.resolve(entry.transport.init?.()),
+                new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Wisp init timeout')), 5000); })
+            ]);
+            entry.inited = true;
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    async _ensure(entry) {
+        await this._initEntry(entry);
+    }
+
+    _usable(response) {
+        const status = Number(response && response.status);
+        return !(status === 403 || status === 429 || status === 502 || status === 503 || status === 504);
+    }
+
+    async request(url, method, body, headers, signal) {
+        let lastResponse = null;
+        let lastError = null;
+        const upper = String(method || 'GET').toUpperCase();
+        const safeToRetry = upper === 'GET' || upper === 'HEAD' || upper === 'OPTIONS';
+        const deadline = Date.now() + 24000;
+        const usableEntries = this.entries.filter(entry => !entry.failed || Date.now() - (entry.failedAt || 0) > 30000);
+        const candidates = usableEntries.length ? usableEntries : this.entries;
+        // A non-idempotent request gets one alternate relay, not all four. The
+        // body is split up front so the fallback never reads a consumed stream.
+        const limit = safeToRetry ? candidates.length : 1;
+        const branches = requestBodyBranches(body, limit);
+        const attempts = Math.min(limit, branches.length);
+        for (let index = 0; index < attempts; index++) {
+            if (Date.now() > deadline) break;
+            const entry = candidates[index];
+            try {
+                await this._ensure(entry);
+                const response = await entry.transport.request(url, method, branches[index], headers, signal);
+                if (this._usable(response)) {
+                    if (entry.failed) {
+                        entry.failed = false;
+                        diag('health', 'relay recovered: ' + entry.url);
+                    }
+                    return response;
+                }
+                lastResponse = response;
+                if (!entry.failed) {
+                    entry.failed = true;
+                    entry.failedAt = Date.now();
+                    diag('health', 'relay egress failed (' + Number(response && response.status) + '), trying next: ' + entry.url);
+                }
+                // A non-idempotent request only gets here with a second body
+                // branch. GET/HEAD/OPTIONS can safely use every relay.
+                if (!safeToRetry && index + 1 >= attempts) return response;
+            } catch (error) {
+                lastError = error;
+                if (!entry.failed) {
+                    entry.failed = true;
+                    entry.failedAt = Date.now();
+                    diag('health', 'relay request failed, trying next: ' + entry.url, { error: String(error && error.message || error) });
+                }
+                if (!safeToRetry && index + 1 >= attempts) throw error;
+            }
+        }
+        if (lastResponse) return lastResponse;
+        throw lastError || new Error('All Wisp relays failed this request.');
+    }
+
+    connect(url, protocols, requestHeaders, onOpen, onData, onClose, onError) {
+        // Scramjet's WebSocket wrapper destructures [send, close] synchronously,
+        // so return a pair immediately. Queue sends until a relay opens; if an
+        // asynchronous handshake fails, transparently try the next relay.
+        const ordered = this.entries.filter(entry => entry.inited).concat(this.entries.filter(entry => !entry.inited));
+        // Scramjet hands WebSocket headers as an array of pairs; accept a
+        // Headers instance too, but never pass a non-iterable object to Wisp.
+        const wsHeaders = requestHeaders && !Array.isArray(requestHeaders) && typeof requestHeaders[Symbol.iterator] === 'function'
+            ? [...requestHeaders]
+            : requestHeaders;
+        let current = null;
+        let index = 0;
+        let opened = false;
+        let closed = false;
+        const pending = [];
+        const tryNext = (error) => {
+            if (closed) return;
+            const entry = ordered[index++];
+            if (!entry) {
+                onError?.(error || new Error('All Wisp relays failed the WebSocket handshake.'));
+                return;
+            }
+            try {
+                const pair = entry.transport.connect(url, protocols, wsHeaders,
+                    (...args) => {
+                        if (opened) return;
+                        opened = true;
+                        onOpen?.(...args);
+                        while (pending.length) {
+                            try { current?.send(pending.shift()); } catch { break; }
+                        }
+                    },
+                    (...args) => { if (current && current.entry === entry) onData?.(...args); },
+                    (...args) => { if (current && current.entry === entry) onClose?.(...args); },
+                    (reason) => {
+                        if (current && current.entry === entry) tryNext(reason);
+                    }
+                );
+                current = { entry, send: pair[0], close: pair[1] };
+                if (closed) { try { pair[1](1000, 'closed'); } catch {} }
+            } catch (reason) {
+                tryNext(reason);
+            }
+        };
+        const send = (data) => {
+            if (current) return current.send(data);
+            pending.push(data);
+            return undefined;
+        };
+        const close = (code, reason) => {
+            closed = true;
+            pending.length = 0;
+            return current ? current.close(code, reason) : undefined;
+        };
+        tryNext(null);
+        return [send, close];
+    }
+
+    dispose() {
+        for (const entry of this.entries) {
+            try { entry.transport.close?.(); } catch {}
+            try { entry.transport.dispose?.(); } catch {}
+        }
+    }
+}
+
+function failoverWispUrls(primary) {
+    const urls = [primary];
+    for (const host of PUBLIC_WISP_HOSTS) urls.push(buildWispUrl(host));
+    return urls;
 }
 
 function buildScramjetPlugins(ctlModule) {
@@ -462,7 +718,7 @@ function buildScramjetPlugins(ctlModule) {
 // controller can only show its error page if the promise settles. Cap the wait
 // for response headers; bodies still stream normally after that. The transport
 // does not honour abort signals, so this settles the promise, not the socket.
-const PROXY_REQUEST_TIMEOUT = 25000;
+const PROXY_REQUEST_TIMEOUT = 10000;
 
 function createTransport(EpoxyClass, wisp) {
     class NexusTransport extends EpoxyClass {
@@ -471,7 +727,7 @@ function createTransport(EpoxyClass, wisp) {
             const timeout = new Promise((_, reject) => {
                 timer = setTimeout(() => reject(new Error('Proxy request timed out')), PROXY_REQUEST_TIMEOUT);
             });
-            return Promise.race([super.request(url, method, body, headers, signal), timeout])
+            return Promise.race([super.request(url, method, body, withIdentityHeaders(headers), signal), timeout])
                 .finally(() => clearTimeout(timer));
         }
     }
@@ -554,7 +810,8 @@ export class NexusProxy {
 
         const Epoxy = ioMod.default;
         this.Epoxy = Epoxy;
-        const transport = createTransport(Epoxy, this.wispUrl);
+        const transport = new WispFailoverTransport(Epoxy, failoverWispUrls(this.wispUrl));
+        this._activeTransport = transport;
 
         const ctlMod = findScramjetController();
         if (!ctlMod || typeof ctlMod.Controller !== 'function') {
@@ -621,28 +878,116 @@ export class NexusProxy {
                 for (const p of h) {
                     if (Array.isArray(p) && p.length >= 2) {
                         const k = p[0].toLowerCase();
-                        o[k] = o[k] ? o[k] + ', ' + p[1] : p[1];
+                        // Set-Cookie is not a comma-separated list. UV parses
+                        // the array itself and deletes the header before it
+                        // builds the page response, so keep every cookie.
+                        if (k === 'set-cookie') {
+                            if (!Array.isArray(o[k])) o[k] = [];
+                            o[k].push(p[1]);
+                        } else {
+                            o[k] = o[k] ? o[k] + ', ' + p[1] : p[1];
+                        }
                     }
                 }
                 return o;
             }
+            function withIdentityHeaders(h) {
+                const list = Array.from(toEntries(h) || []).map(p => [p[0], p[1]]);
+                const seen = new Set(list.map(p => String(p[0] || '').toLowerCase()));
+                const nav = self.navigator || {};
+                const ua = nav.userAgentData;
+                const extra = [];
+                if (ua && Array.isArray(ua.brands) && ua.brands.length) {
+                    const brands = ua.brands.filter(x => x && x.brand)
+                        .map(x => '"' + String(x.brand).replace(/"/g, '') + '";v="' + String(x.version || '').replace(/[^0-9.]/g, '') + '"')
+                        .join(', ');
+                    if (brands) extra.push(['sec-ch-ua', brands]);
+                    extra.push(['sec-ch-ua-mobile', ua.mobile ? '?1' : '?0']);
+                    if (ua.platform) extra.push(['sec-ch-ua-platform', '"' + String(ua.platform).replace(/"/g, '') + '"']);
+                }
+                const langs = Array.isArray(nav.languages) ? nav.languages.filter(Boolean) : (nav.language ? [nav.language] : []);
+                if (langs.length) extra.push(['accept-language', langs.join(',')]);
+                for (const p of extra) if (!seen.has(p[0])) list.push(p);
+                return list;
+            }
+            const WISPS = ${JSON.stringify(failoverWispUrls(this.wispUrl))};
             class NexusEpoxy extends Epoxy {
+                constructor(config) {
+                    super(config);
+                    this.__nexusPool = WISPS.map(w => new Epoxy({ wisp: w }));
+                }
                 async request(r, m, b, h, s) {
-                    let timer;
-                    const timeout = new Promise((_, reject) => {
-                        timer = setTimeout(() => reject(new Error('Proxy request timed out')), 25000);
-                    });
-                    let res;
-                    try {
-                        res = await Promise.race([super.request(r, m, b, toEntries(h), s), timeout]);
-                    } finally {
-                        clearTimeout(timer);
+                    const unsafe = !['GET', 'HEAD', 'OPTIONS'].includes(String(m || 'GET').toUpperCase());
+                    const pool = unsafe ? this.__nexusPool.slice(0, 1) : this.__nexusPool;
+                    let last = null;
+                    let lastError = null;
+                    for (const transport of pool) {
+                        let timer;
+                        try {
+                            if (!transport.__nexusInit) transport.__nexusInit = transport.init?.();
+                            await transport.__nexusInit;
+                            const timeout = new Promise((_, reject) => {
+                                timer = setTimeout(() => reject(new Error('Proxy request timed out')), 15000);
+                            });
+                            const res = await Promise.race([transport.request(r, m, b, withIdentityHeaders(h), s), timeout]);
+                            res.headers = toObject(res.headers);
+                            if (![502, 503, 504].includes(Number(res.status))) return res;
+                            last = res;
+                        } catch (error) {
+                            lastError = error;
+                        } finally {
+                            clearTimeout(timer);
+                        }
                     }
-                    res.headers = toObject(res.headers);
-                    return res;
+                    if (last) return last;
+                    throw lastError || new Error('All Wisp relays failed this request.');
                 }
                 connect(u, p, rh, oo, om, oc, oe) {
-                    return super.connect(u, p, toEntries(rh), oo, om, oc, oe);
+                    const relays = this.__nexusPool;
+                    let current = null;
+                    let next = 0;
+                    let opened = false;
+                    let closed = false;
+                    const pending = [];
+                    const tryNext = (error) => {
+                        if (closed) return;
+                        const transport = relays[next++];
+                        if (!transport) {
+                            oe?.(error || new Error('All Wisp relays failed the WebSocket handshake.'));
+                            return;
+                        }
+                        try {
+                            const pair = transport.connect(u, p, toEntries(rh),
+                                (...args) => {
+                                    if (opened) return;
+                                    opened = true;
+                                    oo?.(...args);
+                                    while (pending.length) {
+                                        try { current?.send(pending.shift()); } catch { break; }
+                                    }
+                                },
+                                (...args) => { if (current && current.transport === transport) om?.(...args); },
+                                (...args) => { if (current && current.transport === transport) oc?.(...args); },
+                                (reason) => { if (current && current.transport === transport) tryNext(reason); }
+                            );
+                            current = { transport, send: pair[0], close: pair[1] };
+                            if (closed) { try { pair[1](1000, 'closed'); } catch {} }
+                        } catch (reason) {
+                            tryNext(reason);
+                        }
+                    };
+                    const send = (data) => {
+                        if (current) return current.send(data);
+                        pending.push(data);
+                        return undefined;
+                    };
+                    const close = (code, reason) => {
+                        closed = true;
+                        pending.length = 0;
+                        return current ? current.close(code, reason) : undefined;
+                    };
+                    tryNext(null);
+                    return [send, close];
                 }
             }
             return [NexusEpoxy, ${JSON.stringify(ioUrl)}];
@@ -675,7 +1020,10 @@ export class NexusProxy {
             if (!this.sjController || !this.Epoxy) {
                 throw new Error('The Scramjet runtime is not ready.');
             }
-            this.sjController.setTransport(createTransport(this.Epoxy, this.wispUrl));
+            this._activeTransport?.dispose?.();
+            const nextTransport = new WispFailoverTransport(this.Epoxy, failoverWispUrls(this.wispUrl));
+            this._activeTransport = nextTransport;
+            this.sjController.setTransport(nextTransport);
             return;
         }
         await this._initUltraviolet();

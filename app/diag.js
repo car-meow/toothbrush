@@ -102,6 +102,21 @@
         ' | covers ' + (a.covers && a.covers.length ? a.covers.map(function (c) { return c.el; }).join(',') : 'none') +
         ' | frame covers ' + (p.frameCovers && p.frameCovers.length ? p.frameCovers.map(function (c) { return c.el; }).join(',') : 'none');
     }
+    function visibilitySnapshot() {
+      var v = window.__nexusProxyVisibility;
+      try { return v && v.getState ? v.getState() : null; } catch (e) { return null; }
+    }
+    function fmtVisibility(v) {
+      if (!v) return 'guard unavailable';
+      var out = (v.status || '?') +
+        ' | tab ' + (v.activeTabId == null ? '-' : v.activeTabId) +
+        ' | visible ' + (v.visible === null ? '?' : (v.visible ? 'yes' : 'no')) +
+        ' | checks ' + (v.checks || 0) +
+        ' | restores ' + (v.repairs || 0) +
+        ' | fails ' + (v.failures || 0);
+      if (v.lastRepair) out += ' | last restore ' + ago(v.lastRepair) + ' (' + (v.lastRepairReason || '?') + ')';
+      return out;
+    }
     function snapshot() {
       var p = window.__nexusProxy;
       var fs = frameSnapshot();
@@ -116,6 +131,7 @@
           : 'not checked',
         frame: fs.info,
         paint: fs.paint,
+        visibility: visibilitySnapshot(),
         online: navigator.onLine,
         visible: document.visibilityState,
         events: (window.__nexusDiagEvents || []).slice(-45)
@@ -131,6 +147,7 @@
         'health  ' + s.health,
         'frame   ' + s.frame,
         'paint   ' + fmtPaint(s.paint),
+        'vis     ' + fmtVisibility(s.visibility),
         'online  ' + s.online + ' | ' + s.visible,
         '',
         '-- events (newest last) --'

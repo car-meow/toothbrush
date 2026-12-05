@@ -11,7 +11,7 @@
 // Also remembers the on/off switches (this one and the ad blocker) across
 // worker restarts, which a worker cannot read from localStorage.
 (function (g) {
-    var STORE = "nc-site-files-v1";
+    var STORE = "nc-site-files-v3";
     var PREFS = "nc-prefs-v1";
     var PREF_URL = g.location.origin + "/__nc/prefs";
     var MAX_ENTRIES = 1500;
@@ -20,7 +20,7 @@
     var HEURISTIC_TTL = 60 * 60;
     var KINDS = { image: 1, font: 1 };
     var RW_KINDS = { script: 1, style: 1 };
-    var RW_STORE = "nc-rw-" + (g.__nocRwV || "0");
+    var RW_STORE = "nc-rw-2";
     var RW_MAX_ENTRIES = 4000;   // discord alone is ~1100 files; a smaller cap thrashed (FIFO trim)
     // discord's main bundle (web.*.js) is ~12.8MB raw and larger once rewritten.
     // At 8MB it was never kept, so every visit re-downloaded and re-rewrote it
@@ -34,6 +34,13 @@
     var puts = 0, rwPuts = 0;
     var storeP = null, rwP = null;
     function open() { return storeP || (storeP = caches.open(STORE).catch(function (e) { storeP = null; throw e; })); }
+    function clearStores() {
+        return caches.keys().then(function (names) {
+            return Promise.all(names.filter(function (n) {
+                return n.indexOf("nc-site-files-") === 0 || n.indexOf("nc-rw-") === 0;
+            }).map(function (n) { return caches.delete(n); }));
+        }).catch(function () {});
+    }
     function openRw() {
         if (rwP) return rwP;
         rwP = caches.keys().then(function (names) {
@@ -64,14 +71,14 @@
         if (data.type === "nocturne-proxy-cache") {
             g.__nocCache = !!data.on;
             work = savePrefs();
-            if (!g.__nocCache) { storeP = null; rwP = null; work = work.then(function () { return Promise.all([caches.delete(STORE), caches.delete(RW_STORE)]); }); }
+            if (!g.__nocCache) { storeP = null; rwP = null; work = work.then(clearStores); }
         } else if (data.type === "nocturne-adblock") {
             // adblock.js has already flipped the flag; this only persists it.
             g.__nocAdblock = !!data.on;
             work = savePrefs();
         } else if (data.type === "nocturne-proxy-cache-clear") {
             storeP = null; rwP = null;
-            work = Promise.all([caches.delete(STORE), caches.delete(RW_STORE)]);
+            work = clearStores();
         } else if (data.type === "nocturne-proxy-cache-stats") {
             try { event.source && event.source.postMessage({ type: "nocturne-proxy-cache-stats", stats: stats, on: !!g.__nocCache }); } catch (e) {}
         }
@@ -100,13 +107,18 @@
         if (res.status !== 200 || res.type === "opaque" || res.type === "error") return 0;
         var h = res.headers;
         var cc = (h.get("cache-control") || "").toLowerCase();
-        if (/no-store/.test(cc)) return 0;
-        if ((h.get("vary") || "").indexOf("*") !== -1) return 0;
+        var vary = (h.get("vary") || "").toLowerCase();
+        // A cached copy is shared by every state of the site's session. Never
+        // keep a private response, a response that changes cookies, or one
+        // that varies by cookie/authorization: replaying it after login was
+        // what made a signed-in page fall back to its signed-out scripts.
+        if (/no-store|private/.test(cc)) return 0;
+        if (h.get("set-cookie")) return 0;
+        if (vary.indexOf("*") !== -1 || /(?:^|,)\s*(?:cookie|authorization)\s*(?:,|$)/.test(vary)) return 0;
         var validator = !!(h.get("etag") || h.get("last-modified"));
         if (rw) {
             if (/no-cache/.test(cc)) return validator ? -1 : 0;
-        } else if (/no-cache|private/.test(cc)) return 0;
-        if ((h.get("vary") || "").indexOf("*") !== -1) return 0;
+        } else if (/no-cache/.test(cc)) return 0;
         var ttl = 0;
         var m = /(?:^|[\s,])max-age\s*=\s*(\d+)/.exec(cc);
         if (m) ttl = Number(m[1]);
@@ -234,6 +246,12 @@
                 var revalidate = hit && (hit.headers.get("etag") || hit.headers.get("last-modified"));
                 return route(revalidate ? conditional(event, hit) : event).then(function (res) {
                     if (revalidate && res.status === 304) {
+                        // A 304 can carry a refreshed session cookie. Replaying
+                        // the stored body with the old headers would drop it, so
+                        // fetch the full response once without validators.
+                        if (res.headers.get("set-cookie")) {
+                            return cache.delete(k.key).then(function () { return route(event); });
+                        }
                         stats.rwRevalidated++;
                         var ttl = 0;
                         try { ttl = lifetime(new Response(null, { status: 200, headers: res.headers }), true); } catch (e) {}
@@ -250,7 +268,9 @@
                     if (life) {
                         var job2 = storeRw(cache, k.key, res, life, k.prefix);
                         try { event.waitUntil(job2); } catch (e) {}
-                    } else if (hit) cache.delete(k.key);
+                    } else if (hit) {
+                        return cache.delete(k.key).then(function () { return res; });
+                    }
                     return res;
                 });
             });
@@ -265,19 +285,20 @@
             if (k.rw) return routeRw(event, route, k);
             return open().then(function (cache) {
                 return cache.match(k.key).then(function (hit) {
-                    if (hit) {
-                        if (Number(hit.headers.get("x-nc-exp")) > Date.now()) { stats.hit++; return hit; }
-                        cache.delete(k.key);
-                    }
-                    return route(event).then(function (res) {
-                        stats.miss++;
-                        var ttl = 0;
-                        try { ttl = lifetime(res, false); } catch (e) {}
-                        if (ttl > 0) {
-                            var job = store(cache, k.key, res, ttl);
-                            try { event.waitUntil(job); } catch (e) {}
-                        }
-                        return res;
+                    if (hit && Number(hit.headers.get("x-nc-exp")) > Date.now()) { stats.hit++; return hit; }
+                    // Await eviction before a fresh route/store can recreate this key.
+                    var staleDelete = hit ? cache.delete(k.key) : Promise.resolve();
+                    return staleDelete.then(function () {
+                        return route(event).then(function (res) {
+                            stats.miss++;
+                            var ttl = 0;
+                            try { ttl = lifetime(res, false); } catch (e) {}
+                            if (ttl > 0) {
+                                var job = store(cache, k.key, res, ttl);
+                                try { event.waitUntil(job); } catch (e) {}
+                            }
+                            return res;
+                        });
                     });
                 });
             }, function () { return route(event); });

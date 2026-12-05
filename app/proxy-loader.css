@@ -1,10 +1,10 @@
-/* Nexus proxy loading overlay + ASCII game --------------------------------
+/* Nexus proxy loading overlay --------------------------------------------
    Sits over the proxied frame but never blocks it while idle: the root is
-   pointer-events:none, and only an open game takes input. Colours follow the
-   same --proxy-* tokens as the chrome. */
+   pointer-events:none. Colours follow the same --proxy-* tokens as the
+   chrome. The .flappy block is shared with the explicit Flappy tab. */
 
 /* The ASCII art must use a truly fixed-width face on every device. The bundled
-   typewriter font is used only for the game's ASCII (bird, pipes, score,
+   typewriter font is used only for that tab's ASCII (bird, pipes, score,
    messages); the JS measures its real advance so the sprite grid lines up. */
 @font-face {
   font-family: 'Monospace Typewriter';
@@ -21,146 +21,175 @@
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
-  transition: opacity 0.4s ease, visibility 0s linear 0.4s;
+  transition: opacity 0.12s ease, visibility 0s linear 0.12s;
 }
 #proxy-loader.on {
   opacity: 1;
   visibility: visible;
-  /* Appear almost at once; the longer 0.4s fade stays on hide only. */
   transition: opacity 0.12s ease, visibility 0s;
 }
-#proxy-loader.is-fading {
-  opacity: 0;
-  /* The finished tab has already slid away; let the bar and backdrop go. */
-  transition: opacity 1.2s ease, visibility 0s linear 1.2s;
-}
 
-/* The proxy's loading text follows the app theme; on the light theme white
-   would disappear into a pale page, so it uses the light ink plus a pale glow
-   it can still read over a dark site. */
-html.light-mode #loader-center {
-  color: #140d24;
-  text-shadow: 0 2px 14px rgba(255, 255, 255, 0.95), 0 1px 3px rgba(255, 255, 255, 0.9);
-}
-/* ---- centered loading card --------------------------------------------- */
-#loader-center {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  text-align: center;
-  color: #ffffff;
-  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.9), 0 1px 3px rgba(0, 0, 0, 0.8);
-  pointer-events: none;
-  user-select: none;
-}
-#loader-roll {
-  width: 52px;
-  height: 52px;
-  object-fit: contain;
-  display: block;
-  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.55));
-  transition: opacity 0.45s ease, transform 0.45s ease;
-}
-#loader-center .loader-note {
-  margin: 2px 0 0;
-  max-width: min(420px, 80vw);
-  font-size: 11.5px;
-  font-weight: 500;
-  line-height: 1.4;
-  opacity: 0.88;
-}
-#loader-center .loader-note-phrase.is-fading-in {
-  animation: loaderPhraseFadeIn 1s ease both;
-}
-@keyframes loaderPhraseFadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-/* Loaded: the roll goes first; the timer tab handles the finish. */
-#loader-center.is-loaded #loader-roll {
-  opacity: 0;
-  transform: scale(0.82);
-  /* Let the timer's final beat register before the roll leaves. */
-  transition-delay: 0.2s;
-}
-
-/* ---- elapsed-time tab (top center) -------------------------------------
-   A short, rounded parallelogram hanging from the top edge. The skew is on
-   the shape only; the timer is counter-skewed so its digits stay upright. */
-#loader-timer-hud {
+/* ---- elapsed-time tab (toolbar/page seam) ------------------------------
+   A 26px rounded rectangle whose top edge sits on the seam. The clip starts
+   at the seam, so the exit animation slides the tab behind the HUD and then it
+   is simply gone; it never fades. The SVG redraws the same rounded rectangle
+   at the content's measured width so the note can expand it without smearing
+   the corners. */
+#loader-timer-clip {
   position: fixed;
+  top: var(--proxy-seam-y, 0px);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 940;
+  overflow: hidden;
+  pointer-events: none;
+}
+#loader-timer-hud {
+  position: absolute;
   top: 0;
   left: 50%;
-  z-index: 906;
   width: max-content;
-  height: 20px;
+  max-width: calc(100vw - 24px);
+  height: 26px;
   transform: translateX(-50%);
   pointer-events: none;
   user-select: none;
-  will-change: transform, opacity;
+  will-change: transform;
 }
 .loader-timer-hud-shape {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 5px 12px rgba(0, 0, 0, 0.35));
+}
+.loader-timer-hud-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+  pointer-events: none;
+}
+.loader-timer-hud-svg path {
+  fill: var(--proxy-url-bg);
+  /* Same token as the chrome, inbox, and popup borders. */
+  stroke: var(--proxy-border);
+  stroke-width: 1px;
+  stroke-opacity: 1;
+  vector-effect: non-scaling-stroke;
+}
+.loader-timer-hud-content {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 9px;
   height: 100%;
-  padding: 0 14px;
+  padding: 4px 18px;
   box-sizing: border-box;
-  background: var(--proxy-url-bg);
-  border: 1px solid var(--proxy-border);
-  border-top: 0;
-  border-radius: 0 0 12px 12px;
-  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.35);
-  transform: skewX(-12deg);
-  transform-origin: top center;
 }
 #loader-timer-hud .loader-timer {
   display: block;
+  flex: none;
   color: var(--proxy-text);
   font-size: 11px;
   font-weight: 700;
   line-height: 1;
   letter-spacing: 0.02em;
   font-variant-numeric: tabular-nums;
-  transform: skewX(12deg);
+}
+#loader-timer-hud .loader-note {
+  margin: 0;
+  min-width: 0;
+  max-width: min(430px, calc(100vw - 160px));
+  overflow: hidden;
+  color: var(--proxy-muted);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.005em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  opacity: 0.9;
+}
+#loader-timer-hud .loader-note[hidden] { display: none; }
+#loader-timer-hud .loader-note-phrase.is-fading-in {
+  animation: loaderPhraseFadeIn 1s ease both;
+}
+@keyframes loaderPhraseFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 html.light-mode .loader-timer-hud-shape {
-  box-shadow: 0 5px 14px rgba(52, 33, 88, 0.22);
+  filter: drop-shadow(0 5px 12px rgba(52, 33, 88, 0.22));
 }
 #loader-timer-hud.is-finishing .loader-timer {
-  animation: loaderTimeFlash 0.18s steps(1, end) 0.28s 3;
+  animation: loaderTimeFlash 1.5s ease-in-out 2;
 }
 #loader-timer-hud.is-leaving {
-  animation: loaderHudExit 0.68s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  animation: loaderHudExit 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 @keyframes loaderTimeFlash {
-  0%, 49% { opacity: 1; }
-  50%, 100% { opacity: 0.15; }
+  0%, 100% { opacity: 1; }
+  45%, 55% { opacity: 0.32; }
 }
 @keyframes loaderHudExit {
-  0% { transform: translate(-50%, 0) scale(1); opacity: 1; }
-  55% { transform: translate(-50%, -46%) scale(0.94); opacity: 1; }
-  100% { transform: translate(-50%, -132%) scale(0.78); opacity: 0; }
+  0% { transform: translate(-50%, 0); }
+  100% { transform: translate(-50%, -150%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #loader-timer-hud.is-finishing .loader-timer { animation: none; }
 }
 
-/* ---- bottom progress line ---------------------------------------------- */
+/* ---- optional loading game ---------------------------------------------
+   The game is opened only for search-bar, DuckDuckGo, and bookmark loads. Its
+   layer covers the viewport only so clicks outside the game can dismiss it;
+   the layer itself stays transparent and never tints the page behind it. */
+#loader-game {
+  position: fixed;
+  inset: 0;
+  z-index: 903;
+  display: none;
+  pointer-events: none;
+  contain: layout paint;
+}
+#loader-game.on {
+  display: block;
+  animation: loaderGameIn 0.28s ease both;
+}
+#loader-game.is-leaving {
+  animation: loaderGameOut 0.26s ease both;
+}
+@keyframes loaderGameIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes loaderGameOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+/* ---- progress line in the chrome's URL-bar padding ---------------------
+   Its top edge is the bottom edge of the URL bar and its bottom edge is the
+   timer seam. syncSeam() measures that padding so the track fits the gap
+   exactly instead of extending down into the page. */
 #loader-progress {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: 0;
-  z-index: 906;
-  height: 5px;
+  top: auto;
+  /* Stop one pixel above the chrome's bottom edge so its border remains the
+     visible top edge of the timer tab. */
+  bottom: calc(100vh - var(--proxy-seam-y, 0px) + 1px);
+  z-index: 950;
+  height: var(--proxy-url-gap, 9px);
   overflow: hidden;
   pointer-events: none;
   background: var(--proxy-chrome-bg);
-  box-shadow: 0 -1px 0 var(--proxy-border);
+  will-change: opacity;
 }
 #loader-progress-fill {
   position: relative;
@@ -170,51 +199,30 @@ html.light-mode .loader-timer-hud-shape {
   background: var(--proxy-tab-active-outline);
 }
 /* The bands shift right-to-left at one fixed speed. Progress only changes the
-   clip width, so the visual speed never accelerates or stalls. */
+   clip width, so the visual speed never accelerates or stalls. A 120deg
+   gradient draws the visible stripes at 30deg from vertical, tilted to the
+   right. The moving layer is wider than the fill so the repeating gradient
+   never seams at the fill edges. */
 #loader-progress-fill::after {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: 0 -60px;
   background-image: repeating-linear-gradient(
-    90deg,
+    120deg,
     rgba(255, 255, 255, 0) 0 12px,
     rgba(255, 255, 255, 0.34) 12px 22px
   );
-  background-size: 44px 100%;
   animation: loaderProgressBands 1.1s linear infinite;
+  will-change: transform;
 }
 @keyframes loaderProgressBands {
-  from { background-position: 0 0; }
-  to { background-position: -44px 0; }
+  from { transform: translate3d(0, 0, 0); }
+  /* One horizontal period of the 22px/120deg band pattern. */
+  to { transform: translate3d(-25.4px, 0, 0); }
 }
 
-/* ---- full-screen game mount -------------------------------------------- */
-#loader-game {
-  position: fixed;
-  inset: 0;
-  z-index: 903;
-  display: none;
-  pointer-events: none;
-}
-#loader-game.on {
-  display: block;
-  animation: loaderGameIn 0.34s ease both;
-}
-#loader-game.is-leaving {
-  animation: loaderGameOut 0.32s ease both;
-}
-@keyframes loaderGameIn {
-  /* Opacity only: a transform here would change the backdrop root and can
-     stop the frosted blur from sampling the page behind it. */
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-@keyframes loaderGameOut {
-  from { opacity: 1; }
-  to { opacity: 0; }
-}
 
-/* ---- ASCII game -------------------------------------------------------- */
+/* ---- ASCII game (loading overlay + explicit Flappy tab) ---------------- */
 .flappy {
   position: absolute;
   inset: 0;
@@ -225,8 +233,6 @@ html.light-mode .loader-timer-hud-shape {
   /* One weight only: synthetic bold can change the advance and break the grid. */
   font-weight: 400;
   color: #f2ecff;
-  /* Opaque colour used by the retry mask; both game surfaces use this scene. */
-  --flappy-mask-bg: #1b0f2e;
   pointer-events: auto;
   outline: none;
   user-select: none;
@@ -238,20 +244,18 @@ html.light-mode .loader-timer-hud-shape {
 .flappy-world {
   position: relative;
   flex: none;
+  /* Width/height are set to the exact playfield content; the one-pixel
+     outline sits outside that box instead of cropping the bottom message. */
+  box-sizing: content-box;
 }
 
-/* In the loading overlay the game sits on a frosted-glass backdrop over the
-   live page: dark, quite transparent, and only slightly blurred. The backdrop
-   also takes the click outside the card so the popup can be dismissed. */
+/* In the loading overlay the game layer is only a click target over the live
+   page; it must not tint or blur the browser background. The playfield keeps
+   its own translucent plate so the ASCII stays readable. */
 .flappy-loader {
   pointer-events: auto;
   cursor: default;
-  /* The start/retry art needs an opaque-enough plate of its own, or pipes show
-     through the letters while the game is being played. */
-  --flappy-mask-bg: rgba(12, 8, 22, 0.86);
-  background: rgba(8, 5, 15, 0.3);
-  -webkit-backdrop-filter: blur(7px) saturate(115%);
-  backdrop-filter: blur(7px) saturate(115%);
+  background: transparent;
 }
 .flappy-loader .flappy-world {
   pointer-events: auto;
@@ -262,14 +266,17 @@ html.light-mode .loader-timer-hud-shape {
   box-shadow: 0 24px 62px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.09);
   overflow: hidden;
 }
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .flappy-loader { background: rgba(8, 5, 15, 0.62); }
+/* Chromebook-class devices get the smaller playfield and no large shadows. */
+.flappy-loader.flappy-low-power {
+  background: transparent;
 }
-html.performance-mode .flappy-loader,
-html.performance-mode-lite .flappy-loader {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  background: rgba(8, 5, 15, 0.62);
+.flappy-loader.flappy-low-power .flappy-world {
+  box-shadow: none;
+  border-color: rgba(255, 255, 255, 0.14);
+}
+.flappy-loader.flappy-low-power,
+.flappy-loader.flappy-low-power * {
+  text-shadow: none;
 }
 /* The playfield sits below the reserved score band; clipping keeps pipes out
    of that band and off the HUD. */
@@ -322,29 +329,29 @@ html.performance-mode-lite .flappy-loader {
 .flappy-hud pre {
   font-size: 0.72em;
 }
+/* The action band is a sibling below the playfield, so the messages never
+   cover pipes or the bird and need no opaque mask behind their letters. */
+.flappy-messages {
+  position: absolute;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* One band height, shared by both messages and by the JS layout math. */
+  font-size: 0.8em;
+  text-align: center;
+  pointer-events: none;
+  z-index: 3;
+}
 .flappy-start,
 .flappy-retry {
   position: absolute;
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
+  line-height: 1.15;
   text-align: center;
   pointer-events: none;
-  z-index: 3;
-}
-/* Both centre messages get the same two-cell opaque pixel buffer so pipes
-   and the bird cannot show through the art. The text animates separately, so
-   the mask itself never fades or blinks. */
-.flappy-world .flappy-start,
-.flappy-world .flappy-retry {
-  background: var(--flappy-mask-bg, #1b0f2e);
-  box-shadow: 0 0 0 var(--flappy-mask-spread, 20px) var(--flappy-mask-bg, #1b0f2e);
-}
-.flappy-world .flappy-start {
-  font-size: 0.78em;
-}
-.flappy-world .flappy-retry {
-  font-size: 0.82em;
 }
 .flappy-start-text {
   animation: flappyStartFadeIn 0.35s ease both;
@@ -361,13 +368,20 @@ html.performance-mode-lite .flappy-loader {
   56%, 100% { opacity: 0.12; }
 }
 
-/* The proxy game tab opened from the chrome. */
+/* The proxy game tab opened from the chrome. The page background shows through
+   around the playfield; only the game scene itself is a darker plate. */
 .proxy-game-tab {
   position: absolute;
   inset: 0;
   display: none;
-  background: #1b0f2e;
+  background: transparent;
   overflow: hidden;
 }
 .proxy-game-tab.active { display: block; }
 .proxy-game-tab .flappy { color: #f3ebff; }
+.proxy-game-tab .flappy-world {
+  background: rgba(13, 9, 25, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 14px;
+  overflow: hidden;
+}

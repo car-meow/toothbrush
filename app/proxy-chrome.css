@@ -143,6 +143,12 @@ body.home-screen #proxy-chrome #btn-adblock > * {
   position: relative;
   z-index: 1;
 }
+/* The suggestion panel is the one child of the home search form that must
+   escape the form's flow and sit below it. */
+body.home-screen #proxy-chrome #proxy-url-form > .proxy-search-suggestions {
+  position: absolute;
+  z-index: 1200;
+}
 body.home-screen #proxy-chrome #proxy-url-form {
   border: 2.5px solid var(--accent-btn-border, rgba(255, 255, 255, 0.92)) !important;
 }
@@ -398,10 +404,13 @@ body.chrome-autohide #top-hover-zone {
   flex: 1;
   min-width: 0;
   height: 40px;
+  position: relative;
   display: flex;
   align-items: center;
   background: var(--proxy-url-bg);
-  border: 1.5px solid var(--proxy-border);
+  /* Same weight as the active New Tab border; only the colour changes on
+     focus, so the highlight never looks thinner than the tab outline. */
+  border: 2px solid var(--proxy-border);
   border-radius: 9999px;
   padding: 0 10px 0 6px;
   gap: 8px;
@@ -409,7 +418,121 @@ body.chrome-autohide #top-hover-zone {
   transition: border-color 0.16s ease;
 }
 
+/* The input is wrapped so the inline completion can be painted over it
+   without changing the input's value. The wrapper keeps the flex sizing the
+   bare input used to have. */
+#proxy-chrome .proxy-url-input-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+}
+#proxy-chrome .proxy-url-input-wrap #proxy-url-input {
+  width: 100%;
+}
+#proxy-chrome .proxy-url-inline {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  padding: 0 4px;
+  overflow: hidden;
+  box-sizing: border-box;
+  color: transparent;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: inherit;
+  line-height: normal;
+  letter-spacing: 0;
+  white-space: pre;
+  pointer-events: none;
+  user-select: none;
+}
+#proxy-chrome .proxy-url-inline[hidden] { display: none; }
+#proxy-chrome .proxy-url-inline-prefix { color: transparent; }
+#proxy-chrome .proxy-url-inline-tail {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--proxy-tab-active-outline) 28%, transparent);
+  color: var(--proxy-text);
+}
+@supports not (background: color-mix(in srgb, red 10%, transparent)) {
+  #proxy-chrome .proxy-url-inline-tail { background: var(--proxy-tab-hover); }
+}
+
+/* Search autocomplete is real-time; this panel hangs under the whole URL bar
+   and keeps each potential search on its own row. */
+#proxy-chrome .proxy-search-suggestions {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 1200;
+  max-height: min(330px, 52vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  box-sizing: border-box;
+  border: 1px solid var(--proxy-border);
+  border-radius: 11px;
+  background: var(--proxy-url-bg);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.46);
+}
+#proxy-chrome .proxy-search-suggestions[hidden] { display: none !important; }
+#proxy-chrome .proxy-search-suggestion {
+  width: 100%;
+  min-height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 9px !important;
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  border-radius: 7px !important;
+  background: transparent !important;
+  color: var(--proxy-text) !important;
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.25;
+  text-align: left;
+  text-shadow: none !important;
+  cursor: pointer;
+}
+#proxy-chrome .proxy-search-suggestion:hover,
+#proxy-chrome .proxy-search-suggestion.is-selected {
+  background: var(--proxy-tab-hover) !important;
+}
+#proxy-chrome .proxy-search-suggestion.is-exact {
+  color: var(--proxy-muted) !important;
+  font-style: italic;
+}
+#proxy-chrome .proxy-search-suggestion img {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  display: block;
+  opacity: 0.8;
+  filter: var(--proxy-icon-filter);
+}
+#proxy-chrome .proxy-search-suggestion-text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The DuckDuckGo mark is a full-colour PNG and keeps its own colours; the
+   generic world mark follows the chrome's icon filter like the other SVGs. */
+#proxy-chrome #ddg-badge.is-world img {
+  filter: var(--proxy-icon-filter) !important;
+  opacity: 0.9;
+}
+
 #proxy-chrome #proxy-url-form:focus-within {
+  border-width: 2px;
   border-color: var(--proxy-tab-active-outline);
 }
 
@@ -454,6 +577,10 @@ body.chrome-autohide #top-hover-zone {
   filter: var(--proxy-icon-filter) !important;
   transition: transform 0.15s ease, opacity 0.15s ease;
   opacity: 0.9;
+}
+/* The launcher's badge can also be the full-colour DuckDuckGo mark. */
+#proxy-chrome button#ddg-badge img[src$="ddg.png"] {
+  filter: none !important;
 }
 #proxy-chrome button#ddg-badge:hover img,
 #proxy-chrome button#ddg-badge:focus-visible img {
@@ -633,7 +760,7 @@ html.light-mode #proxy-chrome #btn-errors.is-new .proxy-error-icon {
   right: 12px;
   z-index: 1300;
   width: min(340px, calc(100vw - 24px));
-  max-height: min(58vh, 470px);
+  height: min(360px, 58vh);
   display: flex;
   flex-direction: column;
   background: var(--proxy-url-bg);
@@ -669,45 +796,173 @@ html.light-mode #proxy-chrome #btn-errors.is-new .proxy-error-icon {
   cursor: pointer;
 }
 #error-inbox-close:hover { color: var(--proxy-text); background: var(--proxy-tab-hover); }
-.error-inbox-list { overflow-y: auto; }
+.error-inbox-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
 .error-item { padding: 10px 12px; }
 .error-item + .error-item { border-top: 1px solid var(--proxy-border); }
 .error-msg {
-  margin: 0 0 8px;
+  margin: 0;
   font-size: 12px;
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
-.error-actions { display: flex; align-items: center; gap: 8px; }
-.error-dismiss {
-  font: inherit;
-  font-size: 11px;
-  font-weight: 600;
-  padding: 3px 10px;
-  border-radius: 8px;
+
+/* Fatal load popup --------------------------------------------------------
+   The inbox stays the regular error surface. Only a fatal page-load failure
+   also raises this compact bottom-center card: two copy lines with the X and
+   Reload icons together on the right. It slides in/out with a bezier,
+   cross-slides when a second fatal replaces it, fades only when Reload is
+   chosen, and its bottom line drains right-to-left over six seconds before
+   the same downward dismiss runs. */
+.proxy-fatal-popup {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  z-index: 1400;
+  display: flex;
+  flex-direction: column;
+  width: min(520px, calc(100vw - 28px));
+  box-sizing: border-box;
+  padding: 10px 10px 12px 12px;
+  border-radius: 12px;
   border: 1px solid var(--proxy-border);
-  background: var(--proxy-chrome-bg);
+  background: var(--proxy-url-bg);
   color: var(--proxy-text);
-  cursor: pointer;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.48);
+  font: 12px/1.35 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  overflow: hidden;
+  transform: translate(-50%, 24px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.38s ease, visibility 0s linear 0.5s;
 }
-.error-dismiss:hover { background: var(--proxy-tab-hover); }
-.error-diag {
+.proxy-fatal-popup.is-on {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translate(-50%, 0);
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.38s ease, visibility 0s;
+}
+.proxy-fatal-popup.is-dismissing {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate(-50%, calc(100% + 26px));
+  transition: transform 0.4s cubic-bezier(0.4, 0, 1, 1), opacity 0.3s ease, visibility 0s linear 0.4s;
+}
+.proxy-fatal-popup.is-reloading {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate(-50%, 0);
+  transition: opacity 0.26s ease, visibility 0s linear 0.26s;
+}
+.proxy-fatal-popup.is-switching {
+  opacity: 0;
+  visibility: visible;
+  pointer-events: none;
+  transform: translate(-50%, 22px);
+  transition: transform 0.17s cubic-bezier(0.4, 0, 1, 1), opacity 0.16s ease, visibility 0s;
+}
+.proxy-fatal-popup.is-replacing {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease, visibility 0s;
+}
+.proxy-fatal-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.proxy-fatal-copy {
+  flex: 1;
+  min-width: 0;
+}
+.proxy-fatal-main {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.proxy-fatal-hint {
+  margin: 3px 0 0;
+  color: var(--proxy-muted);
+  font-size: 10.5px;
+  font-style: italic;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.proxy-fatal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  flex: none;
+  margin-left: auto;
+}
+.proxy-fatal-dismiss,
+.proxy-fatal-reload {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: transparent;
-  border: none;
-  padding: 3px;
-  border-radius: 8px;
+  width: 25px;
+  height: 25px;
+  padding: 0;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  border-radius: 6px;
   cursor: pointer;
-  opacity: 0.82;
+  color: var(--proxy-muted);
+  font: inherit;
 }
-.error-diag:hover { opacity: 1; background: var(--proxy-tab-hover); }
-.error-diag img {
-  width: 15px;
-  height: 15px;
+.proxy-fatal-dismiss {
+  font-size: 15px;
+  line-height: 1;
+}
+.proxy-fatal-reload img {
+  width: 16px;
+  height: 16px;
   display: block;
   filter: var(--proxy-icon-filter);
+}
+.proxy-fatal-dismiss:hover,
+.proxy-fatal-reload:hover {
+  color: var(--proxy-text);
+  background: var(--proxy-tab-hover) !important;
+}
+.proxy-fatal-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--proxy-tab-active-outline);
+  transform: scaleX(1);
+  transform-origin: left center;
+  pointer-events: none;
+}
+.proxy-fatal-popup.is-on .proxy-fatal-progress {
+  animation: proxyFatalDrain 6s linear forwards;
+}
+@keyframes proxyFatalDrain {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+html.light-mode .proxy-fatal-popup {
+  box-shadow: 0 18px 46px rgba(52, 33, 88, 0.28);
+}
+@media (prefers-reduced-motion: reduce) {
+  .proxy-fatal-popup,
+  .proxy-fatal-popup.is-on,
+  .proxy-fatal-popup.is-dismissing,
+  .proxy-fatal-popup.is-reloading,
+  .proxy-fatal-popup.is-switching,
+  .proxy-fatal-popup.is-replacing { transition-duration: 0.01ms; }
 }
 
 /* Dark grey, unclickable history buttons. */

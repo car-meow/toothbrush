@@ -1,20 +1,29 @@
 // Loading overlay for proxied pages.
 //
-// The page behind stays interactive: the overlay root is pointer-events: none
-// and only an open game takes input. The roll and elapsed-time tab appear as
-// soon as loading begins; a thin progress line crawls along the bottom edge.
-// When the frame finishes, the timer tab pauses, flashes, and slides up into
-// the top chrome. A load started from the URL bar (a typed search or URL)
-// opens the ASCII Flappy on its frosted backdrop without a click; clicking
-// outside the game (or pressing Escape) closes it and brings the loading UI
-// back. The game fades out and is destroyed when the page arrives.
+// The page behind stays interactive: the overlay root is pointer-events: none.
+// A thin progress line and the elapsed-time
+// rounded tab sit on the seam between the proxy toolbar and the page. The
+// tab shows only the elapsed time until the encouragement note appears, then
+// widens to fit it. When the frame finishes, the bar zooms to 100% while
+// fading, and the timer lingers for five seconds before sliding up behind the
+// HUD. The optional Flappy game is opened only by the caller's autoGame flag,
+// for search-bar, DuckDuckGo and bookmark loads; every other load gets just the
+// bar. It runs at a capped 30fps and uses a cheap backdrop on low-power devices.
 
-import { createAsciiFlappy } from './ascii-flappy.mjs';
+import { createAsciiFlappy } from './ascii-flappy.mjs?v=108';
 
 const NOTE_AFTER_SECONDS = 10;
+// Deliberate starts open the game immediately. A delayed open was skipped by
+// cache-fast bookmark loads, so bookmarks did not match a typed URL.
+const AUTO_GAME_DELAY_MS = 0;
+const TIMER_LINGER_MS = 3000;
 // Safety net if an animation event is missed; normal cleanup is event-driven.
-const FINISH_FALLBACK_MS = 8000;
-const AUTO_GAME_DELAY_MS = 120;
+const FINISH_FALLBACK_MS = 9000;
+// The bar finishes in two quick phases: current -> 90 with no fade (when it is
+// still below 90), then 90 -> 100 over a fixed fade. At 99% it uses the same
+// fixed fade, never a shorter one.
+const BAR_ZOOM_TO_90_MS = 160;
+const BAR_FADE_MS = 260;
 
 // The order in the original list is irregular (1, 2, 3, 5, 6, ...); this is
 // every phrase, counted up, so a random pick is uniform.
@@ -55,16 +64,20 @@ export function initProxyLoader(root) {
   const noop = { begin() {}, end() {}, hide() {}, isShowing() { return false; } };
   if (!root) return noop;
 
-  const center = root.querySelector('#loader-center');
   const timerHud = root.querySelector('#loader-timer-hud');
+  const shape = root.querySelector('.loader-timer-hud-shape');
+  const shapeSvg = root.querySelector('.loader-timer-hud-svg');
+  const shapePath = shapeSvg ? shapeSvg.querySelector('path') : null;
   const timerEl = root.querySelector('#loader-timer');
-  const progressFill = root.querySelector('#loader-progress-fill');
-  const rollEl = root.querySelector('#loader-roll');
   const noteEl = root.querySelector('#loader-note');
   const noteLeadEl = root.querySelector('#loader-note-lead');
   const notePhraseEl = root.querySelector('#loader-note-phrase');
+  const progressBar = root.querySelector('#loader-progress');
+  const progressFill = root.querySelector('#loader-progress-fill');
   const gameMount = root.querySelector('#loader-game');
-  if (!center || !timerHud || !timerEl || !progressFill || !noteEl || !noteLeadEl || !notePhraseEl || !gameMount) return noop;
+  if (!timerHud || !shape || !shapePath || !timerEl || !noteEl || !noteLeadEl || !notePhraseEl || !progressBar || !progressFill || !gameMount) {
+    return noop;
+  }
 
   let session = 0;
   let currentTab = null;
@@ -72,18 +85,119 @@ export function initProxyLoader(root) {
   let searchLoad = false;
   let shown = false;
   let leaving = false;
+  let finished = false;
+  let finishedTab = null;
   let clockTimer = null;
   let progressFrame = null;
   let progressStartedAt = 0;
+  let currentProgress = 0;
+  let barFinishFrame = null;
+  let lingerTimer = null;
   let finishAnimationListener = null;
-  let finishFadeListener = null;
   let finishFallbackTimer = null;
-  let game = null;
   let lastPhrase = -1;
-  // The auto-opened game is a one-shot per loading session: closing it must
-  // not make it pop back up on a resize, a tab switch, or a redirect.
+  let game = null;
   let autoGameUsed = false;
   let autoGameTimer = null;
+  let gameCloseTimer = null;
+
+  // ---- geometry ----------------------------------------------------------
+  // The timer tab's top edge must sit exactly on the chrome/page seam. The
+  // chrome height changes with tabs, the URL row and auto-hide, so measure it
+  // rather than hard-coding a top offset.
+  const chromeEl = document.getElementById('proxy-chrome');
+  const urlBarEl = document.getElementById('proxy-url-form');
+
+  function syncSeam() {
+    let seam = 0;
+    let gap = 10;
+    if (chromeEl) {
+      try { seam = Math.max(0, chromeEl.getBoundingClientRect().bottom || 0); } catch (e) {}
+    }
+    if (urlBarEl) {
+      try {
+        const barBottom = urlBarEl.getBoundingClientRect().bottom || 0;
+        gap = Math.max(0, seam - barBottom);
+      } catch (e) {}
+    }
+    document.documentElement.style.setProperty('--proxy-seam-y', Math.round(seam) + 'px');
+    // The progress track fills the chrome padding exactly. The 1px chrome
+    // border at the seam stays exposed as the timer tab's top border.
+    document.documentElement.style.setProperty('--proxy-url-gap', (Math.max(0, Math.round((gap - 1) * 100) / 100)) + 'px');
+  }
+
+  // Auto-hide moves the chrome with a transform, which does not resize it or
+  // fire ResizeObserver. Follow the moving bottom for the length of the chrome
+  // transition so the seam visuals never lag behind the HUD.
+  let seamFollowFrame = null;
+  function trackSeam() {
+    syncSeam();
+    if (seamFollowFrame !== null) cancelAnimationFrame(seamFollowFrame);
+    const stopAt = Date.now() + 420;
+    function follow() {
+      syncSeam();
+      if (Date.now() < stopAt) seamFollowFrame = requestAnimationFrame(follow);
+      else seamFollowFrame = null;
+    }
+    seamFollowFrame = requestAnimationFrame(follow);
+  }
+
+  // Draw a normal rounded rectangle, not a hanging trapezoid. The SVG viewBox
+  // is kept in pixels so every corner keeps the same radius when the note
+  // expands the tab; a stretched fixed artboard would smear the corners.
+  function updateTimerShape() {
+    if (!shape || !shapeSvg || !shapePath) return;
+    const w = Math.max(1, Math.round(shape.clientWidth || shape.offsetWidth || 1));
+    const h = Math.max(1, Math.round(shape.clientHeight || shape.offsetHeight || 1));
+    const x0 = 0.5;
+    const y0 = 0.5;
+    const x1 = w - 0.5;
+    const y1 = h - 0.5;
+    const radius = Math.min(9, Math.max(0, Math.min((x1 - x0) / 2, (y1 - y0) / 2)));
+    const sideTop = y0 + radius;
+    const sideBottom = y1 - radius;
+    const topRight = x1 - radius;
+    const topLeft = x0 + radius;
+    shapeSvg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+    shapePath.setAttribute('d', [
+      'M ' + topLeft + ' ' + y0,
+      'L ' + topRight + ' ' + y0,
+      'Q ' + x1 + ' ' + y0 + ' ' + x1 + ' ' + sideTop,
+      'L ' + x1 + ' ' + sideBottom,
+      'Q ' + x1 + ' ' + y1 + ' ' + topRight + ' ' + y1,
+      'L ' + topLeft + ' ' + y1,
+      'Q ' + x0 + ' ' + y1 + ' ' + x0 + ' ' + sideBottom,
+      'L ' + x0 + ' ' + sideTop,
+      'Q ' + x0 + ' ' + y0 + ' ' + topLeft + ' ' + y0,
+      'Z'
+    ].join(' '));
+  }
+
+  let shapeObserver = null;
+  let chromeObserver = null;
+  if (typeof ResizeObserver === 'function') {
+    try {
+      shapeObserver = new ResizeObserver(updateTimerShape);
+      shapeObserver.observe(shape);
+    } catch (e) { shapeObserver = null; }
+    if (chromeEl) {
+      try {
+        chromeObserver = new ResizeObserver(syncSeam);
+        chromeObserver.observe(chromeEl);
+      } catch (e) { chromeObserver = null; }
+    }
+  }
+  window.addEventListener('resize', trackSeam);
+  window.addEventListener('resize', updateTimerShape);
+  document.addEventListener('transitionend', function (event) {
+    if (event.target === chromeEl) trackSeam();
+  });
+  if (chromeEl) {
+    chromeEl.addEventListener('transitionstart', trackSeam);
+    chromeEl.addEventListener('transitioncancel', trackSeam);
+  }
+  syncSeam();
+  updateTimerShape();
 
   // ---- text --------------------------------------------------------------
   function pickPhrase() {
@@ -108,27 +222,40 @@ export function initProxyLoader(root) {
     if (!shown || leaving) return;
     const secs = secondsNow();
     timerEl.textContent = formatClock(secs);
-    if (secs >= NOTE_AFTER_SECONDS && noteEl.hidden && !game) {
-      showNote();
-    }
+    if (secs >= NOTE_AFTER_SECONDS && noteEl.hidden) showNote();
   }
 
+  function showNote() {
+    noteLeadEl.textContent = searchLoad
+      ? 'Loading is taking longer than normal.'
+      : 'Loading pages can take up to two minutes.';
+    notePhraseEl.textContent = pickPhrase();
+    notePhraseEl.classList.remove('is-fading-in');
+    noteEl.hidden = false;
+    void notePhraseEl.offsetWidth;
+    notePhraseEl.classList.add('is-fading-in');
+    // The note changes the tab's max-content width; let the observer/shape
+    // update after the browser has laid it out.
+    requestAnimationFrame(updateTimerShape);
+  }
+
+  // ---- progress ----------------------------------------------------------
   // A load has no real percentage, so the line follows a monotonic easing
   // curve toward (but never onto) the end. It keeps moving even after a long
-  // load; only end() snaps it to 100%. Frame updates avoid a width transition
-  // that would lag behind and make the fill look stopped late in a load.
+  // load; only end() hands it to the finish animation.
   function progressTick() {
     progressFrame = null;
     if (!shown || leaving) return;
     const elapsed = (Date.now() - progressStartedAt) / 1000;
-    const pct = Math.min(99.9, 99.9 * (1 - Math.exp(-elapsed / 18)));
-    progressFill.style.width = pct.toFixed(3) + '%';
+    currentProgress = Math.min(99.9, 99.9 * (1 - Math.exp(-elapsed / 18)));
+    progressFill.style.width = currentProgress.toFixed(3) + '%';
     progressFrame = requestAnimationFrame(progressTick);
   }
 
   function startProgress() {
     stopProgress();
     progressStartedAt = Date.now();
+    currentProgress = 0;
     progressFill.style.width = '0%';
     progressFrame = requestAnimationFrame(progressTick);
   }
@@ -138,46 +265,86 @@ export function initProxyLoader(root) {
     progressFrame = null;
   }
 
+  function stopBarFinish() {
+    if (barFinishFrame !== null) cancelAnimationFrame(barFinishFrame);
+    barFinishFrame = null;
+  }
+
+  function easeOutCubic(t) {
+    return 1 - Math.pow(1 - t, 3);
+  }
+
+  // Fast completion: if below 90%, race there first; then move 90 -> 100 over
+  // one fixed fade. Starting above 90% goes straight to that same fade, so a
+  // 99% load never gets a shortened fade.
+  function finishBar(mySession) {
+    stopBarFinish();
+    const start = Math.max(0, Math.min(100, currentProgress || 0));
+    const toNinety = start < 90;
+    const fadeStart = toNinety ? BAR_ZOOM_TO_90_MS : 0;
+    const total = fadeStart + BAR_FADE_MS;
+    const beganAt = Date.now();
+
+    function tick() {
+      barFinishFrame = null;
+      if (session !== mySession) return;
+      const elapsed = Date.now() - beganAt;
+      let pct;
+      let opacity;
+      if (toNinety && elapsed < fadeStart) {
+        pct = start + (90 - start) * easeOutCubic(elapsed / fadeStart);
+        opacity = 1;
+      } else {
+        const f = Math.min(1, (elapsed - fadeStart) / BAR_FADE_MS);
+        const from = toNinety ? 90 : start;
+        pct = from + (100 - from) * easeOutCubic(f);
+        opacity = 1 - f;
+      }
+      currentProgress = pct;
+      progressFill.style.width = pct.toFixed(3) + '%';
+      progressBar.style.opacity = String(opacity);
+      if (elapsed < total) {
+        barFinishFrame = requestAnimationFrame(tick);
+      } else {
+        progressFill.style.width = '100%';
+        progressBar.style.opacity = '0';
+        progressBar.style.visibility = 'hidden';
+      }
+    }
+    barFinishFrame = requestAnimationFrame(tick);
+  }
+
+  // ---- finish plumbing ---------------------------------------------------
   function clearFinishListeners() {
     if (finishAnimationListener) {
       timerHud.removeEventListener('animationend', finishAnimationListener);
     }
-    if (finishFadeListener) {
-      root.removeEventListener('transitionend', finishFadeListener);
-    }
     finishAnimationListener = null;
-    finishFadeListener = null;
   }
 
-  function showNote() {
-    const lead = searchLoad
-      ? 'Loading is taking longer than normal.'
-      : 'Loading pages can take up to two minutes.';
-    noteLeadEl.textContent = lead;
-    notePhraseEl.textContent = pickPhrase();
-    notePhraseEl.classList.remove('is-fading-in');
-    noteEl.hidden = false;
-    void notePhraseEl.offsetWidth;
-    notePhraseEl.classList.add('is-fading-in');
+  function clearTimers() {
+    if (clockTimer) clearInterval(clockTimer);
+    clockTimer = null;
+    stopProgress();
+    stopBarFinish();
+    if (lingerTimer) clearTimeout(lingerTimer);
+    lingerTimer = null;
+    if (finishFallbackTimer) clearTimeout(finishFallbackTimer);
+    finishFallbackTimer = null;
   }
 
-  // The roll and encouragement are the loading state. The game covers them
-  // while it is open; dismissing it restores that state in the center. The
-  // timer tab lives at the top independently and never gets covered.
-  function restoreLoaderUi() {
-    if (!shown || leaving || game) return;
-    rollEl.style.display = '';
-    if (!notePhraseEl.textContent) {
-      showNote();
-    } else {
-      noteEl.hidden = false;
-      notePhraseEl.classList.remove('is-fading-in');
-      void notePhraseEl.offsetWidth;
-      notePhraseEl.classList.add('is-fading-in');
+  // ---- optional loading game ---------------------------------------------
+  function detectLowPower() {
+    try {
+      const ua = String(navigator.userAgent || '');
+      const cores = Number(navigator.hardwareConcurrency) || 8;
+      const memory = Number(navigator.deviceMemory) || 8;
+      return /CrOS/i.test(ua) || cores <= 4 || memory <= 4;
+    } catch (e) {
+      return false;
     }
   }
 
-  // ---- game --------------------------------------------------------------
   function cancelAutoGame() {
     if (autoGameTimer) {
       clearTimeout(autoGameTimer);
@@ -187,30 +354,30 @@ export function initProxyLoader(root) {
 
   function openGame() {
     if (!shown || leaving || game) return;
-    noteEl.hidden = true;
-    notePhraseEl.classList.remove('is-fading-in');
-    rollEl.style.display = 'none';
     gameMount.classList.remove('is-leaving');
     gameMount.classList.add('on');
     game = createAsciiFlappy(gameMount, {
       mode: 'loading',
+      fps: 30,
+      lowPower: detectLowPower(),
       isActive: () => !!game && shown && !leaving,
       onOutsidePress: () => closeGame(false),
       onEscape: () => closeGame(false)
     });
-    // Let Space/arrow keys control the game immediately; clicking the URL bar
-    // or any other UI control moves focus back out to that control.
     if (game && game.root && game.root.focus) {
       try { game.root.focus({ preventScroll: true }); } catch (e) {}
     }
   }
 
-  // A load started from the URL bar opens the game on its own. The short delay
-  // keeps a cache-fast load from flashing the card for a single frame.
   function scheduleAutoGame() {
     if (autoGameUsed || autoGameTimer || !shown || leaving) return;
+    if (AUTO_GAME_DELAY_MS <= 0) {
+      autoGameUsed = true;
+      openGame();
+      return;
+    }
     const mySession = session;
-    autoGameTimer = setTimeout(() => {
+    autoGameTimer = setTimeout(function () {
       autoGameTimer = null;
       if (session !== mySession || !shown || leaving || game) return;
       autoGameUsed = true;
@@ -221,20 +388,23 @@ export function initProxyLoader(root) {
   function closeGame(immediate) {
     const current = game;
     game = null;
-    if (!current) return;
+    if (gameCloseTimer) {
+      clearTimeout(gameCloseTimer);
+      gameCloseTimer = null;
+    }
     if (immediate) {
-      current.destroy();
+      if (current) current.destroy();
       gameMount.classList.remove('on', 'is-leaving');
-      restoreLoaderUi();
       return;
     }
+    if (!current) return;
     const mySession = session;
     gameMount.classList.add('is-leaving');
-    setTimeout(() => {
+    gameCloseTimer = setTimeout(function () {
+      gameCloseTimer = null;
+      if (session !== mySession || game) return;
       current.destroy();
-      if (session !== mySession) return;
       gameMount.classList.remove('on', 'is-leaving');
-      restoreLoaderUi();
     }, 340);
   }
 
@@ -242,27 +412,26 @@ export function initProxyLoader(root) {
   function show() {
     if (shown || leaving) return;
     shown = true;
-    root.classList.remove('is-fading');
     root.classList.add('on');
     root.setAttribute('aria-hidden', 'false');
-    center.classList.remove('is-loaded');
     timerHud.classList.remove('is-finishing', 'is-leaving');
-    rollEl.style.display = '';
     noteEl.hidden = true;
+    noteLeadEl.textContent = '';
     notePhraseEl.textContent = '';
     notePhraseEl.classList.remove('is-fading-in');
+    progressBar.style.opacity = '1';
+    progressBar.style.visibility = '';
+    progressFill.style.width = '0%';
+    currentProgress = 0;
     updateClock();
     startProgress();
     if (clockTimer) clearInterval(clockTimer);
     clockTimer = setInterval(updateClock, 250);
-  }
-
-  function clearTimers() {
-    if (clockTimer) clearInterval(clockTimer);
-    clockTimer = null;
-    stopProgress();
-    if (finishFallbackTimer) clearTimeout(finishFallbackTimer);
-    finishFallbackTimer = null;
+    syncSeam();
+    requestAnimationFrame(function () {
+      syncSeam();
+      updateTimerShape();
+    });
   }
 
   function reset() {
@@ -274,17 +443,23 @@ export function initProxyLoader(root) {
     leaving = false;
     currentTab = null;
     autoGameUsed = false;
-    root.classList.remove('on', 'is-fading');
+    root.classList.remove('on');
     root.setAttribute('aria-hidden', 'true');
-    center.classList.remove('is-loaded');
+    timerEl.textContent = '0:00';
+    // Keep .is-leaving through the root's short fade. Removing it here would
+    // snap the HUD back to its resting place for one frame while the overlay
+    // fades, which is the split-second reappearance after a completed load.
+    timerHud.classList.remove('is-finishing');
     noteEl.hidden = true;
+    noteLeadEl.textContent = '';
     notePhraseEl.textContent = '';
     notePhraseEl.classList.remove('is-fading-in');
-    timerEl.textContent = '0:00';
-    timerHud.classList.remove('is-finishing', 'is-leaving');
     progressFill.style.width = '0%';
-    rollEl.style.display = '';
+    progressBar.style.opacity = '1';
+    progressBar.style.visibility = '';
+    currentProgress = 0;
     gameMount.classList.remove('on', 'is-leaving');
+    requestAnimationFrame(updateTimerShape);
   }
 
   function begin(opts) {
@@ -292,24 +467,38 @@ export function initProxyLoader(root) {
     const at = opts && opts.startedAt ? opts.startedAt : Date.now();
     // A redirect or a tab switch reports the same load again and must keep the
     // running session. An explicit navigation is a new load: restart so the
-    // timer and the one-shot auto game are fresh even if the old page is still
-    // spinning in this tab.
+    // timer, bar and optional one-shot game are fresh even if the old page is
+    // still spinning in this tab.
     const restart = !!(opts && opts.restart);
+    // A duplicate, non-restart report for a load that already finished must
+    // not bring the finished timer tab back, including after its exit has
+    // reset the visual tree. A genuinely new load passes restart:true.
+    if (!restart && finished && tabId === finishedTab) return;
+    if (!restart && shown && leaving && tabId === currentTab) return;
     if (!restart && shown && !leaving && tabId === currentTab) {
       // A redirect can report an earlier timestamp; never let the visible
       // elapsed time jump backwards while the bar keeps moving forward.
       startedAt = Math.min(startedAt, at);
       searchLoad = !!(opts && opts.search);
+      // A follow-up load that did not come from the search bar, DDG, or a
+      // bookmark (a link, history, reload, or tab switch) must not keep the
+      // loading game from the earlier deliberate start.
+      if (!(opts && opts.autoGame)) {
+        cancelAutoGame();
+        closeGame(false);
+      }
       updateClock();
       return;
     }
     ++session;
+    finished = false;
+    finishedTab = null;
     reset();
     currentTab = tabId;
     startedAt = at;
     searchLoad = !!(opts && opts.search);
-    // No start delay: the roll, timer tab, and loading state are useful the
-    // moment a frame starts loading, not only after a fast page has finished.
+    // No start delay: the timer, bar, and loading state are useful the moment
+    // a frame starts loading, not only after a fast page has finished.
     show();
     if (opts && opts.autoGame) scheduleAutoGame();
   }
@@ -326,45 +515,32 @@ export function initProxyLoader(root) {
     clearFinishListeners();
     cancelAutoGame();
     leaving = true;
-    const secs = secondsNow();
-    timerEl.textContent = formatClock(secs);
-    noteEl.hidden = true;
-    notePhraseEl.classList.remove('is-fading-in');
-    // The line snaps to the end while the game and roll fade. The tab's CSS
-    // animation pauses, flashes the final time, then slides up; the events
-    // below chain the root fade to the actual animation ends.
-    progressFill.style.width = '100%';
+    finished = true;
+    finishedTab = currentTab;
+    timerEl.textContent = formatClock(secondsNow());
+    // The bar races to 100 and fades; the timer is independent and lingers.
+    finishBar(mySession);
     closeGame(false);
-    center.classList.add('is-loaded');
     timerHud.classList.add('is-finishing');
+
+    lingerTimer = setTimeout(function () {
+      lingerTimer = null;
+      if (session !== mySession) return;
+      timerHud.classList.remove('is-finishing');
+      timerHud.classList.add('is-leaving');
+    }, TIMER_LINGER_MS);
+
     finishAnimationListener = function (event) {
+      if (event.animationName !== 'loaderHudExit') return;
       if (session !== mySession) {
         clearFinishListeners();
         return;
       }
-      if (event.animationName === 'loaderTimeFlash') {
-        timerHud.classList.remove('is-finishing');
-        timerHud.classList.add('is-leaving');
-        return;
-      }
-      if (event.animationName !== 'loaderHudExit') return;
-      timerHud.removeEventListener('animationend', finishAnimationListener);
-      finishAnimationListener = null;
-      root.classList.add('is-fading');
-      root.setAttribute('aria-hidden', 'true');
-      finishFadeListener = function (e) {
-        if (e.target !== root || e.propertyName !== 'opacity') return;
-        if (session !== mySession) {
-          clearFinishListeners();
-          return;
-        }
-        clearFinishListeners();
-        reset();
-      };
-      root.addEventListener('transitionend', finishFadeListener);
+      clearFinishListeners();
+      reset();
     };
     timerHud.addEventListener('animationend', finishAnimationListener);
-    finishFallbackTimer = setTimeout(() => {
+    finishFallbackTimer = setTimeout(function () {
       finishFallbackTimer = null;
       if (session !== mySession) return;
       clearFinishListeners();
@@ -374,6 +550,9 @@ export function initProxyLoader(root) {
 
   function hide() {
     session++;
+    // Keep the finished marker across a manual hide too: a late duplicate load
+    // report must not raise the timer tab after it has been tucked away. Every
+    // genuinely new load starts through begin({ restart: true }).
     reset();
   }
 

@@ -5,9 +5,9 @@
 <meta charset="UTF-8">
 <meta name="color-scheme" content="light dark">
 <title>New Tab</title>
-<link rel="stylesheet" href="style.css?v=96">
+<link rel="stylesheet" href="style.css?v=108">
 <link rel="stylesheet" href="home-widgets.css?v=11">
-<link rel="stylesheet" href="app/proxy-chrome.css?v=75">
+<link rel="stylesheet" href="app/proxy-chrome.css?v=108">
     <script src="bgm-manager.js?v=66"></script>
     <script src="nexus-transition.js?v=1"></script>
     <script>
@@ -188,7 +188,7 @@ body.chrome-autohide .online-users-bubble {
     </div>
 </div>
 <canvas id="ascii-bg-canvas" aria-hidden="true"></canvas>
-<div id="page-fade-overlay" class="is-loading"><div class="nexus-transition-content"><img src="Assets/loadingRoll.gif" alt=""><span class="nexus-transition-label">loading Home...</span></div></div>
+<div id="page-fade-overlay" class="is-loading"><div class="nexus-transition-content"><span class="nexus-transition-label">loading Home...</span></div></div>
 <div class="online-users-bubble" role="status" aria-live="polite" aria-label="Active Nexus users"><span id="online-users-count">—</span>&nbsp;online</div>
 
 <video class="home-bg-video" id="home-bg-video" autoplay muted loop playsinline preload="none" aria-hidden="true"></video>
@@ -580,14 +580,24 @@ body.chrome-autohide .online-users-bubble {
 <script src="home-widgets.js?v=9" defer></script>
 <script type="module">
     import { initAsciiEffect } from './app/ascii-effect.mjs';
+    import { initSearchAutocomplete } from './app/search-autocomplete.mjs?v=108';
 
     const ADBLOCK_KEY = 'nexus-proxy-adblock';
     const urlForm = document.getElementById('proxy-url-form');
     const urlInput = document.getElementById('proxy-url-input');
     const adblockBtn = document.getElementById('btn-adblock');
     const chromeEl = document.getElementById('proxy-chrome');
+    const searchAutocomplete = initSearchAutocomplete({
+        form: urlForm,
+        input: urlInput,
+        iconImg: document.querySelector('#ddg-badge img'),
+        // Search state keeps the DuckDuckGo mark on both bars; a typed URL is
+        // a world destination.
+        searchIconSrc: 'Assets/ddg.png',
+        urlIconSrc: 'Assets/World.svg'
+    });
 
-    function openProxyInNewTab(query) {
+    function openProxyInNewTab(query, opts = {}) {
         const win = window.open('about:blank', '_blank');
         if (!win) {
             if (window.nexusAlert) window.nexusAlert('Pop-up blocked! Please allow pop-ups to open the proxy.');
@@ -616,7 +626,7 @@ body.chrome-autohide .online-users-bubble {
         const base = window.location.href.substring(0, window.location.href.lastIndexOf('/') + 1);
         // Version the proxy entry so a device cannot keep an old prox.html
         // that still points at the pre-light-mode chrome stylesheet.
-        iframe.src = `${base}prox.html?v=77${query ? `&url=${encodeURIComponent(query)}` : ''}`;
+        iframe.src = `${base}prox.html?v=108${query ? `&url=${encodeURIComponent(query)}` : ''}${opts.autoGame ? '&flappy=1' : ''}`;
         win.document.body.appendChild(iframe);
 
         // If prox.html's module graph never runs (blocked or stalled before it
@@ -637,7 +647,7 @@ body.chrome-autohide .online-users-bubble {
                 // this fallback is not a second error surface.
                 const css = doc.createElement('link');
                 css.rel = 'stylesheet';
-                css.href = new URL('app/proxy-chrome.css?v=75', window.location.href).href;
+                css.href = new URL('app/proxy-chrome.css?v=108', window.location.href).href;
                 doc.head.appendChild(css);
                 const page = doc.createElement('div');
                 page.className = 'nexus-error-page';
@@ -671,8 +681,10 @@ body.chrome-autohide .online-users-bubble {
         e.preventDefault();
         const q = urlInput.value.trim();
         if (!q) return;
-        openProxyInNewTab(q);
+        // The launcher's search bar is a deliberate Flappy start.
+        openProxyInNewTab(q, { autoGame: true });
         urlInput.value = '';
+        if (searchAutocomplete) searchAutocomplete.refresh();
     });
 
     function syncAdblockUI() {

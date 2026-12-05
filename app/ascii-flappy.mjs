@@ -117,13 +117,24 @@ export function createAsciiFlappy(mount, options = {}) {
   const isActive = typeof options.isActive === 'function' ? options.isActive : () => true;
   // The loading overlay is a window over live UI; the game tab fills its tab.
   const loaderMode = options.mode === 'loading';
+  // 30fps is enough for ASCII and leaves headroom for the page load. The
+  // low-power path also drops the full-screen frosted backdrop and shrinks the
+  // playfield, which are the two costs that hurt Chromebook-class hardware.
+  const targetFps = Math.min(30, Math.max(24, Number(options.fps) || 30));
+  const lowPower = !!options.lowPower;
 
-  const COLS = 88;
-  const ROWS = 22;
+  const COLS = lowPower ? 72 : 88;
+  const ROWS = lowPower ? 18 : 22;
   // Reserved, empty band above the playfield for the score/high-score art.
   const HEADER_ROWS = 6;
+  // The start/retry art sits below the playfield, never over it. Both messages
+  // use the same six-row block so the playfield does not move when one swaps
+  // for the other or when both hide during a run.
+  const ACTION_TEXT_ROWS = 6;
+  const ACTION_FONT_EM = 0.8;
+  const ACTION_LINE_HEIGHT = 1.15;
   const FLAP_HOLD_MS = 200;
-  const FRAME_MS = 1000 / 30;
+  const FRAME_MS = 1000 / targetFps;
   const GRAVITY = 26;
   const JUMP = -8.6;
   const PIPE_SPEED = 11;
@@ -140,6 +151,7 @@ export function createAsciiFlappy(mount, options = {}) {
   root.setAttribute('role', 'application');
   root.setAttribute('aria-label', 'ASCII Flappy Bird');
   root.classList.toggle('flappy-loader', loaderMode);
+  root.classList.toggle('flappy-low-power', lowPower);
 
   const world = doc.createElement('div');
   world.className = 'flappy-world';
@@ -173,8 +185,15 @@ export function createAsciiFlappy(mount, options = {}) {
   retryText.textContent = RETRY_ART.join('\n');
   retryEl.appendChild(retryText);
 
-  field.append(pipesBox, birdEl, startEl, retryEl);
-  world.append(field, hud);
+  // The start/retry messages are a sibling of the playfield, so they need no
+  // opaque cover and no gap cut into the scene. They occupy their own band
+  // below the field, mirroring the score/high-score band above it.
+  const messagesEl = doc.createElement('div');
+  messagesEl.className = 'flappy-messages';
+  messagesEl.append(startEl, retryEl);
+
+  field.append(pipesBox, birdEl);
+  world.append(field, hud, messagesEl);
   root.appendChild(world);
   mount.appendChild(root);
 
@@ -317,17 +336,25 @@ export function createAsciiFlappy(mount, options = {}) {
     // page around it usable instead of covering the whole viewport.
     const maxW = loaderMode ? Math.max(240, Math.min(w - 40, 760)) : w;
     const maxH = loaderMode ? Math.min(Math.max(220, h - 200), 440) : h;
-    const fs = Math.max(5, Math.min(26, (maxW - 20) / (COLS * advanceRatio), (maxH - 20) / ((HEADER_ROWS + ROWS) * 1.15)));
+    // The action band is sized as part of the game, not as an overlay, so the
+    // font must shrink enough for the scene plus the message below it to fit.
+    const actionCells = ACTION_TEXT_ROWS * ACTION_FONT_EM;
+    const fs = Math.max(5, Math.min(26, (maxW - 20) / (COLS * advanceRatio), (maxH - 20) / ((HEADER_ROWS + ROWS + actionCells) * 1.15)));
     root.style.fontSize = fs.toFixed(2) + 'px';
     cellW = fs * advanceRatio;
     cellH = fs * 1.15;
     const width = (COLS * cellW).toFixed(2) + 'px';
+    const fieldTop = HEADER_ROWS * cellH;
+    const fieldHeight = ROWS * cellH;
+    const actionHeight = ACTION_TEXT_ROWS * fs * ACTION_FONT_EM * ACTION_LINE_HEIGHT;
     world.style.width = width;
-    world.style.height = ((HEADER_ROWS + ROWS) * cellH).toFixed(2) + 'px';
-    field.style.top = (HEADER_ROWS * cellH).toFixed(2) + 'px';
+    world.style.height = (fieldTop + fieldHeight + actionHeight).toFixed(2) + 'px';
+    field.style.top = fieldTop.toFixed(2) + 'px';
     field.style.width = width;
-    field.style.height = (ROWS * cellH).toFixed(2) + 'px';
-    root.style.setProperty('--flappy-mask-spread', (cellW * 2).toFixed(2) + 'px');
+    field.style.height = fieldHeight.toFixed(2) + 'px';
+    messagesEl.style.top = (fieldTop + fieldHeight).toFixed(2) + 'px';
+    messagesEl.style.width = width;
+    messagesEl.style.height = actionHeight.toFixed(2) + 'px';
     place();
   }
 

@@ -1,5 +1,5 @@
 // nexus-version: 4.50.0
-const CACHE_NAME = 'nexus-cache-v77';
+const CACHE_NAME = 'nexus-cache-v108';
 self.__NEXUS_BASE = new URL('./', self.location).pathname;
 
 // Proxy middleware & dual-engine (Scramjet + Ultraviolet) imports
@@ -10,13 +10,13 @@ importScripts(
     './app/proxy-escape.js',
     './app/probe.js',
     './app/proxy-errors.js',
-    './app/proxy-cache.js',
+    './app/proxy-cache.js?v=4',
     './app/proxy-priority.js',
-    './edu/core/controller.sw.js?v=8.8e29',
+    './edu/core/controller.sw.js?v=8.8e30',
     './app/modules/net/index.js',
     './app/modules/core/core.js',
     './app/settings.js',
-    './app/modules/core/s.js'
+    './app/modules/core/s.js?v=4'
 );
 
 // Single owner for the busy/error strings, shared with prox.html.
@@ -127,9 +127,10 @@ const ASSETS_TO_CACHE = [
     './media.html',
     './settings.html',
     './prox.html',
-    './prox.html?v=77',
+    './prox.html?v=108',
     './app/proxy-engine.mjs',
-    './app/proxy-chrome.css?v=75',
+    './app/proxy-chrome.css?v=108',
+    './app/search-autocomplete.mjs?v=108',
     './app/ascii-effect.mjs',
     './clSINGLEFILE.html',
     './stash-manifest.json',
@@ -145,10 +146,10 @@ const ASSETS_TO_CACHE = [
     './SpaceflightSimulator/TemplateData/favicon.ico',
     './style.css',
     './style.css?v=64',
-    './style.css?v=92',
-    './style.css?v=93',
-    './style.css?v=94',
-    './style.css?v=96',
+    './style.css?v=108',
+    './style.css?v=108',
+    './style.css?v=108',
+    './style.css?v=108',
     './style.css?v=68',
     './style.css?v=69',
     './style.css?v=70',
@@ -164,7 +165,7 @@ const ASSETS_TO_CACHE = [
     './app.js?v=78',
     './app.js?v=79',
     './app.js?v=80',
-    './app.js?v=86',
+    './app.js?v=108',
     './nexus-backup.js?v=3',
     './bgm-manager.js',
     './game-title-utils.js',
@@ -179,6 +180,7 @@ const ASSETS_TO_CACHE = [
     './Assets/Marked.svg',
     './Assets/Newtab.svg',
     './Assets/Refresh.svg',
+    './Assets/Reload.svg',
     './Assets/Search.svg',
     './Assets/Up.svg',
     './Assets/Romes.ttf',
@@ -203,6 +205,10 @@ const ASSETS_TO_CACHE = [
     './Assets/Game.svg',
     './Assets/New%20Chat.svg',
     './Assets/Proxy.svg',
+    './Assets/World.svg',
+    './Assets/WorldGood.svg',
+    './Assets/WorldBad.svg',
+    './Assets/Edit.svg',
     './Assets/Rename.svg',
     './Assets/Restore.svg',
     './Assets/Robot.svg',
@@ -279,28 +285,35 @@ function fetchWithDeadline(request, ms) {
 
 const PROXY_CORE_ASSETS = [
     './prox.html',
-    './prox.html?v=77',
+    './prox.html?v=108',
     './app/proxy-engine.mjs',
-    './app/proxy-inspect.js',
+    './app/proxy-inspect.js?v=108',
     './app/proxy-errors.js',
-    './app/proxy-loader.mjs?v=77',
-    './app/proxy-loader.css?v=77',
-    './app/ascii-flappy.mjs',
-    './app/proxy-chrome.css?v=75',
-    './app/diag.js',
-    './app/diag.css?v=75',
+    './app/proxy-errors.js?v=108',
+    './app/proxy-loader.mjs?v=108',
+    './app/proxy-loader.css?v=108',
+    './app/ascii-flappy.mjs?v=108',
+    './app/search-autocomplete.mjs?v=108',
+    './app/proxy-chrome.css?v=108',
+    './app/diag.js?v=108',
+    './app/diag.css?v=108',
     './app/ascii-effect.mjs',
     './Assets/Error.svg',
     './Assets/Diag.svg',
+    './Assets/Reload.svg',
     './Assets/nexus-game.svg',
     './Assets/MonospaceTypewriter.ttf',
-    './edu/res/rt.js?v=8',
-    './edu/res/rt.wasm?v=8',
-    './edu/core/controller.api.js?v=8.8e29',
-    './edu/core/controller.inject.js?v=8.8e29',
-    './app/modules/io/index.mjs?v=4',
+    './edu/res/rt.js?v=8.7',
+    './edu/res/rt.wasm?v=8.7',
+    './edu/core/controller.api.js?v=8.8e33',
+    './edu/core/controller.inject.js?v=8.8e33',
+    './app/modules/io/index.mjs?v=4.9',
     './Assets/loadingRoll.gif',
-    './Assets/Proxy.svg'
+    './Assets/Proxy.svg',
+    './Assets/World.svg',
+    './Assets/WorldGood.svg',
+    './Assets/WorldBad.svg',
+    './Assets/Edit.svg'
 ];
 
 // Install Event - Activate immediately without blocking on 100+ game assets.
@@ -326,7 +339,9 @@ self.addEventListener('activate', event => {
         caches.keys().then(cacheNames => {
             return Promise.all(
                 cacheNames.map(cache => {
-                    if (cache.startsWith('nexus-cache-') && cache !== CACHE_NAME) {
+                    if ((cache.startsWith('nexus-cache-') && cache !== CACHE_NAME) ||
+                        (cache.startsWith('nc-site-files-') && cache !== 'nc-site-files-v3') ||
+                        (cache.startsWith('nc-rw-') && cache !== 'nc-rw-2')) {
                         return caches.delete(cache);
                     }
                 })

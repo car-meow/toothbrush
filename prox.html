@@ -6,10 +6,10 @@
 <meta name="color-scheme" content="light dark">
 <title>New Tab</title>
 <link rel="icon" id="dynamic-favicon" type="image/png" href="Assets/newtab.png">
-<link rel="shortcut icon" type="image/png" href="Assets/newtab.png">
-<link rel="stylesheet" href="app/proxy-chrome.css?v=75">
-<link rel="stylesheet" href="app/diag.css?v=75">
-<link rel="stylesheet" href="app/proxy-loader.css?v=77">
+<link rel="shortcut icon" id="shortcut-favicon" type="image/png" href="Assets/newtab.png">
+<link rel="stylesheet" href="app/proxy-chrome.css?v=108">
+<link rel="stylesheet" href="app/diag.css?v=108">
+<link rel="stylesheet" href="app/proxy-loader.css?v=108">
 <script>
   (function () {
     try {
@@ -27,6 +27,9 @@
           : (themeQuery && !themeQuery.matches ? 'light' : 'dark');
         document.documentElement.classList.toggle('light-mode', theme === 'light');
         document.documentElement.setAttribute('data-resolved-theme', theme);
+        if (typeof window.__nexusSyncDocumentFavicon === 'function') {
+          try { window.__nexusSyncDocumentFavicon(); } catch (e) {}
+        }
       };
       applyTheme();
       if (themeQuery) {
@@ -38,24 +41,12 @@
       });
       window.__nexusApplyTheme = applyTheme;
     } catch (e) {}
-    try {
-      var mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
-      var iconEl = document.getElementById('dynamic-favicon');
-      var update = function (dark) {
-        if (iconEl) iconEl.href = dark ? 'Assets/newtabLight.png' : 'Assets/newtab.png';
-      };
-      if (mq) {
-        update(mq.matches);
-        if (mq.addEventListener) mq.addEventListener('change', function (e) { update(e.matches); });
-        else if (mq.addListener) mq.addListener(function (e) { update(e.matches); });
-      }
-    } catch (e) {}
   })();
 </script>
 <script src="app/probe.js"></script>
-<script src="app/proxy-errors.js"></script>
-<script src="app/proxy-inspect.js"></script>
-<script src="app/diag.js"></script>
+<script src="app/proxy-errors.js?v=108"></script>
+<script src="app/proxy-inspect.js?v=108"></script>
+<script src="app/diag.js?v=108"></script>
 <style>
   @font-face {
     font-family: 'Google Sans Flex';
@@ -141,47 +132,27 @@
     overflow: hidden;
   }
 
-  /* Loading screen matching Nexus #page-fade-overlay */
+  /* Boot cover only. It sits below the chrome and the seam loader, so the
+     top HUD, timer tab and progress bar stay visible from the first frame. */
   #page-fade-overlay {
     position: fixed;
     inset: 0;
-    z-index: 999999;
+    z-index: 30;
     display: none;
-    align-items: center;
-    justify-content: center;
     background: #050505;
     opacity: 1;
     pointer-events: none;
     transition: opacity .35s ease;
   }
   #page-fade-overlay.is-loading {
-    display: flex;
+    display: block;
     pointer-events: auto;
   }
   #page-fade-overlay.fade-out {
-    display: flex;
+    display: block;
     opacity: 0;
   }
-  .nexus-transition-content {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 14px;
-    color: #ffffff;
-    text-align: center;
-    font-size: clamp(17px, 2.5vw, 23px);
-    font-weight: 700;
-    text-shadow: 0 2px 8px #000000;
-  }
-  .nexus-transition-content img {
-    width: 64px;
-    height: 64px;
-    object-fit: contain;
-  }
-  /* The proxy boot screen follows the app theme instead of flashing black in
-     light mode. */
   html.light-mode #page-fade-overlay { background: #ede8f5; }
-  html.light-mode .nexus-transition-content { color: #140d24; text-shadow: 0 2px 10px rgba(255, 255, 255, 0.9); }
 
   /* ---- Viewport ---- */
   #proxy-viewport {
@@ -335,6 +306,64 @@
     text-overflow: ellipsis;
   }
 
+  .bookmark-edit {
+    position: absolute;
+    top: -4px;
+    left: 4px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: none;
+    background: var(--proxy-chrome-bg);
+    color: var(--text-color);
+    cursor: pointer;
+    opacity: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: opacity 0.15s ease;
+  }
+  .bookmark-edit img {
+    width: 11px;
+    height: 11px;
+    display: block;
+    filter: var(--proxy-icon-filter);
+  }
+  .bookmark-item:hover .bookmark-edit,
+  .bookmark-item:focus-within .bookmark-edit {
+    opacity: 0.9;
+  }
+
+  .bookmark-title-input {
+    width: 100%;
+    max-width: 110px;
+    height: 18px;
+    margin: 0;
+    padding: 0 2px;
+    border: 0;
+    outline: 0;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--text-color);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    text-align: center;
+    white-space: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
+  .bookmark-title-input::-webkit-scrollbar { display: none; }
+  /* Same highlight as the auto-complete suffix. It is removed on the first
+     keystroke, when the selected original title is replaced. */
+  .bookmark-title-input.is-highlighted {
+    background: color-mix(in srgb, var(--proxy-tab-active-outline) 28%, transparent);
+  }
+  @supports not (background: color-mix(in srgb, red 10%, transparent)) {
+    .bookmark-title-input.is-highlighted { background: var(--proxy-tab-hover); }
+  }
+
   .bookmark-remove {
     position: absolute;
     top: -4px;
@@ -362,9 +391,7 @@
 </style>
 </head>
 <body>
-  <div id="page-fade-overlay">
-    <div class="nexus-transition-content" id="boot-loading"><img src="Assets/loadingRoll.gif" alt=""><span class="nexus-transition-label">Loading Proxy...</span></div>
-  </div>
+  <div id="page-fade-overlay" aria-hidden="true"></div>
   <script>
     if (new URLSearchParams(location.search).has('url') || new URLSearchParams(location.search).has('q')) {
       document.getElementById('page-fade-overlay').classList.add('is-loading');
@@ -441,8 +468,9 @@
     </div>
   </main>
 
-  <!-- Error inbox: the only error surface in the proxy (app/proxy-errors.js,
-       app/proxy-chrome.css). The button is hidden while the inbox is empty. -->
+  <!-- Error inbox: the regular proxy error surface (app/proxy-errors.js,
+       app/proxy-chrome.css). Fatal load failures also open the bottom-center
+       fatal popup from the same owner. The button is hidden while empty. -->
   <div id="error-inbox" class="proxy-error-inbox" role="dialog" aria-label="Proxy errors" hidden>
     <div class="error-inbox-head">
       <span>Errors</span>
@@ -451,20 +479,28 @@
     <div id="error-inbox-list" class="error-inbox-list"></div>
   </div>
 
-  <!-- Non-blocking loading overlay + ASCII game (app/proxy-loader.mjs). -->
+  <!-- Non-blocking seam loading overlay (app/proxy-loader.mjs). -->
   <div id="proxy-loader" aria-hidden="true">
-    <!-- Hangs from the top edge; only the elapsed timer lives in it. -->
-    <div id="loader-timer-hud" aria-hidden="true">
-      <div class="loader-timer-hud-shape">
-        <span class="loader-timer" id="loader-timer">0:00</span>
+    <!-- Hangs from the chrome/page seam. The clip starts at the seam so the
+         rounded tab slides behind the HUD and disappears instead of fading;
+         the chrome's bottom border supplies the top edge instead of the SVG. -->
+    <div id="loader-timer-clip" aria-hidden="true">
+      <div id="loader-timer-hud" aria-hidden="true">
+        <div class="loader-timer-hud-shape">
+          <svg class="loader-timer-hud-svg" viewBox="0 0 120 22" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+            <path d="M 8.5 0.5 L 111.5 0.5 Q 119.5 0.5 119.5 8.5 L 119.5 13.5 Q 119.5 21.5 111.5 21.5 L 8.5 21.5 Q 0.5 21.5 0.5 13.5 L 0.5 8.5 Q 0.5 0.5 8.5 0.5 Z"></path>
+          </svg>
+          <div class="loader-timer-hud-content">
+            <span class="loader-timer" id="loader-timer">0:00</span>
+            <p class="loader-note" id="loader-note" hidden><span id="loader-note-phrase" class="loader-note-phrase"></span> <span id="loader-note-lead"></span></p>
+          </div>
+        </div>
       </div>
     </div>
-    <div id="loader-center">
-      <img class="loader-roll" id="loader-roll" src="Assets/loadingRoll.gif" alt="">
-      <p class="loader-note" id="loader-note" hidden><span id="loader-note-lead"></span> <span id="loader-note-phrase" class="loader-note-phrase"></span></p>
-    </div>
+    <!-- The optional game is mounted here; it is only opened for search,
+         DuckDuckGo and bookmark loads. -->
     <div id="loader-game"></div>
-    <!-- Solid progress line pinned to the bottom edge. -->
+    <!-- Solid progress line on the same chrome/page seam, above every surface. -->
     <div id="loader-progress" aria-hidden="true">
       <div id="loader-progress-fill"></div>
     </div>
@@ -484,10 +520,11 @@
 
 
   <script type="module">
-    import { NexusProxy, getSettings, saveSettings, decodeProxyFrameUrl, normalizeUrl } from './app/proxy-engine.mjs';
+    import { NexusProxy, getSettings, saveSettings, decodeProxyFrameUrl, normalizeUrl } from './app/proxy-engine.mjs?v=108';
     import { initAsciiEffect } from './app/ascii-effect.mjs';
-    import { initProxyLoader } from './app/proxy-loader.mjs?v=77';
-    import { createAsciiFlappy } from './app/ascii-flappy.mjs';
+    import { initProxyLoader } from './app/proxy-loader.mjs?v=108';
+    import { initSearchAutocomplete, recordVisit } from './app/search-autocomplete.mjs?v=108';
+    import { createAsciiFlappy } from './app/ascii-flappy.mjs?v=108';
 
     // Tells the launcher (the about:blank popup wrapper) that this module graph
     // loaded at all. If it never runs, the launcher shows its own error.
@@ -514,6 +551,16 @@
     const bookmarksGridEl = document.getElementById('bookmarks-grid');
     const urlForm = document.getElementById('proxy-url-form');
     const urlInput = document.getElementById('proxy-url-input');
+    let urlBarUserEdited = false;
+    const searchAutocomplete = initSearchAutocomplete({
+      form: urlForm,
+      input: urlInput,
+      iconImg: document.querySelector('#ddg-badge img'),
+      searchIconSrc: 'Assets/ddg.png',
+      urlIconSrc: 'Assets/World.svg',
+      urlGoodIconSrc: 'Assets/WorldGood.svg',
+      urlBadIconSrc: 'Assets/WorldBad.svg'
+    });
     const bookmarkBtn = document.getElementById('btn-bookmark');
     const bookmarkIconImg = document.getElementById('bookmark-icon-img');
     const adblockBtn = document.getElementById('btn-adblock');
@@ -546,12 +593,77 @@
       localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(list));
     }
 
+    function beginBookmarkTitleEdit(item, label, bookmark, index) {
+      if (!item || !label || item.querySelector('.bookmark-title-input')) return;
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'bookmark-title-input is-highlighted';
+      input.value = bookmark.title || bookmark.url || '';
+      input.autocomplete = 'off';
+      input.spellcheck = false;
+      input.setAttribute('aria-label', 'Bookmark title');
+      label.hidden = true;
+      label.after(input);
+
+      let finished = false;
+      const finish = save => {
+        if (finished) return;
+        finished = true;
+        if (save) {
+          const list = loadBookmarks();
+          if (list[index]) {
+            const next = input.value.trim();
+            list[index].title = next || list[index].url || bookmark.url || '';
+            saveBookmarks(list);
+          }
+        }
+        renderBookmarks();
+      };
+
+      input.addEventListener('input', () => {
+        // The selected original title is replaced by the first keystroke; from
+        // that point the name is ordinary edit text, not a highlighted match.
+        input.classList.remove('is-highlighted');
+        try { input.scrollLeft = input.scrollWidth; } catch (e) {}
+      });
+      input.addEventListener('keydown', event => {
+        event.stopPropagation();
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          finish(true);
+        } else if (event.key === 'Escape') {
+          event.preventDefault();
+          finish(false);
+        }
+      });
+      input.addEventListener('blur', () => finish(true));
+      input.addEventListener('click', event => event.stopPropagation());
+      input.addEventListener('pointerdown', event => event.stopPropagation());
+      input.focus();
+      input.select();
+    }
+
     function faviconForUrl(targetUrl) {
       try {
         const u = new URL(targetUrl);
         return 'https://www.google.com/s2/favicons?domain=' + encodeURIComponent(u.hostname) + '&sz=64';
       } catch {
         return 'Assets/Proxy.svg';
+      }
+    }
+
+    // The tab model can lag an SPA frame after history.pushState. Watchdog and
+    // retry decisions need the document that is actually showing right now.
+    function currentFrameUrl(tab) {
+      if (!tab || !tab.iframe) return '';
+      try {
+        const href = tab.iframe.contentWindow && tab.iframe.contentWindow.location.href;
+        if (!href || href === 'about:blank') return '';
+        // Proxied views decode back to the site URL; a direct http(s) document
+        // (or a transport error page) is already the live URL.
+        return decodeProxyFrameUrl(href) || (/^https?:\/\//i.test(href) ? href : '');
+      } catch {
+        return '';
       }
     }
 
@@ -576,6 +688,20 @@
         label.className = 'bookmark-label';
         label.textContent = bm.title || bm.url;
 
+        const edit = document.createElement('button');
+        edit.type = 'button';
+        edit.className = 'bookmark-edit';
+        edit.title = 'Rename bookmark';
+        edit.setAttribute('aria-label', 'Rename bookmark');
+        const editImg = document.createElement('img');
+        editImg.src = 'Assets/Edit.svg';
+        editImg.alt = '';
+        edit.appendChild(editImg);
+        edit.addEventListener('click', e => {
+          e.stopPropagation();
+          beginBookmarkTitleEdit(item, label, bm, idx);
+        });
+
         const rm = document.createElement('button');
         rm.className = 'bookmark-remove';
         rm.type = 'button';
@@ -590,8 +716,9 @@
           updateBookmarkIcon();
         });
 
-        item.addEventListener('click', () => navigateActiveTab(bm.url));
-        item.append(img, label, rm);
+        // Opening a saved bookmark is one of the three deliberate game starts.
+        item.addEventListener('click', () => navigateActiveTab(bm.url, { autoGame: true }));
+        item.append(edit, img, label, rm);
         bookmarksGridEl.appendChild(item);
       });
     }
@@ -603,6 +730,48 @@
 
     function getActiveTab() {
       return tabs.find(t => t.id === activeTabId) || null;
+    }
+
+    // ---- internal page activity -------------------------------------------
+    // A proxied single-page app can change screens without a full iframe load.
+    // Watch its history moves so the proxy tab keeps loadingRoll on its favicon
+    // until the app settles. Never wrap fetch/XMLHttpRequest here: Scramjet
+    // installs its transport hooks on those very properties during startup, and
+    // an early wrapper makes page API calls bypass the Wisp transport.
+    function attachFrameActivity(tab, iframe) {
+      try {
+        const cw = iframe.contentWindow;
+        if (!cw || cw.__nexusActivityBound) return;
+        cw.__nexusActivityBound = true;
+        let holdTimer = null;
+        let lastBusy = null;
+
+        const post = (busy) => {
+          if (busy === lastBusy) return;
+          lastBusy = busy;
+          try { cw.parent.postMessage({ type: 'nexus:frame-activity', busy: !!busy }, '*'); } catch (e) {}
+        };
+        const hold = (ms) => {
+          post(true);
+          if (holdTimer) { try { cw.clearTimeout(holdTimer); } catch (e) {} }
+          holdTimer = cw.setTimeout(() => { holdTimer = null; post(false); }, ms);
+        };
+
+        try {
+          for (const name of ['pushState', 'replaceState']) {
+            const original = cw.history && cw.history[name];
+            if (typeof original !== 'function') continue;
+            cw.history[name] = function (...args) {
+              const result = original.apply(this, args);
+              hold(650);
+              return result;
+            };
+          }
+        } catch (e) {}
+        try { cw.addEventListener('popstate', () => hold(650)); } catch (e) {}
+        try { cw.addEventListener('hashchange', () => hold(650)); } catch (e) {}
+        post(false);
+      } catch (e) {}
     }
 
     // ---- history -----------------------------------------------------------
@@ -649,7 +818,7 @@
 
     // One owner for the refresh state. A reload ends on its iframe load, or
     // after a generous failure deadline so a hung frame cannot spin forever.
-    const RELOAD_TIMEOUT_MS = 120000;
+    const RELOAD_TIMEOUT_MS = 30000;
 
     function finishReload(tab) {
       if (!tab) return;
@@ -664,10 +833,14 @@
 
     function beginReload(tab) {
       if (!tab) return;
-      stopNavWatchdog();
+      if (tab.id === activeTabId) stopNavWatchdog();
       if (tab.reloadTimer) clearTimeout(tab.reloadTimer);
       tab.reloading = true;
+      tab.visitCounted = false;
+      tab.awaitingLoad = true;
+      setTabLoadState(tab, '');
       tab.isLoading = true;
+      tab.internalLoading = false;
       tab.pendingNav = true;
       tab.historyMode = 'push';
       tab.loadStartedAt = Date.now();
@@ -681,14 +854,26 @@
 
     function failReload(tab, message) {
       if (!tab) return;
+      setTabLoadState(tab, 'bad');
+      tab.awaitingLoad = false;
+      // A link that reached the blank/error document still has its captured
+      // destination; keep it as Reload's retry target instead of the old URL.
+      const retryTarget = tab.failedTarget || tab.pendingTarget || '';
+      tab.pendingTarget = '';
+      if (retryTarget) tab.failedTarget = retryTarget;
       finishReload(tab);
       tab.isLoading = false;
+      tab.internalLoading = false;
       tab.pendingNav = false;
       renderTabs();
       if (tab.id === activeTabId) {
         proxyLoader.hide();
-        showProxyError(message);
+        // A failed reload has no load commit to resolve a pending guard.
+        stopVisibilityGuard();
       }
+      // A failed refresh is a fatal load failure. The popup carries the failing
+      // tab id, so Reload can switch to it even from another tab.
+      showProxyError(message, { fatal: true, tabId: tab.id });
     }
 
     function goHistory(delta) {
@@ -701,12 +886,84 @@
       navigateActiveTab(tab.history[next], { history: 'none' });
     }
 
+    // The URL bar is one owner for tab changes, resolved URLs, and instant
+    // submitted text. Every write refreshes the autocomplete icon/ghost state
+    // so a programmatic URL cannot leave a World icon on a pending search.
+    function setUrlBarValue(value) {
+      const next = String(value == null ? '' : value);
+      urlBarUserEdited = false;
+      if (urlInput.value !== next) urlInput.value = next;
+      if (searchAutocomplete) {
+        syncPageIcon(getActiveTab());
+        searchAutocomplete.refresh();
+      }
+    }
+
+    // The good/bad world mark is page state, not text state. It only applies
+    // when the bar still contains the URL that actually loaded; typing another
+    // address falls back to the neutral pending World.svg.
+    function syncPageIcon(tab = getActiveTab()) {
+      if (!searchAutocomplete) return;
+      if (!tab || tab.game || !tab.url) {
+        searchAutocomplete.setPageState('', '');
+      } else {
+        searchAutocomplete.setPageState(tab.loadState || '', tab.url);
+      }
+    }
+
+    function setTabLoadState(tab, state) {
+      if (!tab) return;
+      tab.loadState = state === 'good' || state === 'bad' ? state : '';
+      if (tab.id === activeTabId) syncPageIcon(tab);
+    }
+
+    urlInput.addEventListener('input', () => {
+      urlBarUserEdited = true;
+    });
+
+    // Count one committed navigation per tab, whether it came from the URL
+    // bar, a link inside the page, history, or a reload. The iframe load and
+    // the resolved top-level navigation can both report the same commit.
+    function recordTabVisit(tab, value) {
+      if (!tab || tab.visitCounted || !value) return;
+      if (recordVisit(value)) tab.visitCounted = true;
+    }
+
+    function sameNavPage(left, right) {
+      if (!left || !right) return false;
+      if (left === right) return true;
+      try {
+        const a = new URL(left);
+        const b = new URL(right);
+        if (a.origin !== b.origin || a.pathname !== b.pathname) return false;
+        const hasQuery = a.searchParams.has('q') || b.searchParams.has('q');
+        if (hasQuery) {
+          const aq = a.searchParams.get('q') || '';
+          const bq = b.searchParams.get('q') || '';
+          return !!aq && aq === bq;
+        }
+        return a.search === b.search;
+      } catch (e) {
+        return false;
+      }
+    }
+
     function isSearchInput(input) {
       const raw = String(input || '').trim();
       if (!raw) return false;
       if (/^https?:\/\//i.test(raw)) return false;
       if (/^[^\s]+\.[^\s]{2,}(\/.*)?$/i.test(raw) && !raw.includes(' ')) return false;
       return true;
+    }
+
+    function isDuckDuckGoRequest(input) {
+      const raw = String(input || '').trim();
+      if (!raw) return false;
+      try {
+        return /(^|\.)duckduckgo\.com$/i.test(new URL(normalizeUrl(raw)).hostname);
+      } catch (e) {
+        return false;
+      }
     }
 
     // ---- game tab ----------------------------------------------------------
@@ -735,6 +992,7 @@
         iframe: null,
         isNewTab: false,
         isLoading: false,
+        internalLoading: false,
         showProxyLabel: false,
         url: '',
         title: 'Flappy',
@@ -742,9 +1000,11 @@
         history: [],
         historyIndex: -1,
         pendingNav: false,
+        pendingTarget: '',
         historyMode: 'push',
         loadStartedAt: 0,
         searchLoad: false,
+        loadState: '',
         reloading: false
       };
       tab.gameHandle = createAsciiFlappy(layer, {
@@ -766,6 +1026,37 @@
       const marked = tab && !tab.isNewTab && !tab.game && isBookmarked(tab.url);
       bookmarkIconImg.src = marked ? 'Assets/Marked.svg' : 'Assets/Mark.svg';
     }
+
+    // Keep the real browser-tab icon in step with the proxy tab strip. In an
+    // iframe the document icon is ignored by the browser, but when prox.html is
+    // opened directly this is the tab favicon the user actually sees.
+    function syncDocumentFavicon() {
+      const icon = document.getElementById('dynamic-favicon');
+      const shortcut = document.getElementById('shortcut-favicon');
+      if (!icon && !shortcut) return;
+      const tab = getActiveTab();
+      const busy = !!(tab && (tab.isLoading || tab.internalLoading));
+      let src;
+      if (busy) {
+        src = 'Assets/loadingRoll.gif';
+      } else {
+        // One theme owner: the head theme script resolves the saved choice and
+        // browser preference into data-resolved-theme, and calls this again
+        // when either changes.
+        const resolved = document.documentElement.getAttribute('data-resolved-theme');
+        const preferDark = resolved
+          ? resolved === 'dark'
+          : !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        src = preferDark ? 'Assets/newtabLight.png' : 'Assets/newtab.png';
+      }
+      document.documentElement.dataset.proxyBusy = busy ? '1' : '0';
+      for (const link of [icon, shortcut]) {
+        if (link && link.getAttribute('href') !== src) link.setAttribute('href', src);
+      }
+    }
+    // The head theme script runs before this module and calls this hook on
+    // every later theme change; the initial icon is set by the first render.
+    window.__nexusSyncDocumentFavicon = syncDocumentFavicon;
 
     function renderTabs(animateTabId = null) {
       const activeIds = new Set(tabs.map(t => String(t.id)));
@@ -826,7 +1117,7 @@
         el.classList.toggle('active', tab.id === activeTabId);
 
         const fav = el.querySelector('.tab-favicon') || el.children[0];
-        if (tab.isLoading) {
+        if (tab.isLoading || tab.internalLoading) {
           fav.className = 'tab-favicon';
           if (fav.getAttribute('src') !== 'Assets/loadingRoll.gif') {
             fav.src = 'Assets/loadingRoll.gif';
@@ -853,6 +1144,7 @@
         closeBtn.tabIndex = isSingle ? -1 : 0;
         closeBtn.setAttribute('aria-hidden', isSingle ? 'true' : 'false');
       }
+      syncDocumentFavicon();
     }
 
     function createTab(animate = true, showProxyLabel = false) {
@@ -865,6 +1157,7 @@
         id: nextTabId++,
         isNewTab: true,
         isLoading: false,
+        internalLoading: false,
         showProxyLabel,
         url: '',
         title: 'New Tab',
@@ -876,9 +1169,11 @@
         history: [],
         historyIndex: -1,
         pendingNav: false,
+        pendingTarget: '',
         historyMode: 'push',
         loadStartedAt: 0,
         searchLoad: false,
+        loadState: '',
         reloading: false
       };
 
@@ -888,19 +1183,63 @@
           if (!cw || cw.__nexusBound) return;
           cw.__nexusBound = true;
           cw.addEventListener('keydown', handleProxyKeybind, true);
+          // Capture a same-tab link's destination so a failed link navigation
+          // can be retried by the fatal popup instead of reloading the page it
+          // came from. Script/hash/blank-tab navigations are not full loads.
+          try {
+            const doc = iframe.contentDocument;
+            if (doc) {
+              doc.addEventListener('click', (event) => {
+                try {
+                  if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                  const a = event.target && event.target.closest ? event.target.closest('a[href]') : null;
+                  if (!a || a.hasAttribute('download')) return;
+                  const tabTarget = (a.getAttribute('target') || '').trim();
+                  if (tabTarget && tabTarget !== '_self') return;
+                  const raw = a.getAttribute('href') || '';
+                  if (!raw || raw.charAt(0) === '#') return;
+                  // A proxy view link decodes back to the site URL; a direct
+                  // http(s) link is already the destination the frame will show.
+                  const target = decodeProxyFrameUrl(a.href) ||
+                    (/^https?:\/\//i.test(a.href) ? a.href : '');
+                  if (target) tab.linkTarget = target;
+                } catch (e) {}
+              }, true);
+            }
+          } catch (e) {}
           cw.addEventListener('beforeunload', () => {
             if (tab.isNewTab) return;
             tab.isLoading = true;
+            tab.internalLoading = false;
             // A navigation started here (URL bar, back/forward, reload) already
             // set its history mode and loader clock. Only a link click inside
             // the proxied page needs those started from this event; resetting
             // them here would turn a back/forward move into a new entry.
             if (!tab.pendingNav) {
+              tab.visitCounted = false;
+              tab.awaitingLoad = true;
+              setTabLoadState(tab, '');
               tab.loadStartedAt = Date.now();
               tab.searchLoad = false;
               tab.historyMode = 'push';
+              // A new link is a new attempt; do not let an older failure win
+              // the popup's retry-target choice.
+              tab.failedTarget = '';
+              // Keep the real pre-navigation frame URL even for a background
+              // link, so switching to it later can tell a finished navigation
+              // from a stuck one. tab.url can lag an SPA's pushed route.
+              const currentUrl = currentFrameUrl(tab) || tab.url;
+              const linkTarget = tab.linkTarget || null;
+              tab.linkTarget = '';
+              tab.pendingTarget = linkTarget || '';
+              tab.previousUrl = currentUrl;
               if (tab.id === activeTabId) {
-                proxyLoader.begin({ tabId: tab.id, startedAt: tab.loadStartedAt, search: false });
+                // A link click into another document gets the same stuck-page
+                // deadline as a URL-bar navigation; its load event will stop
+                // the watchdog. When the click was captured, its destination
+                // is also the retry target for the fatal popup.
+                startNavWatchdog(tab, linkTarget, currentUrl);
+                proxyLoader.begin({ tabId: tab.id, startedAt: tab.loadStartedAt, search: false, restart: true });
               }
             }
             renderTabs();
@@ -909,7 +1248,14 @@
       };
 
       iframe.addEventListener('load', () => {
-        if (tab.isNewTab) return;
+        // Only a load that belongs to a navigation we started may commit. A
+        // late event from the replaced document after the new page has already
+        // committed has no outstanding attempt and must not overwrite it.
+        if (!tab.awaitingLoad) return;
+        // An initial about:blank load belongs to a brand-new tab; a load that
+        // follows a started navigation must still be committed even before the
+        // caller has flipped isNewTab.
+        if (tab.isNewTab && !tab.pendingNav) return;
         let href = '';
         try {
           href = iframe.contentWindow.location.href || '';
@@ -920,6 +1266,22 @@
           if (tab.reloading) failReload(tab, 'The page could not be reloaded.');
           return;
         }
+
+        // A replaced iframe can still deliver the old document's load event.
+        // Do not let that stale load commit history, bar text, or a visit for
+        // the navigation that is actually in progress.
+        let loadedUrl = '';
+        try {
+          loadedUrl = decodeProxyFrameUrl(href) || (/^https?:\/\//i.test(href) ? href : '');
+        } catch {}
+        const expectedUrl = tab.pendingTarget || tab.url;
+        const staleOldLoad = loadedUrl && tab.previousUrl && loadedUrl === tab.previousUrl &&
+          expectedUrl && expectedUrl !== tab.previousUrl && !!(tab.pendingNav || tab.pendingTarget);
+        if (staleOldLoad) {
+          diag('nav', 'ignored stale frame load', { href: href.slice(0, 120), expected: expectedUrl });
+          return;
+        }
+        tab.awaitingLoad = false;
 
         // A background load must not cancel the active tab's pending check.
         if (tab.id === activeTabId) stopNavWatchdog();
@@ -939,34 +1301,57 @@
         const swError = E ? E.message(bodyText, frameTitle) : '';
         if (swError) {
           diag('nav', 'service worker error page', { text: bodyText.slice(0, 160), title: frameTitle.slice(0, 80) });
+          setTabLoadState(tab, 'bad');
           tab.isLoading = false;
+          tab.internalLoading = false;
+          const pendingTarget = tab.pendingTarget || '';
           tab.pendingNav = false;
+          tab.pendingTarget = '';
+          // For a link, tab.url is still the page that opened the link; the
+          // captured destination is the only correct retry target.
+          tab.failedTarget = pendingTarget || tab.url || '';
+          if (tab.id === activeTabId) stopNavWatchdog();
           finishReload(tab);
           renderTabs();
           hideInitialOverlay();
-          if (tab.id === activeTabId) proxyLoader.hide();
-          showProxyError(swError);
+          if (tab.id === activeTabId) {
+            proxyLoader.hide();
+            stopVisibilityGuard();
+          }
+          showProxyError(swError, { fatal: true, tabId: tab.id });
           return;
         }
 
         tab.isLoading = false;
+        tab.internalLoading = false;
+        tab.pendingTarget = '';
+        tab.failedTarget = '';
+        if (tab.id === activeTabId) stopNavWatchdog();
         finishReload(tab);
         attachFrameListeners();
+        attachFrameActivity(tab, iframe);
         try {
-          const decoded = decodeProxyFrameUrl(href);
-          if (decoded) {
-            tab.url = decoded;
-            tab.favicon = faviconForUrl(decoded);
+          if (loadedUrl) {
+            tab.url = loadedUrl;
+            tab.favicon = faviconForUrl(loadedUrl);
           }
           const docTitle = iframe.contentDocument && iframe.contentDocument.title;
           if (docTitle) tab.title = docTitle;
           else if (tab.url) tab.title = new URL(tab.url).hostname;
         } catch {}
+        tab.isNewTab = false;
+        setTabLoadState(tab, 'good');
         recordHistory(tab);
+        recordTabVisit(tab, tab.url);
         if (tab.id === activeTabId) {
-          urlInput.value = tab.url;
+          // This is the first point at which the frame really shows the new
+          // document; only now replace the page and the URL-bar text.
+          homeEl.classList.add('hidden');
+          tab.iframe.classList.add('active');
+          if (!urlBarUserEdited) setUrlBarValue(tab.url);
           updateBookmarkIcon();
           proxyLoader.end(tab.id);
+          startVisibilityGuard(tab, 'load-commit');
         }
         renderTabs();
         if (tab.id === activeTabId) scheduleFrameCheck(tab, iframe);
@@ -983,9 +1368,10 @@
       for (const t of tabs) {
         if (t.iframe) {
           t.iframe.classList.toggle('active', t.id === id && !t.isNewTab);
-          // Only the active frame may carry the emergency display override; an
-          // inactive frame has to stay hidden by the .active rule.
-          if (t.id !== id || t.isNewTab) t.iframe.style.removeProperty('display');
+          // Only the active frame may carry the emergency visibility override;
+          // an inactive frame has to stay hidden by the .active rule. The guard
+          // below re-applies it to the frame we are switching to.
+          if (t.id !== id || t.isNewTab) clearFrameOverride(t.iframe);
         }
         if (t.gameEl) t.gameEl.classList.toggle('active', t.id === id);
         if (t.gameHandle) {
@@ -996,7 +1382,8 @@
       if (active) {
         homeEl.classList.toggle('hidden', !active.isNewTab);
         proxyLabelEl.classList.toggle('visible', !!active.showProxyLabel && active.isNewTab);
-        urlInput.value = active.isNewTab || active.game ? '' : active.url;
+        setUrlBarValue(active.isNewTab || active.game ? '' : active.url);
+        startVisibilityGuard(active, 'switch');
         if (active.game || active.isNewTab) {
           proxyLoader.hide();
         } else if (active.isLoading) {
@@ -1005,16 +1392,19 @@
           // about:blank) needs its watchdog restarted, or it stays a spinner.
           // A refresh owns its own completion: keep spinning until its load
           // event, and do not let a navigation timeout stop it early.
-          if (!active.reloading) startNavWatchdog(active, active.url);
+          if (!active.reloading) startNavWatchdog(active, active.pendingTarget || active.url, active.previousUrl || '');
           proxyLoader.begin({
             tabId: active.id,
             startedAt: active.loadStartedAt || Date.now(),
-            search: active.searchLoad
+            search: active.searchLoad,
+            restart: true
           });
         } else {
           proxyLoader.hide();
           scheduleFrameCheck(active, active.iframe);
         }
+      } else {
+        stopVisibilityGuard();
       }
       updateBookmarkIcon();
       renderTabs(animateTabId);
@@ -1039,7 +1429,10 @@
         }
         only.isNewTab = true;
         only.isLoading = false;
+        only.internalLoading = false;
+        only.failedTarget = '';
         finishReload(only);
+        only.pendingTarget = '';
         only.url = '';
         only.title = 'New Tab';
         only.favicon = 'Assets/Proxy.svg';
@@ -1054,15 +1447,25 @@
         return;
       }
       const tabEl = tabsListEl.querySelector(`.tab-item[data-tab-id="${id}"]`);
+      const closingTab = tabs[idx];
       const wasActive = activeTabId === id;
       if (wasActive) {
         const remaining = tabs.filter(t => t.id !== id);
         const fallback = remaining[Math.min(idx, remaining.length - 1)];
         activeTabId = fallback.id;
+        // The closing frame is removed only after the 160ms close animation.
+        // If it is left .active with the emergency override it covers the
+        // fallback for that whole delay, so deactivate it before setting up the
+        // replacement.
+        if (closingTab && closingTab.iframe) {
+          closingTab.iframe.classList.remove('active');
+          clearFrameOverride(closingTab.iframe);
+        }
+        if (closingTab && closingTab.gameEl) closingTab.gameEl.classList.remove('active');
         for (const t of remaining) {
           if (t.iframe) {
             t.iframe.classList.toggle('active', t.id === fallback.id && !t.isNewTab);
-            if (t.id !== fallback.id) t.iframe.style.removeProperty('display');
+            if (t.id !== fallback.id) clearFrameOverride(t.iframe);
           }
           if (t.gameEl) t.gameEl.classList.toggle('active', t.id === fallback.id);
           if (t.gameHandle) {
@@ -1072,13 +1475,14 @@
         }
         homeEl.classList.toggle('hidden', !fallback.isNewTab);
         proxyLabelEl.classList.toggle('visible', !!fallback.showProxyLabel && fallback.isNewTab);
-        urlInput.value = fallback.isNewTab || fallback.game ? '' : fallback.url;
+        setUrlBarValue(fallback.isNewTab || fallback.game ? '' : fallback.url);
         if (fallback.isLoading) {
-          if (!fallback.reloading) startNavWatchdog(fallback, fallback.url);
+          if (!fallback.reloading) startNavWatchdog(fallback, fallback.pendingTarget || fallback.url, fallback.previousUrl || '');
           proxyLoader.begin({
             tabId: fallback.id,
             startedAt: fallback.loadStartedAt || Date.now(),
-            search: fallback.searchLoad
+            search: fallback.searchLoad,
+            restart: true
           });
         } else {
           proxyLoader.hide();
@@ -1086,6 +1490,7 @@
         updateBookmarkIcon();
         const fallbackEl = tabsListEl.querySelector(`.tab-item[data-tab-id="${fallback.id}"]`);
         if (fallbackEl) fallbackEl.classList.add('active');
+        startVisibilityGuard(fallback, 'close-fallback');
         // The fallback is already the active tab; do not leave the closing
         // tab's refresh spinner over it during the 160ms close animation.
         updateReloadSpin();
@@ -1162,6 +1567,12 @@
       } else if (e.code === 'KeyW' || e.key === 'w' || e.key === 'W') {
         e.preventDefault();
         if (activeTabId != null) closeTab(activeTabId);
+      } else if (e.code === 'KeyR' || e.key === 'r' || e.key === 'R') {
+        e.preventDefault();
+        reloadCurrentTab();
+      } else if (e.code === 'KeyH' || e.key === 'h' || e.key === 'H') {
+        e.preventDefault();
+        goHome();
       } else if (e.code === 'Backquote' || e.key === '`') {
         e.preventDefault();
         toggleAutoHideChrome();
@@ -1192,22 +1603,28 @@
       syncAdblockUI();
       const tab = getActiveTab();
       if (tab && !tab.isNewTab && !tab.game) {
+        tab.visitCounted = false;
+        tab.awaitingLoad = true;
+        setTabLoadState(tab, '');
         tab.isLoading = true;
+        tab.internalLoading = false;
         tab.loadStartedAt = Date.now();
         tab.searchLoad = false;
         renderTabs();
-        proxyLoader.begin({ tabId: tab.id, startedAt: tab.loadStartedAt, search: false });
+        proxyLoader.begin({ tabId: tab.id, startedAt: tab.loadStartedAt, search: false, restart: true });
         setTimeout(() => {
           try { tab.iframe.contentWindow.location.reload(); } catch {}
         }, 30);
       }
     });
 
-    // Every proxy message lands in the inbox. Nothing pops up over the page.
-    function showProxyError(msg) {
+    // Every proxy message lands in the inbox. Fatal load failures also raise
+    // the bottom-center popup through the same error owner.
+    function showProxyError(msg, opts) {
       if (!msg) return;
       const E = window.__nexusProxyErrors;
-      if (E && E.pushError) E.pushError(msg);
+      const fatal = !!(opts && opts.fatal);
+      if (E && E.pushError) E.pushError(msg, fatal ? { fatal: true, tabId: opts && opts.tabId } : undefined);
       else console.warn('[proxy] ' + msg);
     }
 
@@ -1244,10 +1661,330 @@
       return !!p && (p.display === 'none' || p.visibility !== 'visible' || parseFloat(p.opacity) === 0 || p.offscreen || !!p.hiddenBy);
     }
 
+    // ---- active-frame visibility guard ------------------------------------
+    // Switching tabs only toggles .active. A page or injected CSS can hide the
+    // frame again immediately after that class change, and the old post-load
+    // check did not look again until 2s/6s (or the 18s navigation watchdog).
+    // Keep the active frame's emergency override applied from the switch onward
+    // and reconcile it while the tab remains active, so a hidden tab is repaired
+    // in the next guard tick instead of waiting for a load timer.
+    const frameVisibilityState = {
+      activeTabId: null,
+      status: 'idle',
+      visible: null,
+      checks: 0,
+      repairs: 0,
+      failures: 0,
+      lastCheck: 0,
+      lastRepair: 0,
+      lastRepairReason: '',
+      lastReason: '',
+      lastChanged: []
+    };
+    let visibilityGuardTimer = null;
+    let visibilityGuardTabId = null;
+    let visibilityGuardDeferred = false;
+    let visibilityRetryTimers = [];
+    let lastVisibilityFailureLog = 0;
+
+    function clearVisibilityRetryTimers() {
+      for (const timer of visibilityRetryTimers) clearTimeout(timer);
+      visibilityRetryTimers = [];
+    }
+
+    function stopVisibilityGuard() {
+      clearVisibilityRetryTimers();
+      if (visibilityGuardTimer) clearInterval(visibilityGuardTimer);
+      visibilityGuardTimer = null;
+      visibilityGuardTabId = null;
+      visibilityGuardDeferred = false;
+      frameVisibilityState.activeTabId = null;
+      frameVisibilityState.status = 'idle';
+      frameVisibilityState.visible = null;
+    }
+
+    function frameVisibilityInfo(iframe) {
+      const I = window.__nexusInspectFrame;
+      if (!I || !I.visibility) return null;
+      try { return I.visibility(iframe); } catch (e) { return null; }
+    }
+
+    function frameVisibilitySummary(info) {
+      if (!info) return null;
+      const p = info.paint || {};
+      const d = info.doc || {};
+      const h = d.html || {};
+      const b = d.body || {};
+      return {
+        visible: !!info.visible,
+        readable: !!info.readable,
+        error: info.error || '',
+        display: p.display || '?',
+        visibility: p.visibility || '?',
+        opacity: p.opacity || '?',
+        hiddenBy: p.hiddenBy || '',
+        offscreen: !!p.offscreen,
+        covered: !!p.covered,
+        coveredBy: p.coveredBy || '',
+        html: (h.display || '?') + '/' + (h.visibility || '?') + '/' + (h.opacity || '?'),
+        body: (b.display || '?') + '/' + (b.visibility || '?') + '/' + (b.opacity || '?')
+      };
+    }
+
+    function fallbackFrameVisible(iframe) {
+      try {
+        const cs = getComputedStyle(iframe);
+        const rect = iframe.getBoundingClientRect();
+        return cs.display !== 'none' && cs.visibility === 'visible' &&
+          parseFloat(cs.opacity) > 0 && rect.width >= 2 && rect.height >= 2;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function clearFrameOverride(iframe) {
+      const I = window.__nexusInspectFrame;
+      if (I && I.clearOverride) {
+        try { I.clearOverride(iframe); return; } catch (e) {}
+      }
+      try {
+        ['display', 'visibility', 'opacity', 'pointer-events', 'position', 'inset',
+          'width', 'height', 'transform', 'clip-path', 'filter', 'content-visibility',
+          'z-index'].forEach(name => iframe.style.removeProperty(name));
+      } catch (e) {}
+    }
+
+    function forceFrameFallback(iframe) {
+      try {
+        iframe.style.setProperty('display', 'block', 'important');
+        iframe.style.setProperty('visibility', 'visible', 'important');
+        iframe.style.setProperty('opacity', '1', 'important');
+        iframe.style.setProperty('pointer-events', 'auto', 'important');
+        if (iframe.hidden) iframe.hidden = false;
+      } catch (e) {}
+    }
+
+    function repairActiveFrame(reason, expectedTabId, force) {
+      const tab = getActiveTab();
+      if (!tab || tab.game || tab.isNewTab || !tab.iframe) {
+        stopVisibilityGuard();
+        return null;
+      }
+      if (expectedTabId != null && tab.id !== expectedTabId) return null;
+
+      // While a new navigation is still between "started" and "load", the home
+      // screen is intentionally covering the frame. Monitor that transition
+      // without forcing a blank frame over the home screen; once the load
+      // commit activates the frame, the normal repair path takes over.
+      if (visibilityGuardDeferred &&
+          (tab.iframe.classList.contains('active') || homeEl.classList.contains('hidden'))) {
+        visibilityGuardDeferred = false;
+      }
+      if (visibilityGuardDeferred) {
+        // A failed/abandoned navigation has no load commit coming; do not leave
+        // diagnostics permanently pending.
+        if (!tab.isLoading && !tab.awaitingLoad) {
+          stopVisibilityGuard();
+          return null;
+        }
+        const info = frameVisibilityInfo(tab.iframe);
+        const visible = info ? !!info.visible : fallbackFrameVisible(tab.iframe);
+        frameVisibilityState.activeTabId = tab.id;
+        frameVisibilityState.checks++;
+        frameVisibilityState.lastCheck = Date.now();
+        frameVisibilityState.lastReason = 'navigation-pending';
+        frameVisibilityState.status = 'pending';
+        frameVisibilityState.visible = visible;
+        return {
+          before: info,
+          after: info,
+          changed: [],
+          visible: visible,
+          forced: false
+        };
+      }
+
+      const iframe = tab.iframe;
+      const I = window.__nexusInspectFrame;
+      let repair = null;
+      if (I && I.ensureVisible) {
+        try { repair = I.ensureVisible(iframe, { force: !!force }); } catch (e) {
+          diag('frame', 'visibility repair error', { reason, error: e.message || String(e) });
+        }
+      }
+      if (!repair) {
+        // Capture the before state even when the inspector itself failed; this
+        // is the degraded path, but a successful fallback repair must still be
+        // visible to diagnostics and the repair counter.
+        const fallbackBefore = frameVisibilityInfo(iframe);
+        const fallbackWasVisible = fallbackBefore
+          ? !!fallbackBefore.visible
+          : fallbackFrameVisible(iframe);
+        forceFrameFallback(iframe);
+        repair = {
+          before: fallbackBefore || {
+            visible: fallbackWasVisible,
+            readable: false,
+            error: 'inspector unavailable',
+            paint: null,
+            doc: null
+          },
+          changed: ['frame'],
+          after: frameVisibilityInfo(iframe),
+          visible: fallbackFrameVisible(iframe),
+          forced: !!force
+        };
+      }
+
+      const before = repair.before || null;
+      const after = repair.after || frameVisibilityInfo(iframe);
+      const wasVisible = before ? !!before.visible : null;
+      const visible = after ? !!after.visible : !!repair.visible;
+      const changed = (repair.changed || []).slice();
+
+      frameVisibilityState.activeTabId = tab.id;
+      frameVisibilityState.checks++;
+      frameVisibilityState.lastCheck = Date.now();
+      frameVisibilityState.lastReason = reason;
+      frameVisibilityState.lastChanged = changed;
+      frameVisibilityState.status = visible
+        ? 'visible'
+        : (after && after.paint && after.paint.covered ? 'covered' : 'hidden');
+      frameVisibilityState.visible = visible;
+
+      if (visible) {
+        if (wasVisible === false) {
+          frameVisibilityState.repairs++;
+          frameVisibilityState.lastRepair = Date.now();
+          frameVisibilityState.lastRepairReason = reason;
+          diag('frame', 'active tab unhidden', {
+            tabId: tab.id,
+            reason,
+            changed,
+            before: frameVisibilitySummary(before),
+            after: frameVisibilitySummary(after)
+          });
+        }
+      } else {
+        frameVisibilityState.failures++;
+        const now = Date.now();
+        if (now - lastVisibilityFailureLog > 3000) {
+          lastVisibilityFailureLog = now;
+          diag('frame', after && after.paint && after.paint.covered ? 'active tab still covered' : 'active tab still hidden', {
+            tabId: tab.id,
+            reason,
+            forced: !!repair.forced,
+            changed,
+            before: frameVisibilitySummary(before),
+            after: frameVisibilitySummary(after)
+          });
+        }
+      }
+      return repair;
+    }
+
+    function startVisibilityGuard(tabOrId, reason) {
+      let tab = null;
+      if (tabOrId && typeof tabOrId === 'object') tab = tabOrId;
+      else if (tabOrId != null) tab = tabs.find(t => t.id === tabOrId) || null;
+      else tab = getActiveTab();
+
+      // A background commit or a stale callback must never touch the guard that
+      // belongs to whichever tab is active now.
+      if (!tab || tab.id !== activeTabId) return;
+      if (tab.game || tab.isNewTab || !tab.iframe) {
+        stopVisibilityGuard();
+        return;
+      }
+
+      const tabId = tab.id;
+      if (visibilityGuardTabId !== tabId) {
+        stopVisibilityGuard();
+        visibilityGuardTabId = tabId;
+      } else {
+        clearVisibilityRetryTimers();
+      }
+      // A navigation that has started but has not committed yet still needs a
+      // monitor; it must not expose the not-yet-ready frame over the home
+      // screen. The load/cached commit will call this again with .active set.
+      visibilityGuardDeferred = !tab.iframe.classList.contains('active') &&
+        !homeEl.classList.contains('hidden');
+
+      // The switch-time repair is forced: the inline override must be present
+      // before a page's late CSS can win. Retries catch stylesheet/animation
+      // races; the interval below catches later DOM/CSS changes.
+      repairActiveFrame(reason || 'switch', tabId, true);
+      [120, 450, 1200].forEach(delay => {
+        const timer = setTimeout(() => {
+          visibilityRetryTimers = visibilityRetryTimers.filter(id => id !== timer);
+          if (visibilityGuardTabId !== tabId) return;
+          repairActiveFrame('retry', tabId, false);
+        }, delay);
+        visibilityRetryTimers.push(timer);
+      });
+
+      if (!visibilityGuardTimer) {
+        visibilityGuardTimer = setInterval(() => {
+          if (document.hidden || visibilityGuardTabId == null) return;
+          repairActiveFrame('guard', visibilityGuardTabId, false);
+        }, 900);
+      }
+    }
+
+    window.__nexusProxyVisibility = {
+      getState() {
+        return {
+          activeTabId: frameVisibilityState.activeTabId,
+          guardTabId: visibilityGuardTabId,
+          guardRunning: !!visibilityGuardTimer,
+          pending: visibilityGuardDeferred,
+          status: frameVisibilityState.status,
+          visible: frameVisibilityState.visible,
+          checks: frameVisibilityState.checks,
+          repairs: frameVisibilityState.repairs,
+          failures: frameVisibilityState.failures,
+          lastCheck: frameVisibilityState.lastCheck,
+          lastRepair: frameVisibilityState.lastRepair,
+          lastRepairReason: frameVisibilityState.lastRepairReason,
+          lastReason: frameVisibilityState.lastReason,
+          lastChanged: frameVisibilityState.lastChanged.slice()
+        };
+      },
+      check() {
+        return repairActiveFrame('manual', visibilityGuardTabId, true);
+      }
+    };
+
+    // Returning to the page is also a fresh chance to restore the active tab,
+    // even if the guard had been stopped while the browser was elsewhere.
+    function refreshVisibilityOnShow(reason) {
+      if (document.hidden) return;
+      const tracked = visibilityGuardTabId != null
+        ? tabs.find(t => t.id === visibilityGuardTabId)
+        : null;
+      const tab = tracked || getActiveTab();
+      if (tab) startVisibilityGuard(tab, reason);
+    }
+    document.addEventListener('visibilitychange', () => refreshVisibilityOnShow('browser-visible'));
+    window.addEventListener('focus', () => refreshVisibilityOnShow('focus'));
+    window.addEventListener('pageshow', () => refreshVisibilityOnShow('pageshow'));
+
     function framePaintCovered(p) {
       if (!p) return false;
       if (p.top && !/^iframe\b/.test(p.top) && !p.topOwnUI) return true;
       return !!(p.covers && p.covers.length);
+    }
+
+    // One post-load verdict. Covered and hidden pages are deliberately not
+    // fatal: the page may have loaded fine and our own UI (or the page) may sit
+    // over it. Only a genuinely blank document is a fatal load failure.
+    function framePostLoadFinding(info) {
+      if (!info) return 'unknown';
+      const p = info.paint || {};
+      if (framePaintCovered(p) || !!(info.frameCovers && info.frameCovers.length)) return 'covered';
+      if (framePaintHidden(p)) return 'hidden';
+      if (info.blank) return 'blank';
+      return '';
     }
 
     function scheduleFrameCheck(tab, iframe) {
@@ -1267,7 +2004,8 @@
           const frameHidden = framePaintHidden(p);
           const covered = framePaintCovered(p) || !!(info.frameCovers && info.frameCovers.length);
           if (!info.blank && !frameHidden && !covered) return;
-          const label = info.blank ? (final ? 'still blank' : 'loaded blank') : (frameHidden ? 'frame hidden' : 'frame covered');
+          const kind = framePostLoadFinding(info);
+          const label = kind === 'blank' ? (final ? 'still blank' : 'loaded blank') : (kind === 'hidden' ? 'frame hidden' : 'frame covered');
 
           diag('frame', label + ' (' + (delay === 2000 ? 2000 : 6000) + 'ms)', {
             href: info.href.slice(0, 140),
@@ -1281,14 +2019,14 @@
             frameCovers: info.frameCovers
           });
 
-          let changed = [];
-          try { changed = I.fixHidden ? I.fixHidden(iframe) : []; } catch (e) {}
+          let repair = null;
+          try { repair = repairActiveFrame('post-load', tab.id, true); } catch (e) {}
+          const changed = (repair && repair.changed) || [];
           if (changed.length) {
-            let after = null;
-            try { after = I(iframe); } catch (e) {}
             diag('frame', 'visibility override applied: ' + changed.join(','), {
-              doc: after && after.doc,
-              paint: after && after.paint
+              visible: repair && repair.visible,
+              doc: repair && repair.after && repair.after.doc,
+              paint: repair && repair.after && repair.after.paint
             });
           }
 
@@ -1298,14 +2036,20 @@
           }
           let after = null;
           try { after = I(iframe); } catch (e) {}
-          const ap = (after && after.paint) || {};
-          const stillHidden = framePaintHidden(ap);
-          const stillCovered = framePaintCovered(ap) || !!(after && after.frameCovers && after.frameCovers.length);
-          if (!after || after.blank) {
-            showProxyError('The page loaded, but nothing was visible.');
-          } else if (stillHidden) {
+          if (!after) {
+            setTabLoadState(tab, 'bad');
+            showProxyError('The page loaded, but nothing was visible.', { fatal: true, tabId: tab.id });
+            return;
+          }
+          const finding = framePostLoadFinding(after);
+          if (finding === 'blank') {
+            setTabLoadState(tab, 'bad');
+            showProxyError('The page loaded, but nothing was visible.', { fatal: true, tabId: tab.id });
+          } else if (finding === 'hidden') {
+            setTabLoadState(tab, 'good');
             showProxyError('The page is loaded, but the frame is hidden on this device.');
-          } else if (stillCovered) {
+          } else if (finding === 'covered') {
+            setTabLoadState(tab, 'good');
             showProxyError('The page is loaded, but another element is covering it on this device.');
           }
         }, delay);
@@ -1328,7 +2072,7 @@
     // Read-only view of tab history for diagnostics and manual checks.
     window.__nexusProxyTabs = () => tabs.map(t => ({
       id: t.id, url: t.url, history: t.history.slice(), index: t.historyIndex,
-      loading: t.isLoading, pending: t.pendingNav, mode: t.historyMode, game: !!t.game
+      loading: t.isLoading, internalLoading: !!t.internalLoading, pending: t.pendingNav, mode: t.historyMode, game: !!t.game
     }));
 
     // Navigation watchdog. iframe.onerror is unreliable, and a filter that
@@ -1343,7 +2087,20 @@
       }
     }
 
-    function startNavWatchdog(tab, target) {
+    function samePageUrl(a, b) {
+      if (!a || !b) return false;
+      try {
+        const ua = new URL(a);
+        const ub = new URL(b);
+        ua.hash = '';
+        ub.hash = '';
+        return ua.href === ub.href;
+      } catch (e) {
+        return String(a) === String(b);
+      }
+    }
+
+    function startNavWatchdog(tab, target, previousUrl) {
       stopNavWatchdog();
       const startedAt = Date.now();
       navWatchdog = setInterval(() => {
@@ -1364,28 +2121,61 @@
           // forces layout inside the proxied document.
           text = doc && doc.body ? (doc.body.textContent || '').replace(/\s+/g, ' ').slice(0, 200) : '';
         } catch (e) {}
+        const frameUrl = currentFrameUrl(tab);
+        const arrived = !!(target && frameUrl && samePageUrl(target, frameUrl));
+        const unchanged = !!(previousUrl && frameUrl && samePageUrl(previousUrl, frameUrl));
+        const staleDocument = !!(frameUrl && unchanged && !arrived);
         const E = window.__nexusProxyErrors;
         const swError = E ? E.message(text, '') : '';
         const busy = !!swError;
         if (!busy && elapsed < NAV_DEADLINE) return;
-        // "complete with text" is not enough: scripts alone produce text but no
-        // visible page. Ask the inspector before calling this a success.
+        // "complete" is not enough: scripts alone produce text but no visible
+        // page. Ask the inspector before calling this a success. A complete,
+        // visible frame also means a cancelled/blocked beforeunload must not
+        // leave the loading bar spinning forever.
         let frameInfo = null;
-        if (!busy && ready === 'complete' && text) {
+        if (!busy && ready === 'complete') {
           const I = window.__nexusInspectFrame;
           try { frameInfo = I ? I(tab.iframe) : null; } catch (e) {}
-          if (!frameInfo || !frameInfo.blank) { stopNavWatchdog(); return; }
+          const finding = framePostLoadFinding(frameInfo);
+          // Covered/hidden counts as a finished load here; the post-load check
+          // owns the nonfatal explanation. Only a blank document is fatal.
+          if (finding !== 'blank' && !staleDocument) {
+            setTabLoadState(tab, 'good');
+            tab.isLoading = false;
+            tab.internalLoading = false;
+            tab.failedTarget = '';
+            finishReload(tab);
+            renderTabs();
+            hideInitialOverlay();
+            if (tab.id === activeTabId) proxyLoader.end(tab.id);
+            stopNavWatchdog();
+            // A complete page reached through the watchdog still belongs to the
+            // normal active-frame guard. It may have missed its load commit; if
+            // the frame is active, repair it now; otherwise leave it idle.
+            if (tab.id === activeTabId) {
+              if (tab.iframe.classList.contains('active')) startVisibilityGuard(tab, 'watchdog-commit');
+              else stopVisibilityGuard();
+            }
+            return;
+          }
         }
         stopNavWatchdog();
+        setTabLoadState(tab, 'bad');
         tab.isLoading = false;
+        tab.internalLoading = false;
         finishReload(tab);
         renderTabs();
         hideInitialOverlay();
-        const why = swError || (ready === 'complete' ? 'The page loaded, but nothing was visible.' : 'The page did not load in time.');
-        diag('watchdog', why, { url: target, elapsed, ready, text, frame: frameInfo });
+        const why = swError || (staleDocument
+          ? 'The requested page did not load; the previous page is still showing.'
+          : (ready === 'complete' ? 'The page loaded, but nothing was visible.' : 'The page did not load in time.'));
+        tab.failedTarget = target || '';
+        diag('watchdog', why, { url: target, previousUrl, frameUrl, elapsed, ready, text, frame: frameInfo });
         proxy.needsHealth = true;
         proxyLoader.hide();
-        showProxyError(why);
+        if (tab.id === activeTabId) stopVisibilityGuard();
+        showProxyError(why, { fatal: true, tabId: tab.id });
         proxy.checkTransport().then(ok => diag('health', 'check after watchdog: ' + (ok ? 'ok' : 'fail')));
       }, 700);
     }
@@ -1403,12 +2193,34 @@
       if (tab.game) tab = createTab(false);
 
       const previewTarget = normalizeUrl(query);
-      if (!previewTarget) return;
+      if (!previewTarget) {
+        tab.failedTarget = '';
+        hideInitialOverlay();
+        proxyLoader.hide();
+        stopNavWatchdog();
+        showProxyError('The page address was not valid.', { fatal: true, tabId: tab.id });
+        return;
+      }
+      // Show the submitted text immediately. A search keeps the user's words
+      // in the bar until the resolved site URL arrives; a typed URL shows its
+      // normalized form. The old URL must never linger while the new load runs.
+      const submittedText = String(query || '').trim();
+      tab.visitCounted = false;
+      tab.awaitingLoad = true;
+      setTabLoadState(tab, '');
+      setUrlBarValue(isSearchInput(submittedText) ? submittedText : previewTarget);
+      // Use the frame's actual document, not tab.url: an SPA may have pushed a
+      // route that the tab model has not recorded yet.
+      const previousUrl = currentFrameUrl(tab) || tab.url;
+      tab.previousUrl = previousUrl;
+      tab.failedTarget = '';
       finishReload(tab);
 
       stopBlankCheck();
       tab.isLoading = true;
+      tab.internalLoading = false;
       tab.pendingNav = true;
+      tab.pendingTarget = '';
       tab.historyMode = opts.history === 'none' ? 'none' : 'push';
       tab.loadStartedAt = Date.now();
       tab.searchLoad = isSearchInput(query);
@@ -1416,7 +2228,7 @@
       try { tab.title = new URL(previewTarget).hostname; } catch { tab.title = previewTarget; }
       renderTabs();
       updateNavButtons();
-      startNavWatchdog(tab, previewTarget);
+      startNavWatchdog(tab, previewTarget, previousUrl);
       proxyLoader.begin({
         tabId: tab.id,
         startedAt: tab.loadStartedAt,
@@ -1428,34 +2240,63 @@
       try {
         const target = await proxy.navigate(tab.iframe, query);
         if (!target) {
+          setTabLoadState(tab, 'bad');
           tab.isLoading = false;
+          tab.internalLoading = false;
+          tab.awaitingLoad = false;
           tab.pendingNav = false;
+          tab.failedTarget = previewTarget;
+          stopNavWatchdog();
           renderTabs();
+          hideInitialOverlay();
           proxyLoader.hide();
+          showProxyError('The page could not be opened.', { fatal: true, tabId: tab.id });
           return;
         }
         tab.isNewTab = false;
         tab.url = target;
         tab.title = new URL(target).hostname;
         tab.favicon = faviconForUrl(target);
-        urlInput.value = target;
-        homeEl.classList.add('hidden');
-        tab.iframe.classList.add('active');
-        updateBookmarkIcon();
+        // The browser may delay the load event. Start the guard now; while the
+        // home screen is still visible it monitors without forcing the blank
+        // frame, and the load/cached commit switches it to the repair path.
+        if (tab.id === activeTabId) startVisibilityGuard(tab, 'navigation-start');
 
-        // If the proxied document already finished loading synchronously/from cache, clear loadingRoll
+        // If the proxied document already finished loading synchronously/from cache,
+        // commit it here. It must actually be the target page, not a stale frame
+        // that is still displaying the previous document.
         try {
           const cw = tab.iframe.contentWindow;
           const doc = tab.iframe.contentDocument;
           if (cw && cw.location.href !== 'about:blank' && doc && doc.readyState === 'complete') {
             const decoded = decodeProxyFrameUrl(cw.location.href);
-            if (decoded) {
+            // Only the first commit wins. If the iframe load already handled
+            // this navigation, do not append a second history entry here.
+            if (decoded && tab.awaitingLoad && sameNavPage(decoded, tab.url)) {
               tab.isLoading = false;
+              tab.internalLoading = false;
+              tab.awaitingLoad = false;
               tab.url = decoded;
               tab.favicon = faviconForUrl(decoded);
-              urlInput.value = decoded;
+              setTabLoadState(tab, 'good');
+              if (tab.id === activeTabId) {
+                homeEl.classList.add('hidden');
+                tab.iframe.classList.add('active');
+                if (!urlBarUserEdited) setUrlBarValue(decoded);
+                updateBookmarkIcon();
+              }
               recordHistory(tab);
+              recordTabVisit(tab, decoded);
               proxyLoader.end(tab.id);
+              // A cached document can complete before the iframe's load event
+              // is observed. This commit is the only activation point for that
+              // path, so start the same guard and post-load check here.
+              // A background commit must not stop or replace the active tab's
+              // pending visibility check.
+              if (tab.id === activeTabId) {
+                startVisibilityGuard(tab, 'cached-commit');
+                scheduleFrameCheck(tab, tab.iframe);
+              }
             }
           }
         } catch {}
@@ -1466,20 +2307,23 @@
         }
       } catch (err) {
         console.error('Proxy navigation error:', err);
+        setTabLoadState(tab, 'bad');
         stopNavWatchdog();
         tab.isLoading = false;
+        tab.internalLoading = false;
+        tab.awaitingLoad = false;
+        tab.failedTarget = previewTarget;
         tab.pendingNav = false;
         renderTabs();
         hideInitialOverlay();
         proxyLoader.hide();
-        showProxyError(err && err.message ? err.message : 'Failed to load proxy.');
+        showProxyError(err && err.message ? err.message : 'Failed to load proxy.', { fatal: true, tabId: tab.id });
       }
     }
 
     urlForm.addEventListener('submit', e => {
       e.preventDefault();
-      // A typed search or URL is one of the two places the loading game
-      // appears on its own; links, bookmarks, history, and reloads do not.
+      // Typing in the address/search bar is a deliberate top-level start.
       if (urlInput.value.trim()) navigateActiveTab(urlInput.value, { autoGame: true });
     });
 
@@ -1491,19 +2335,62 @@
     backBtn.addEventListener('click', () => goHistory(-1));
     forwardBtn.addEventListener('click', () => goHistory(1));
 
-    reloadBtn.addEventListener('click', () => {
-      const tab = getActiveTab();
-      if (!tab || tab.isNewTab || tab.game) return;
+    function reloadTab(tab) {
+      if (!tab || tab.game) return false;
+      // A failed navigation leaves the previous document in the frame while
+      // the requested target never committed. Reload should retry that target,
+      // not just refresh the stale page. A normal SPA route change has no
+      // failedTarget, so Refresh still reloads the current document.
+      const retryUrl = tab.failedTarget || '';
+      tab.failedTarget = '';
+      const frameUrl = currentFrameUrl(tab);
+      if (tab.id === activeTabId && retryUrl && (!frameUrl || !samePageUrl(retryUrl, frameUrl))) {
+        tab.url = frameUrl;
+        navigateActiveTab(retryUrl, { history: 'none' });
+        return true;
+      }
+      if (tab.isNewTab) return false;
       // A refresh has its own load deadline; it must not inherit the short
       // navigation watchdog from a page that was already loading.
       beginReload(tab);
       renderTabs();
-      proxyLoader.begin({ tabId: tab.id, startedAt: tab.loadStartedAt, search: false });
-      try { tab.iframe.contentWindow.location.reload(); }
-      catch { failReload(tab, 'The page could not be reloaded.'); }
-    });
+      if (tab.id === activeTabId) {
+        proxyLoader.begin({ tabId: tab.id, startedAt: tab.loadStartedAt, search: false, restart: true });
+      }
+      try { tab.iframe.contentWindow.location.reload(); return true; }
+      catch { failReload(tab, 'The page could not be reloaded.'); return false; }
+    }
 
-    document.getElementById('btn-home').addEventListener('click', () => {
+    function reloadCurrentTab() {
+      const tab = getActiveTab();
+      if (tab) reloadTab(tab);
+    }
+
+    reloadBtn.addEventListener('click', reloadCurrentTab);
+
+    // The fatal popup reloads the tab that raised it, even if the user has
+    // switched tabs since. If that tab is gone or the proxy never got far
+    // enough to have a live tab (a boot failure), fall back to the active tab
+    // or prox.html itself.
+    window.__nexusProxyFatalReload = function (tabId) {
+      let tab = null;
+      if (tabId != null) tab = tabs.find(t => t.id === tabId) || null;
+      if (tab && !tab.game && (!tab.isNewTab || tab.failedTarget)) {
+        if (tab.id !== activeTabId) switchTab(tab.id);
+        reloadTab(tab);
+        return;
+      }
+      const active = getActiveTab();
+      if (active && !active.game && (!active.isNewTab || active.failedTarget)) {
+        reloadTab(active);
+        return;
+      }
+      try { location.reload(); } catch (e) {}
+    };
+
+    // Home returns the current proxy tab to the New Tab screen. The toolbar
+    // button and Alt+H share this one action.
+    function goHome() {
       const tab = getActiveTab();
       if (!tab) return;
       if (tab.game) {
@@ -1512,8 +2399,12 @@
       }
       tab.isNewTab = true;
       tab.isLoading = false;
+      tab.internalLoading = false;
+      tab.failedTarget = '';
       finishReload(tab);
+      tab.pendingTarget = '';
       tab.url = '';
+      setTabLoadState(tab, '');
       tab.title = 'New Tab';
       tab.favicon = 'Assets/Proxy.svg';
       tab.history = [];
@@ -1522,7 +2413,9 @@
       tab.iframe.src = 'about:blank';
       proxyLoader.hide();
       switchTab(tab.id);
-    });
+    }
+
+    document.getElementById('btn-home').addEventListener('click', goHome);
 
     gameBtn.addEventListener('click', createGameTab);
 
@@ -1546,10 +2439,20 @@
     });
 
     window.addEventListener('message', e => {
-      if (e.data && e.data.type === 'nexus:popup' && e.data.url) {
+      const data = e.data;
+      if (!data) return;
+      if (data.type === 'nexus:popup' && data.url) {
         createTab(true, false);
-        navigateActiveTab(e.data.url);
+        navigateActiveTab(data.url);
+        return;
       }
+      if (data.type !== 'nexus:frame-activity') return;
+      const tab = tabs.find(t => t.iframe && t.iframe.contentWindow === e.source);
+      if (!tab) return;
+      const busy = !!data.busy;
+      if (tab.internalLoading === busy) return;
+      tab.internalLoading = busy;
+      renderTabs();
     });
 
     // Boot
@@ -1588,7 +2491,9 @@
           hideInitialOverlay();
         }
       }, 50);
-      navigateActiveTab(initialUrl, { autoGame: true }).finally(() => {
+      const initialAutoGame = initialParams.get('flappy') === '1' ||
+        isSearchInput(initialUrl) || isDuckDuckGoRequest(initialUrl);
+      navigateActiveTab(initialUrl, { autoGame: initialAutoGame }).finally(() => {
         clearInterval(checkRedirectTimer);
         hideInitialOverlay();
       });
@@ -1598,7 +2503,7 @@
         // Drop the loading overlay first: it sits above the toast, so a failed
         // boot would otherwise stay black until the 22s guard fires.
         hideInitialOverlay();
-        showProxyError(err && err.message ? err.message : 'Failed to initialize proxy.', { retry: true });
+        showProxyError(err && err.message ? err.message : 'Failed to initialize proxy.', { fatal: true });
       });
     }
   </script>

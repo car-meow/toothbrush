@@ -1469,6 +1469,63 @@ var opts = [
   "header_limit",
   "buffer_size"
 ];
+// A rewritten page sends the proxy's own origin in Origin/Referer, and the
+// browser marks the request cross-site. Login and anti-bot endpoints compare
+// those to the page they belong to, so the target saw proxy headers even when
+// its UA and cookies were right. Decode the proxied referrer back to the real
+// page and rewrite only those generated headers; a normal cross-origin
+// request keeps its real initiator origin.
+function decodeProxyReferer(raw) {
+  try {
+    var u = new URL(String(raw), self.location.href);
+    if (u.origin !== self.location.origin) return null;
+    var seg = u.pathname.split("/").filter(Boolean).pop() || "";
+    var out = "";
+    try {
+      var b = seg.replace(/-/g, "+").replace(/_/g, "/");
+      while (b.length % 4) b += "=";
+      var bin = atob(b), bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i) ^ 90;
+      out = new TextDecoder().decode(bytes);
+    } catch (e) {}
+    if (!/^https?:\/\//i.test(out)) {
+      try {
+        var plain = decodeURIComponent(seg), alt = "";
+        for (var j = 0; j < plain.length; j++) alt += j % 2 ? String.fromCharCode(plain.charCodeAt(j) ^ 2) : plain.charAt(j);
+        if (/^https?:\/\//i.test(alt)) out = alt;
+      } catch (e) {}
+    }
+    return /^https?:\/\//i.test(out) ? new URL(out) : null;
+  } catch (e) { return null; }
+}
+function sameSite(a, b) {
+  try {
+    var ah = new URL(a).hostname.toLowerCase().split(".");
+    var bh = new URL(b).hostname.toLowerCase().split(".");
+    return ah.slice(-2).join(".") === bh.slice(-2).join(".");
+  } catch (e) { return false; }
+}
+function rewriteTargetHeaders(remote, headers, method) {
+  if (!headers) return;
+  var target;
+  try { target = new URL(String(remote && remote.href || remote)); } catch (e) { return; }
+  var methodName = String(method || "GET").toUpperCase();
+  var proxyOrigin = self.location && self.location.origin;
+  var originWasProxy = !!(headers.origin && proxyOrigin && headers.origin === proxyOrigin);
+  var page = headers.referer ? decodeProxyReferer(headers.referer) : null;
+  var pageOrigin = page && page.origin;
+  if (!headers.referer) headers.referer = target.origin + "/";
+  if (originWasProxy) headers.origin = pageOrigin || target.origin;
+  if (methodName !== "GET" && methodName !== "HEAD" && !headers.origin) headers.origin = target.origin;
+  if (headers.referer && page) headers.referer = page.href;
+  else if (headers.referer && proxyOrigin && String(headers.referer).indexOf(proxyOrigin) === 0) delete headers.referer;
+  if (headers["sec-fetch-site"] && (pageOrigin || originWasProxy)) {
+    var source = pageOrigin || target.origin;
+    headers["sec-fetch-site"] = source === target.origin ? "same-origin"
+      : sameSite(source, target.origin) ? "same-site" : "cross-site";
+  }
+}
+
 var EpoxyTransport = class {
   ready = false;
   client_version;
@@ -1635,15 +1692,30 @@ var EpoxyTransport = class {
   async request(remote, method, body, headers, signal) {
     if (body instanceof Blob) body = await body.arrayBuffer();
     try {
-      let headersObj = {};
-      for (let [key, value] of headers) {
-        if (headersObj[key]) {
-          console.warn(
-            `Duplicate header key "${key}" detected. Overwriting previous value.`
-          );
+      // HTTP/2 has no connection-specific headers. A rewritten browser fetch
+      // can still carry connection, transfer-encoding or a stale host header;
+      // sending those through Epoxy is one of the ways a single site started
+      // failing with a protocol or reset error while the rest worked. Drop only
+      // those headers and combine duplicates (cookie uses "; ", the rest ", ").
+      const headersObj = {};
+      const methodName = String(method || "GET").toUpperCase();
+      const noBody = methodName === "GET" || methodName === "HEAD";
+      const forbidden = /^(connection|keep-alive|proxy-connection|transfer-encoding|upgrade|http2-settings|host)$/i;
+      for (let [key, value] of (headers || [])) {
+        const name = String(key == null ? "" : key).trim().toLowerCase();
+        const val = String(value == null ? "" : value);
+        if (!name || /[\r\n\0:]/.test(name) || /[\r\n\0]/.test(val) || forbidden.test(name)) continue;
+        if (name === "te" && val.trim().toLowerCase() !== "trailers") continue;
+        if (noBody && name === "content-length") continue;
+        if (headersObj[name] !== undefined) {
+          headersObj[name] = name === "cookie"
+            ? headersObj[name] + "; " + val
+            : headersObj[name] + ", " + val;
+        } else {
+          headersObj[name] = val;
         }
-        headersObj[key] = value;
       }
+      rewriteTargetHeaders(remote, headersObj, methodName);
       let res = await (async (u, o) => { for (let i = 0; ; i++) { try { if (this.__nocDead) await this.__nocRevive(); return await this.client.fetch(u, o); } catch (e) { var m = String(e && (e.message || e)); var mux = /MuxTaskEnded|Multiplexor task ended|Http2.*Reset|Reset.*Http2/i.test(m); if (mux) this.__nocDead = true; if (i >= (mux ? 3 : 2) || (typeof ReadableStream === "function" && o.body instanceof ReadableStream) || !(mux || /SendRequest|BrokenPipe|broken pipe|ChannelClosed|IncompleteMessage|connection closed before|connection reset|ConnectionReset|GoAway|GOAWAY|REFUSED_STREAM|tls handshake eof/i.test(m))) throw e; if (mux) await this.__nocRevive(); else await new Promise((r) => setTimeout(r, 50 * (i + 1))); } } })(remote.href, {
         method,
         body,
@@ -1673,7 +1745,17 @@ var EpoxyTransport = class {
   }
   connect(url, protocols, requestHeaders, onopen, onmessage, onclose, onerror) {
     var __nocNative = false; try { __nocNative = globalThis.localStorage && localStorage.getItem("nc-ws-native") === "1"; } catch (e) {}
-    if (!__nocNative && this.client && typeof this.client.connect_tls === "function") return this.__nocWs(url, protocols, requestHeaders, onopen, onmessage, onclose, onerror);
+    let wsHeaderObj = {};
+    for (let [key, value] of (requestHeaders || [])) {
+      const k = String(key == null ? "" : key).trim().toLowerCase();
+      const v = String(value == null ? "" : value);
+      if (!k || /[\r\n\0:]/.test(k) || /[\r\n\0]/.test(v)) continue;
+      wsHeaderObj[k] = wsHeaderObj[k] === undefined
+        ? v
+        : (k === "cookie" ? wsHeaderObj[k] + "; " + v : wsHeaderObj[k] + ", " + v);
+    }
+    rewriteTargetHeaders(url, wsHeaderObj, "WS");
+    if (!__nocNative && this.client && typeof this.client.connect_tls === "function") return this.__nocWs(url, protocols, Object.entries(wsHeaderObj), onopen, onmessage, onclose, onerror);
     let handlers = new _TnHandlers(
       // epoxy does not support getting the server selected protocol/extension
       () => onopen("", ""),
@@ -1685,15 +1767,7 @@ var EpoxyTransport = class {
         data instanceof Uint8Array ? onmessage(data.buffer) : onmessage(data)
       )
     );
-    let headersObj = {};
-    for (let [key, value] of requestHeaders) {
-      if (headersObj[key]) {
-        console.warn(
-          `Duplicate header key "${key}" detected. Overwriting previous value.`
-        );
-      }
-      headersObj[key] = value;
-    }
+    let headersObj = wsHeaderObj;
     let ws = (this.__nocDead ? this.__nocRevive() : Promise.resolve()).then(() => this.client.connect_websocket(
       handlers,
       url.href,
