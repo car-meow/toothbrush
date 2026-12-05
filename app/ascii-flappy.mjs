@@ -110,6 +110,23 @@ function writeHiscore(value) {
   try { localStorage.setItem(HISCORE_KEY, String(value)); } catch (e) {}
 }
 
+function nowMs() {
+  return (typeof performance !== 'undefined' && performance.now)
+    ? performance.now()
+    : Date.now();
+}
+
+function detectLowPowerDevice() {
+  try {
+    const ua = String(navigator.userAgent || '');
+    const cores = Number(navigator.hardwareConcurrency) || 8;
+    const memory = Number(navigator.deviceMemory) || 8;
+    return /CrOS/i.test(ua) || cores <= 4 || memory <= 4;
+  } catch (e) {
+    return false;
+  }
+}
+
 // ---- game ----------------------------------------------------------------
 export function createAsciiFlappy(mount, options = {}) {
   if (!mount) return null;
@@ -121,10 +138,14 @@ export function createAsciiFlappy(mount, options = {}) {
   // low-power path also drops the full-screen frosted backdrop and shrinks the
   // playfield, which are the two costs that hurt Chromebook-class hardware.
   const targetFps = Math.min(30, Math.max(24, Number(options.fps) || 30));
-  const lowPower = !!options.lowPower;
+  const lowPower = options.lowPower != null
+    ? !!options.lowPower
+    : detectLowPowerDevice();
 
-  const COLS = lowPower ? 72 : 88;
-  const ROWS = lowPower ? 18 : 22;
+  // Low-power devices get a smaller scene: fewer glyphs and pipes to paint
+  // without changing the play area's proportions or the 30fps loop.
+  const COLS = lowPower ? 56 : 88;
+  const ROWS = lowPower ? 14 : 22;
   // Reserved, empty band above the playfield for the score/high-score art.
   const HEADER_ROWS = 6;
   // The start/retry art sits below the playfield, never over it. Both messages
@@ -272,6 +293,8 @@ export function createAsciiFlappy(mount, options = {}) {
 
   function setState(next) {
     state = next;
+    root.classList.toggle('flappy-frozen', next === 'dead' || next === 'fallen');
+    birdEl.classList.toggle('is-live', next === 'playing');
     startEl.style.display = next === 'idle' ? '' : 'none';
     retryEl.style.display = next === 'fallen' ? '' : 'none';
     scoreEl.style.display = next === 'playing' ? '' : 'none';
@@ -287,7 +310,7 @@ export function createAsciiFlappy(mount, options = {}) {
     pipes = [];
   }
 
-  function addPipe(x, gapTop) {
+  function addPipe(x, gapTop, animate = false) {
     const topEl = doc.createElement('pre');
     topEl.className = 'flappy-pipe flappy-pipe-top';
     topEl.textContent = pipeArt(Math.max(1, Math.round(gapTop)));
@@ -296,12 +319,74 @@ export function createAsciiFlappy(mount, options = {}) {
     const bottomRows = Math.max(1, Math.round(ROWS - gapTop - PIPE_GAP));
     botEl.textContent = pipeArt(bottomRows);
     pipesBox.append(topEl, botEl);
-    pipes.push({ x, gapTop, topEl, botEl, scored: false });
+    const p = {
+      x,
+      startX: x,
+      startedAt: nowMs(),
+      pausedAt: 0,
+      gapTop,
+      topEl,
+      botEl,
+      scored: false
+    };
+    pipes.push(p);
+    if (animate) animatePipe(p);
+    return p;
+  }
+
+  // Pipe motion is a compositor animation, not a style write every frame. The
+  // game clock still derives p.x from the same start/time/speed, so collision
+  // and scoring stay aligned even when a frame is late.
+  function animatePipe(p) {
+    const endX = -PIPE_W - 3;
+    const duration = Math.max(250, ((p.startX - endX) / PIPE_SPEED) * 1000);
+    for (const [el, y] of [[p.topEl, 0], [p.botEl, (p.gapTop + PIPE_GAP) * cellH]]) {
+      el.style.setProperty('--pipe-from', (p.startX * cellW).toFixed(2) + 'px');
+      el.style.setProperty('--pipe-to', (endX * cellW).toFixed(2) + 'px');
+      el.style.setProperty('--pipe-y', y.toFixed(2) + 'px');
+      el.style.setProperty('--pipe-duration', duration.toFixed(0) + 'ms');
+      el.classList.add('is-animated');
+    }
+  }
+
+  function settleFrozenPipes() {
+    if (state !== 'dead' && state !== 'fallen') return;
+    for (const p of pipes) {
+      for (const el of [p.topEl, p.botEl]) {
+        el.classList.remove('is-animated');
+        el.style.animation = 'none';
+      }
+    }
+  }
+
+  function resyncPipeAnimations() {
+    if (destroyed || paused || state !== 'playing' || !pipes.length) return;
+    const now = nowMs();
+    for (const p of pipes) {
+      // Keep the clock position continuous, then restart the compositor
+      // animation from that position with the new cell size.
+      const currentX = p.startX - PIPE_SPEED * ((now - p.startedAt) / 1000);
+      p.startX = currentX;
+      p.x = currentX;
+      p.startedAt = now;
+      for (const el of [p.topEl, p.botEl]) {
+        el.classList.remove('is-animated');
+        el.style.animation = 'none';
+      }
+    }
+    // Reflow once so re-adding the class restarts the keyframes instead of
+    // leaving the old pixel offsets in place.
+    if (pipes[0]) void pipes[0].topEl.offsetWidth;
+    for (const p of pipes) {
+      for (const el of [p.topEl, p.botEl]) el.style.animation = '';
+      animatePipe(p);
+    }
   }
 
   function place() {
     const tx = (x) => 'translate3d(' + (x * cellW).toFixed(2) + 'px,';
     for (const p of pipes) {
+      if (p.topEl.classList.contains('is-animated')) continue;
       p.topEl.style.transform = tx(p.x) + '0px,0)';
       p.botEl.style.transform = tx(p.x) + (p.gapTop + PIPE_GAP) * cellH + 'px,0)';
     }
@@ -355,6 +440,8 @@ export function createAsciiFlappy(mount, options = {}) {
     messagesEl.style.top = (fieldTop + fieldHeight).toFixed(2) + 'px';
     messagesEl.style.width = width;
     messagesEl.style.height = actionHeight.toFixed(2) + 'px';
+    settleFrozenPipes();
+    resyncPipeAnimations();
     place();
   }
 
@@ -377,11 +464,12 @@ export function createAsciiFlappy(mount, options = {}) {
     score = 0;
     vy = JUMP * 0.55;
     birdY = ROWS * 0.42;
-    addPipe(COLS * 0.85, randomGapTop());
-    addPipe(COLS * 0.85 + PIPE_EVERY, randomGapTop());
+    addPipe(COLS * 0.85, randomGapTop(), true);
+    addPipe(COLS * 0.85 + PIPE_EVERY, randomGapTop(), true);
     setState('playing');
     setSprite('idle');
     paused = false;
+    root.classList.remove('flappy-paused');
     ensureLoop();
   }
 
@@ -397,15 +485,17 @@ export function createAsciiFlappy(mount, options = {}) {
     setState('dead');
   }
 
-  function update(dt) {
+  function update(dt, now) {
     if (state === 'playing') {
       vy += GRAVITY * dt;
       birdY += vy * dt;
       if (birdY < 0) { birdY = 0; vy = 0; }
-      for (const p of pipes) p.x -= PIPE_SPEED * dt;
+      for (const p of pipes) {
+        p.x = p.startX - PIPE_SPEED * ((now - p.startedAt) / 1000);
+      }
 
       const newest = pipes[pipes.length - 1];
-      if (!newest || newest.x < COLS - PIPE_EVERY) addPipe(COLS + 2, randomGapTop());
+      if (!newest || newest.x < COLS - PIPE_EVERY) addPipe(COLS + 2, randomGapTop(), true);
       while (pipes.length && pipes[0].x + PIPE_W < -3) {
         pipes[0].topEl.remove();
         pipes[0].botEl.remove();
@@ -446,15 +536,20 @@ export function createAsciiFlappy(mount, options = {}) {
   function tick(ts) {
     rafId = 0;
     if (destroyed || paused || !isActive() || !root.isConnected) return;
-    // 30fps is plenty for ASCII and leaves the main thread to the page load.
-    if (ts - lastFrame < FRAME_MS - 1) {
+    // Aim for 30fps but tolerate the 144Hz/120Hz frame grid: a strict 33.3ms
+    // gate rounds down to 28.8fps on a 144Hz display. Allowing one early frame
+    // keeps the loop at 30+ on high-refresh panels and still at 30 on a 60Hz
+    // Chromebook.
+    if (ts - lastFrame < FRAME_MS * 0.8) {
       rafId = requestAnimationFrame(tick);
       return;
     }
-    const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0;
+    // Match the pipe clock's real elapsed time closely enough that bird and
+    // pipes stay in sync down to the 10fps floor a loaded Chromebook can hit.
+    const dt = lastTs ? Math.min(0.1, (ts - lastTs) / 1000) : 0;
     lastTs = ts;
     lastFrame = ts;
-    update(dt);
+    update(dt, ts);
     if (state === 'playing' || state === 'dead') {
       rafId = requestAnimationFrame(tick);
     }
@@ -530,27 +625,54 @@ export function createAsciiFlappy(mount, options = {}) {
     }
   } catch (e) {}
 
+  function pauseGame() {
+    if (destroyed) return;
+    paused = true;
+    const now = nowMs();
+    for (const p of pipes) {
+      if (!p.pausedAt) p.pausedAt = now;
+    }
+    root.classList.add('flappy-paused');
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = 0;
+    lastTs = 0;
+    lastFrame = 0;
+  }
+
+  function resumeGame() {
+    if (destroyed || doc.hidden) return;
+    paused = false;
+    const now = nowMs();
+    for (const p of pipes) {
+      if (p.pausedAt) {
+        p.startedAt += now - p.pausedAt;
+        p.pausedAt = 0;
+      }
+    }
+    root.classList.remove('flappy-paused');
+    // A tab layer is display:none until it is switched to, so the first
+    // layout happens with a zero-sized mount. Re-measure on resume.
+    layout();
+    if (state === 'playing' || state === 'dead') ensureLoop();
+  }
+
+  function onVisibilityChange() {
+    if (doc.hidden) {
+      if (!paused) pauseGame();
+    } else if (paused && isActive()) {
+      resumeGame();
+    }
+  }
+  doc.addEventListener('visibilitychange', onVisibilityChange);
+
   layout();
   resetIdle();
 
   return {
     root,
     restart: begin,
-    pause() {
-      paused = true;
-      if (rafId) cancelAnimationFrame(rafId);
-      rafId = 0;
-      lastTs = 0;
-      lastFrame = 0;
-    },
-    resume() {
-      if (destroyed) return;
-      paused = false;
-      // A tab layer is display:none until it is switched to, so the first
-      // layout happens with a zero-sized mount. Re-measure on resume.
-      layout();
-      if (state === 'playing' || state === 'dead') ensureLoop();
-    },
+    pause: pauseGame,
+    resume: resumeGame,
     destroy() {
       if (destroyed) return;
       destroyed = true;
@@ -560,6 +682,7 @@ export function createAsciiFlappy(mount, options = {}) {
       if (resizeObserver) resizeObserver.disconnect();
       window.removeEventListener('resize', layout);
       window.removeEventListener('keydown', onKey);
+      doc.removeEventListener('visibilitychange', onVisibilityChange);
       root.removeEventListener('pointerdown', onPointer);
       root.remove();
     }

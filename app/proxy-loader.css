@@ -206,6 +206,9 @@ html.light-mode .loader-timer-hud-shape {
    gradient draws the visible stripes at 30deg from vertical, tilted to the
    right. The moving layer is wider than the fill so the repeating gradient
    never seams at the fill edges. */
+#loader-progress.is-game-open #loader-progress-fill::after {
+  animation-play-state: paused;
+}
 #loader-progress-fill::after {
   content: "";
   position: absolute;
@@ -313,7 +316,27 @@ html.light-mode .loader-timer-hud-shape {
   left: 0;
   top: 0;
   will-change: transform;
+  backface-visibility: hidden;
   pointer-events: none;
+}
+/* The logic ticks at 30fps, but a short transform transition lets the bird
+   keep moving between ticks when a background page is using the main thread. */
+.flappy-bird.is-live {
+  transition: transform 40ms linear;
+}
+/* Pipes move on the compositor; the JS clock advances p.x at the same speed
+   for collision and scoring. This leaves the main thread to the bird and the
+   page load instead of restyling every pipe every frame. */
+.flappy-pipe.is-animated {
+  animation: flappyPipeMove var(--pipe-duration, 1s) linear forwards;
+}
+.flappy.flappy-paused .flappy-pipe.is-animated,
+.flappy.flappy-frozen .flappy-pipe.is-animated {
+  animation-play-state: paused;
+}
+@keyframes flappyPipeMove {
+  from { transform: translate3d(var(--pipe-from, 0px), var(--pipe-y, 0px), 0); }
+  to { transform: translate3d(var(--pipe-to, 0px), var(--pipe-y, 0px), 0); }
 }
 .flappy-hud {
   position: absolute;

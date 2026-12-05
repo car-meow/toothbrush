@@ -8,9 +8,9 @@
 <link rel="icon" id="dynamic-favicon" type="image/png" href="Assets/newtab.png">
 <link rel="shortcut icon" id="shortcut-favicon" type="image/png" href="Assets/newtab.png">
 <script src="nexus-storage.js?v=1"></script>
-<link rel="stylesheet" href="app/proxy-chrome.css?v=126">
-<link rel="stylesheet" href="app/diag.css?v=126">
-<link rel="stylesheet" href="app/proxy-loader.css?v=126">
+<link rel="stylesheet" href="app/proxy-chrome.css?v=134">
+<link rel="stylesheet" href="app/diag.css?v=134">
+<link rel="stylesheet" href="app/proxy-loader.css?v=134">
 <script>
   (function () {
     try {
@@ -45,9 +45,9 @@
   })();
 </script>
 <script src="app/probe.js"></script>
-<script src="app/proxy-errors.js?v=126"></script>
-<script src="app/proxy-inspect.js?v=126"></script>
-<script src="app/diag.js?v=126"></script>
+<script src="app/proxy-errors.js?v=134"></script>
+<script src="app/proxy-inspect.js?v=134"></script>
+<script src="app/diag.js?v=134"></script>
 <style>
   @font-face {
     font-family: 'Google Sans Flex';
@@ -166,7 +166,7 @@
   .proxy-frame {
     position: absolute;
     inset: 0;
-    z-index: 1;
+    z-index: 0;
     width: 100%;
     height: 100%;
     border: none;
@@ -174,13 +174,21 @@
     display: none;
   }
   .proxy-frame.active {
+    z-index: 2;
     display: block;
   }
   /* A new tab's first navigation happens under the New Tab screen. Showing the
      frame lets the site measure a real viewport instead of a 0x0 one; the home
      screen paints over it until the load commits. */
   .proxy-frame.preloading {
+    z-index: 1;
     display: block;
+  }
+  /* A background preload must stay below the active page and below the
+     Flappy tab, or the tab bar says Flappy while the loading iframe covers
+     the game. */
+  .proxy-game-tab {
+    z-index: 4;
   }
 
   /* ---- New Tab Page ---- */
@@ -546,11 +554,11 @@
 
 
   <script type="module">
-    import { NexusProxy, getSettings, saveSettings, decodeProxyFrameUrl, normalizeUrl } from './app/proxy-engine.mjs?v=126';
+    import { NexusProxy, getSettings, saveSettings, decodeProxyFrameUrl, normalizeUrl } from './app/proxy-engine.mjs?v=134';
     import { initAsciiEffect } from './app/ascii-effect.mjs';
-    import { initProxyLoader } from './app/proxy-loader.mjs?v=126';
-    import { initSearchAutocomplete, recordVisit } from './app/search-autocomplete.mjs?v=126';
-    import { createAsciiFlappy } from './app/ascii-flappy.mjs?v=126';
+    import { initProxyLoader } from './app/proxy-loader.mjs?v=134';
+    import { initSearchAutocomplete, recordVisit } from './app/search-autocomplete.mjs?v=134';
+    import { createAsciiFlappy } from './app/ascii-flappy.mjs?v=134';
 
     // Tells the launcher (the about:blank popup wrapper) that this module graph
     // loaded at all. If it never runs, the launcher shows its own error.
@@ -1047,6 +1055,17 @@
     function setTabLoadState(tab, state) {
       if (!tab) return;
       tab.loadState = state === 'good' || state === 'bad' ? state : '';
+      // A commit or failure ends the preload layer for every tab, not only the
+      // active one. A leftover .preloading frame is display:block over the
+      // game (or over another tab's page) even after it is no longer current.
+      if (state === 'good' || state === 'bad') {
+        stopBackgroundWatchdog(tab);
+        try { tab.iframe.classList.remove('preloading'); } catch (e) {}
+      }
+      if (state === 'good') {
+        tab.bgTimedOut = false;
+        tab.bgErrorShown = false;
+      }
       if (tab.id === activeTabId) syncPageIcon(tab);
     }
 
@@ -1284,7 +1303,7 @@
       syncDocumentFavicon();
     }
 
-    function createTab(animate = true, showProxyLabel = false) {
+    function createTab(animate = true, showProxyLabel = false, background = false) {
       const iframe = document.createElement('iframe');
       iframe.className = 'proxy-frame';
       iframe.title = 'Proxied Page';
@@ -1509,13 +1528,14 @@
       });
 
       tabs.push(tab);
-      switchTab(tab.id, animate ? tab.id : null);
+      if (!background) switchTab(tab.id, animate ? tab.id : null);
       return tab;
     }
 
     function switchTab(id, animateTabId = null) {
       activeTabId = id;
       const active = getActiveTab();
+      if (active) stopBackgroundWatchdog(active);
       for (const t of tabs) {
         if (t.iframe) {
           t.iframe.classList.toggle('active', t.id === id && !t.isNewTab);
@@ -1531,11 +1551,15 @@
         }
       }
       if (active) {
-        homeEl.classList.toggle('hidden', !active.isNewTab);
-        proxyLabelEl.classList.toggle('visible', !!active.showProxyLabel && active.isNewTab);
-        setUrlBarValue(active.isNewTab || active.game ? '' : active.url);
+        // A background destination is still isNewTab:true until its first
+        // commit. Selecting it must show its loading state, not the New Tab
+        // screen; loading therefore takes precedence over the New Tab branch.
+        const showHome = active.isNewTab && !active.isLoading;
+        homeEl.classList.toggle('hidden', !showHome);
+        proxyLabelEl.classList.toggle('visible', !!active.showProxyLabel && showHome);
+        setUrlBarValue(showHome || active.game ? '' : active.url);
         startVisibilityGuard(active, 'switch');
-        if (active.game || active.isNewTab) {
+        if (active.game) {
           proxyLoader.hide();
         } else if (active.isLoading) {
           // A frame that loaded while it was in the background never had its
@@ -1550,8 +1574,16 @@
             search: active.searchLoad,
             restart: true
           });
+        } else if (active.isNewTab) {
+          proxyLoader.hide();
         } else {
           proxyLoader.hide();
+          // A background deadline is intentionally silent while Flappy stays
+          // in front. Surface it once when the user actually selects the tab.
+          if (active.bgTimedOut && !active.bgErrorShown) {
+            active.bgErrorShown = true;
+            showProxyError('This page did not finish loading in the background. Reload to try again.', { fatal: true, tabId: active.id });
+          }
           scheduleFrameCheck(active, active.iframe);
         }
       } else {
@@ -1568,6 +1600,7 @@
     function closeTab(id) {
       const idx = tabs.findIndex(t => t.id === id);
       if (idx === -1) return;
+      stopBackgroundWatchdog(tabs[idx]);
       if (tabs.length === 1) {
         const only = tabs[0];
         if (only.game) {
@@ -2273,6 +2306,56 @@
       }
     }
 
+    // Background loads cannot use the active watchdog: it stops when the tab
+    // is not selected, and recovery is intentionally active-tab-only. Keep a
+    // per-tab deadline instead so a stalled background destination cannot spin
+    // forever while Flappy stays in front. It never changes tabs or opens the
+    // loader; selecting the tab hands it to the normal watchdog.
+    function stopBackgroundWatchdog(tab) {
+      if (tab && tab.bgWatchdog) {
+        clearInterval(tab.bgWatchdog);
+        tab.bgWatchdog = null;
+      }
+    }
+
+    function failBackgroundNavigation(tab, target, reason) {
+      if (!tab || !tabs.includes(tab) || !tab.isLoading || tab === getActiveTab()) return;
+      stopBackgroundWatchdog(tab);
+      tab.isLoading = false;
+      tab.internalLoading = false;
+      tab.awaitingLoad = false;
+      tab.pendingNav = false;
+      tab.isNewTab = false;
+      tab.pendingTarget = '';
+      tab.failedTarget = target || '';
+      tab.title = 'Did not load';
+      tab.bgTimedOut = true;
+      setTabLoadState(tab, 'bad');
+      diag('nav', 'background navigation timed out', { tabId: tab.id, target, reason });
+      renderTabs();
+    }
+
+    function startBackgroundWatchdog(tab, target, previousUrl, issuedAt = 0) {
+      stopBackgroundWatchdog(tab);
+      const startedAt = Number(issuedAt) || Date.now();
+      const seq = tab.navSeq || 0;
+      tab.bgWatchdog = setInterval(() => {
+        if (!tabs.includes(tab) || !tab.isLoading) { stopBackgroundWatchdog(tab); return; }
+        if (tab === getActiveTab()) { stopBackgroundWatchdog(tab); return; }
+        if ((tab.navSeq || 0) !== seq) { stopBackgroundWatchdog(tab); return; }
+        const elapsed = Date.now() - startedAt;
+        if (elapsed < NAV_NO_PROGRESS_DEADLINE) return;
+        let frameUrl = '';
+        try { frameUrl = currentFrameUrl(tab) || ''; } catch (e) {}
+        // A committed target or a redirect that moved the frame is progress;
+        // the normal load event owns those slower loads. Only an empty or
+        // unchanged frame is the stalled case this deadline exists for.
+        if (target && frameUrl && samePageUrl(target, frameUrl)) return;
+        if (frameUrl && !(previousUrl && samePageUrl(previousUrl, frameUrl))) return;
+        failBackgroundNavigation(tab, target, 'no background navigation progress');
+      }, 1000);
+    }
+
     function samePageUrl(a, b) {
       if (!a || !b) return false;
       try {
@@ -2475,9 +2558,11 @@
     async function navigateActiveTab(query, opts = {}) {
       let tab = getActiveTab();
       if (!tab) return;
-      // Typing a URL from the game tab opens a normal tab instead of replacing
-      // the game.
-      if (tab.game) tab = createTab(false);
+      // Keep a Flappy tab in front while its destination loads behind it.
+      // Switching to a new foreground tab here is what dropped players onto a
+      // New Tab and closed the game in the middle of a load.
+      const gameTab = tab.game ? tab : null;
+      if (gameTab) tab = createTab(false, false, true);
 
       tab.navSeq = (tab.navSeq || 0) + 1;
       const navSeq = tab.navSeq;
@@ -2504,6 +2589,8 @@
       // normalized form. The old URL must never linger while the new load runs.
       const submittedText = String(query || '').trim();
       tab.visitCounted = false;
+      tab.bgTimedOut = false;
+      tab.bgErrorShown = false;
       tab.awaitingLoad = true;
       setTabLoadState(tab, '');
       setUrlBarValue(isSearchInput(submittedText) ? submittedText : previewTarget);
@@ -2532,14 +2619,23 @@
       try { tab.title = new URL(previewTarget).hostname; } catch { tab.title = previewTarget; }
       renderTabs();
       updateNavButtons();
-      startNavWatchdog(tab, previewTarget, previousUrl);
-      proxyLoader.begin({
-        tabId: tab.id,
-        startedAt: tab.loadStartedAt,
-        search: tab.searchLoad,
-        autoGame: !!opts.autoGame,
-        restart: true
-      });
+      if (tab.id === activeTabId) {
+        startNavWatchdog(tab, previewTarget, previousUrl);
+        proxyLoader.begin({
+          tabId: tab.id,
+          startedAt: tab.loadStartedAt,
+          search: tab.searchLoad,
+          autoGame: !!opts.autoGame,
+          restart: true
+        });
+      } else {
+        startBackgroundWatchdog(tab, previewTarget, previousUrl, tab.loadStartedAt);
+      }
+      // The URL bar took focus for the submission. Return it to the game so a
+      // player can keep using the keyboard while the background page loads.
+      if (gameTab && gameTab.gameHandle && gameTab.gameHandle.root) {
+        try { gameTab.gameHandle.root.focus({ preventScroll: true }); } catch (e) {}
+      }
 
       try {
         const target = await queueFrameGo(tab.iframe, () => proxy.navigate(tab.iframe, query));

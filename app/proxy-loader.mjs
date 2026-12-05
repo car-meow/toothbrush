@@ -10,7 +10,7 @@
 // for search-bar, DuckDuckGo and bookmark loads; every other load gets just the
 // bar. It runs at a capped 30fps and uses a cheap backdrop on low-power devices.
 
-import { createAsciiFlappy } from './ascii-flappy.mjs?v=108';
+import { createAsciiFlappy } from './ascii-flappy.mjs?v=134';
 
 const NOTE_AFTER_SECONDS = 10;
 // Deliberate starts open the game immediately. A delayed open was skipped by
@@ -90,6 +90,7 @@ export function initProxyLoader(root) {
   let clockTimer = null;
   let progressFrame = null;
   let progressStartedAt = 0;
+  let lastProgressPaint = 0;
   let currentProgress = 0;
   let barFinishFrame = null;
   let lingerTimer = null;
@@ -246,7 +247,15 @@ export function initProxyLoader(root) {
   function progressTick() {
     progressFrame = null;
     if (!shown || leaving) return;
-    const elapsed = (Date.now() - progressStartedAt) / 1000;
+    const now = Date.now();
+    // The bar is a slow easing curve; repainting it at 10fps leaves the main
+    // thread free for Flappy and the page load.
+    if (now - lastProgressPaint < 100) {
+      progressFrame = requestAnimationFrame(progressTick);
+      return;
+    }
+    lastProgressPaint = now;
+    const elapsed = (now - progressStartedAt) / 1000;
     currentProgress = Math.min(99.9, 99.9 * (1 - Math.exp(-elapsed / 18)));
     progressFill.style.width = currentProgress.toFixed(3) + '%';
     progressFrame = requestAnimationFrame(progressTick);
@@ -255,6 +264,7 @@ export function initProxyLoader(root) {
   function startProgress() {
     stopProgress();
     progressStartedAt = Date.now();
+    lastProgressPaint = 0;
     currentProgress = 0;
     progressFill.style.width = '0%';
     progressFrame = requestAnimationFrame(progressTick);
@@ -364,6 +374,9 @@ export function initProxyLoader(root) {
       onOutsidePress: () => closeGame(false),
       onEscape: () => closeGame(false)
     });
+    // The stripe sweep is decorative and runs every display frame; pause it
+    // while the game is open so it does not compete with the game loop.
+    if (game) progressBar.classList.add('is-game-open');
     if (game && game.root && game.root.focus) {
       try { game.root.focus({ preventScroll: true }); } catch (e) {}
     }
@@ -386,6 +399,7 @@ export function initProxyLoader(root) {
   }
 
   function closeGame(immediate) {
+    progressBar.classList.remove('is-game-open');
     const current = game;
     game = null;
     if (gameCloseTimer) {
