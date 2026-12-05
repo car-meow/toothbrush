@@ -5,9 +5,9 @@
 <meta charset="UTF-8">
 <meta name="color-scheme" content="light dark">
 <title>New Tab</title>
-<link rel="stylesheet" href="style.css?v=124">
+<link rel="stylesheet" href="style.css?v=126">
 <link rel="stylesheet" href="home-widgets.css?v=11">
-<link rel="stylesheet" href="app/proxy-chrome.css?v=124">
+<link rel="stylesheet" href="app/proxy-chrome.css?v=126">
     <script src="bgm-manager.js?v=66"></script>
     <script src="nexus-transition.js?v=1"></script>
     <script>
@@ -612,7 +612,7 @@ body.chrome-autohide .online-users-bubble {
 <script src="home-widgets.js?v=9" defer></script>
 <script type="module">
     import { initAsciiEffect } from './app/ascii-effect.mjs';
-    import { initSearchAutocomplete } from './app/search-autocomplete.mjs?v=124';
+    import { initSearchAutocomplete } from './app/search-autocomplete.mjs?v=126';
 
     const ADBLOCK_KEY = 'tb_nexus_proxy_adblock';
     const LEGACY_ADBLOCK_KEY = 'nexus-proxy-adblock';
@@ -660,7 +660,7 @@ body.chrome-autohide .online-users-bubble {
         const base = window.location.href.substring(0, window.location.href.lastIndexOf('/') + 1);
         // Version the proxy entry so a device cannot keep an old prox.html
         // that still points at the pre-light-mode chrome stylesheet.
-        iframe.src = `${base}prox.html?v=124${query ? `&url=${encodeURIComponent(query)}` : ''}${opts.autoGame ? '&flappy=1' : ''}`;
+        iframe.src = `${base}prox.html?v=126${query ? `&url=${encodeURIComponent(query)}` : ''}${opts.autoGame ? '&flappy=1' : ''}`;
         win.document.body.appendChild(iframe);
 
         // If prox.html's module graph never runs (blocked or stalled before it
@@ -681,7 +681,7 @@ body.chrome-autohide .online-users-bubble {
                 // this fallback is not a second error surface.
                 const css = doc.createElement('link');
                 css.rel = 'stylesheet';
-                css.href = new URL('app/proxy-chrome.css?v=124', window.location.href).href;
+                css.href = new URL('app/proxy-chrome.css?v=126', window.location.href).href;
                 doc.head.appendChild(css);
                 const page = doc.createElement('div');
                 page.className = 'nexus-error-page';

@@ -146,8 +146,8 @@ html.light-mode .loader-timer-hud-shape {
 
 /* ---- optional loading game ---------------------------------------------
    The game is opened only for search-bar, DuckDuckGo, and bookmark loads. Its
-   layer covers the viewport only so clicks outside the game can dismiss it;
-   the layer itself stays transparent and never tints the page behind it. */
+   layer covers the viewport so clicks outside the game can dismiss it; the
+   game supplies its own opaque background. */
 #loader-game {
   position: fixed;
   inset: 0;
@@ -252,18 +252,17 @@ html.light-mode .loader-timer-hud-shape {
   box-sizing: content-box;
 }
 
-/* In the loading overlay the game layer is only a click target over the live
-   page; it must not tint or blur the browser background. The playfield keeps
-   its own translucent plate so the ASCII stays readable. */
+/* The loading game layer and its playfield both use the solid game background,
+   so the page behind it never shows through. */
 .flappy-loader {
   pointer-events: auto;
   cursor: default;
-  background: transparent;
+  background: #0d0919;
 }
 .flappy-loader .flappy-world {
   pointer-events: auto;
   cursor: pointer;
-  background: rgba(13, 9, 25, 0.56);
+  background: #0d0919;
   border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 14px;
   box-shadow: 0 24px 62px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.09);
@@ -271,7 +270,7 @@ html.light-mode .loader-timer-hud-shape {
 }
 /* Chromebook-class devices get the smaller playfield and no large shadows. */
 .flappy-loader.flappy-low-power {
-  background: transparent;
+  background: #0d0919;
 }
 .flappy-loader.flappy-low-power .flappy-world {
   box-shadow: none;
@@ -371,19 +370,19 @@ html.light-mode .loader-timer-hud-shape {
   56%, 100% { opacity: 0.12; }
 }
 
-/* The proxy game tab opened from the chrome. The page background shows through
-   around the playfield; only the game scene itself is a darker plate. */
+/* The proxy game tab opened from the chrome uses the same solid game
+   background, with the playfield as a slightly darker plate. */
 .proxy-game-tab {
   position: absolute;
   inset: 0;
   display: none;
-  background: transparent;
+  background: #0d0919;
   overflow: hidden;
 }
 .proxy-game-tab.active { display: block; }
 .proxy-game-tab .flappy { color: #f3ebff; }
 .proxy-game-tab .flappy-world {
-  background: rgba(13, 9, 25, 0.72);
+  background: #0d0919;
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 14px;
   overflow: hidden;
