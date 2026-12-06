@@ -1,4 +1,4 @@
-/* nexus-version: 4.47.4 */
+/* nexus-version: 4.58.1 */
 @font-face {
     font-family: 'Google Sans Flex';
     src: url('Assets/GoogleSansFlex.woff2') format('woff2'),
@@ -201,7 +201,7 @@ h1 {
     contain: layout paint;
 }
 
-body:not(.media-bg) button:not(.color-swatch-btn):not(.msg-action-btn):not(.chat-image-remove-btn):not(.reply-cancel-btn):not(.mode-switch-btn):not(.jump-to-bottom-btn):not(.group-emoji-btn):not(.nexus-version-tag):not(.home-widget-native-pill),
+body:not(.media-bg) button:not(.color-swatch-btn):not(.msg-action-btn):not(.chat-image-remove-btn):not(.reply-cancel-btn):not(.mode-switch-btn):not(.jump-to-bottom-btn):not(.group-emoji-btn):not(.nexus-version-tag):not(.home-widget-native-pill):not(.nexus-loot-chest-button):not(.nexus-loot-buy):not(.nexus-loot-continue):not(.nexus-loot-summary-continue):not(.nexus-loot-qty-button):not(.nexus-loot-max):not(.nexus-loot-min):not(.nexus-loot-open-all):not(.nexus-loot-open-all-shop),
 body:not(.media-bg) .save-btn:not(.chat-photo-btn),
 body:not(.media-bg) .nav-btn,
 body:not(.media-bg) .action-btn,
@@ -214,7 +214,7 @@ body:not(.media-bg) .rename-done-btn {
     border-radius: 999px !important;
 }
 
-body:not(.media-bg) button:not(.color-swatch-btn):not(.msg-action-btn):not(.chat-image-remove-btn):not(.reply-cancel-btn):not(.mode-switch-btn):not(.jump-to-bottom-btn):not(.group-emoji-btn):not(.nexus-version-tag):not(.home-widget-native-pill):hover,
+body:not(.media-bg) button:not(.color-swatch-btn):not(.msg-action-btn):not(.chat-image-remove-btn):not(.reply-cancel-btn):not(.mode-switch-btn):not(.jump-to-bottom-btn):not(.group-emoji-btn):not(.nexus-version-tag):not(.home-widget-native-pill):not(.nexus-loot-chest-button):not(.nexus-loot-buy):not(.nexus-loot-continue):not(.nexus-loot-summary-continue):not(.nexus-loot-qty-button):not(.nexus-loot-max):not(.nexus-loot-min):not(.nexus-loot-open-all):not(.nexus-loot-open-all-shop):hover,
 body:not(.media-bg) .save-btn:not(.chat-photo-btn):hover,
 body:not(.media-bg) .nav-btn:hover,
 body:not(.media-bg) .action-btn:hover,

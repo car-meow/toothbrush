@@ -1,11 +1,12 @@
-<!-- nexus-version: 4.46.21 -->
+<!-- nexus-version: 4.58.1 -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <title>Settings - Nexus</title>
     <script src="perf-boot.js?v=1"></script>
-    <link rel="stylesheet" href="style.css?v=96">
+    <link rel="stylesheet" href="style.css?v=100">
+    <link rel="stylesheet" href="nexus-ncoins.css?v=12">
 <link rel="preload" href="Assets/GoogleSansFlex.woff2" as="font" type="font/woff2" crossorigin>
     <script src="bgm-manager.js?v=65"></script>
     <script src="nexus-transition.js?v=1"></script>
@@ -62,7 +63,7 @@
             gap: 14px; margin-bottom: 16px;
         }
         .settings-columns {
-            display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+            display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
             align-items: start; gap: 14px;
         }
         .settings-column {
@@ -115,6 +116,17 @@
         .custom-select:disabled { opacity: 0.65; cursor: not-allowed; }
 
         .settings-core-row .setting-row { margin: 0; padding: 10px 16px; }
+        .settings-appearance-controls {
+            display: flex; flex: 1 1 auto; align-items: center; justify-content: flex-end;
+            flex-wrap: wrap; gap: 8px; min-width: 0;
+        }
+        .settings-inline-label {
+            color: var(--muted-text, #8f8f8f); font-size: 12px; font-weight: 800;
+            white-space: nowrap;
+        }
+        .settings-core-row .settings-appearance-controls .custom-select {
+            min-width: 0; width: auto; flex: 0 1 auto;
+        }
         .settings-column .setting-row { padding: 11px 12px; gap: 10px; }
         .settings-column .setting-label { font-size: 14px; }
         .settings-column .custom-select { min-width: 0; width: min(132px, 42%); padding: 6px 8px; }
@@ -181,11 +193,17 @@
                 </div>
                 <div class="setting-row">
                     <span class="setting-label">Theme</span>
-                    <select id="select-theme" class="custom-select">
-                        <option value="system">System (browser)</option>
-                        <option value="dark">Dark</option>
-                        <option value="light">Light</option>
-                    </select>
+                    <div class="settings-appearance-controls">
+                        <select id="select-theme" class="custom-select" aria-label="Theme">
+                            <option value="system">System (browser)</option>
+                            <option value="dark">Dark</option>
+                            <option value="light">Light</option>
+                        </select>
+                        <span class="settings-inline-label">Background</span>
+                        <select id="select-background" class="custom-select" aria-label="Background"></select>
+                        <button id="background-upload" class="action-btn" style="background:#4a3b68;display:none;" type="button">Upload</button>
+                        <input id="background-file" type="file" accept="image/*" hidden>
+                    </div>
                 </div>
             </div>
 
@@ -196,10 +214,6 @@
             </div>
 
             <div class="settings-columns">
-                <section class="settings-column">
-                    <div class="setting-section-title">Performance</div>
-</section>
-
                 <section class="settings-column">
                     <div class="setting-section-title">Media Settings</div>
                     <div class="setting-row">
@@ -303,7 +317,7 @@
     </div>
 
     <div id="backup-confirm-overlay" role="dialog" aria-modal="true" aria-labelledby="backup-confirm-title"><div class="modal-box"><h2 id="backup-confirm-title">Replace Nexus data?</h2><p id="backup-confirm-copy">This restore will replace the supported Nexus data currently stored in this browser. Continue?</p><div class="backup-confirm-actions"><button id="backup-confirm-yes" class="action-btn" style="background:#d84343">Confirm</button><button id="backup-confirm-no" class="action-btn" style="background:#4a3b68">Cancel</button></div></div></div>
-    <script src="nexus-profile.js?v=5"></script><script src="nexus-backup.js?v=3"></script>
+    <script src="nexus-profile.js?v=5"></script><script src="nexus-ncoins.js?v=12"></script><script src="nexus-backup.js?v=4"></script>
 
     <script>
         const localStorage = window.nexusStorage || window.localStorage;
@@ -320,6 +334,54 @@
             if (window.__nexusApplyTheme) window.__nexusApplyTheme();
             else document.documentElement.classList.toggle('light-mode', e.target.value === 'light');
         });
+
+        // Backgrounds. Token and Custom are only offered once the N-Token unlocks them.
+        const backgroundSelect = document.getElementById('select-background');
+        const backgroundUpload = document.getElementById('background-upload');
+        const backgroundFile = document.getElementById('background-file');
+        function renderBackgroundSettings() {
+            if (!backgroundSelect || !window.NexusWallet) return;
+            const unlocked = NexusWallet.hasToken();
+            const current = NexusWallet.getBackground();
+            const options = [{ value: 'default', label: 'Default (changes with theme)' }];
+            if (unlocked) {
+                options.push({ value: 'token', label: 'Token' }, { value: 'custom', label: 'Custom' });
+            }
+            backgroundSelect.replaceChildren(...options.map(item => {
+                const option = document.createElement('option');
+                option.value = item.value;
+                option.textContent = item.label;
+                return option;
+            }));
+            backgroundSelect.value = options.some(item => item.value === current) ? current : 'default';
+            backgroundUpload.style.display = unlocked && backgroundSelect.value === 'custom' ? '' : 'none';
+        }
+        if (backgroundSelect) {
+            renderBackgroundSettings();
+            backgroundSelect.addEventListener('change', () => {
+                NexusWallet.setBackground(backgroundSelect.value);
+                renderBackgroundSettings();
+            });
+            backgroundUpload.addEventListener('click', () => backgroundFile.click());
+            backgroundFile.addEventListener('change', async () => {
+                const file = backgroundFile.files && backgroundFile.files[0];
+                if (!file) return;
+                backgroundUpload.disabled = true;
+                try {
+                    await NexusWallet.saveCustomBackground(file);
+                    NexusWallet.setBackground('custom');
+                    renderBackgroundSettings();
+                } catch (error) {
+                    if (typeof nexusAlert === 'function') await nexusAlert(error.message);
+                    else alert(error.message);
+                } finally {
+                    backgroundUpload.disabled = false;
+                    backgroundFile.value = '';
+                }
+            });
+            window.addEventListener('nexus-ntoken-change', renderBackgroundSettings);
+            window.addEventListener('nexus-background-change', renderBackgroundSettings);
+        }
 
         // Media Settings
         const MEDIA_SOURCE_KEY = 'tb_media_source';

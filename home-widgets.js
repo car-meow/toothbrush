@@ -1,4 +1,4 @@
-// nexus-version: 4.46.25
+// nexus-version: 4.46.26
 (function () {
     'use strict';
 
@@ -9,6 +9,7 @@
     const WIDGET_INSET = 4;
     const WIDGETS = [
         { id: 'active-users', title: 'Active Users', description: 'Shows how many Nexus users are online right now.', columns: 2, rows: 1 },
+        { id: 'ncoins', title: 'N-coins', description: 'Shows your N-coin balance. Click it to open Loot Crates.', columns: 2, rows: 1 },
         { id: 'time', title: 'Time', description: 'Shows your current local time.', columns: 3, rows: 1 },
         { id: 'date', title: 'Date', description: 'Shows today’s date in your local format.', columns: 3, rows: 1 },
         { id: 'version', title: 'Version', description: 'Shows the current Nexus version and opens its update notes.', columns: 2, rows: 1 },
@@ -369,7 +370,36 @@
             content.set(widget.id, button);
             return button;
         }
+        if (widget.id === 'ncoins') {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'home-widget-native-pill home-widget-ncoins-pill';
+            const starting = window.NexusWallet ? formatNcoins(NexusWallet.STARTING_BALANCE) : '69';
+            button.innerHTML = `<img class="home-widget-ncoins-icon" src="Assets/n-coin.png?v=2" alt="N-coin"><span class="home-widget-ncoins-colon">:</span><span class="home-widget-ncoins-value">${starting}</span>`;
+            button.addEventListener('click', () => {
+                if (window.NexusLoot) window.NexusLoot.openCrates();
+            });
+            updateNcoinsWidget(button);
+            content.set(widget.id, button);
+            return button;
+        }
         return null;
+    }
+
+    function formatNcoins(value) {
+        if (window.NexusWallet && typeof window.NexusWallet.formatCompact === 'function') return window.NexusWallet.formatCompact(value);
+        if (window.NexusWallet && typeof window.NexusWallet.formatNumber === 'function') return window.NexusWallet.formatNumber(value);
+        return String(value);
+    }
+
+    function updateNcoinsWidget(button) {
+        if (!button) return;
+        const balance = window.NexusWallet ? window.NexusWallet.getBalance() : 69;
+        const value = button.querySelector('.home-widget-ncoins-value');
+        const text = formatNcoins(balance);
+        if (value) value.textContent = text;
+        button.classList.toggle('is-long', text.length > 7);
+        button.setAttribute('aria-label', `${balance} N-coins. Open Loot Crates.`);
     }
 
     function updateThemeWidget(button) {
@@ -778,6 +808,10 @@
         const theme = content.get('theme');
         if (theme) updateThemeWidget(theme);
     });
+    window.addEventListener('nexus-ncoins-change', () => {
+        const button = content.get('ncoins');
+        if (button) updateNcoinsWidget(button);
+    });
     window.addEventListener('storage', event => {
         if (event.key === STORAGE_KEY && state) {
             state = loadState();
@@ -788,6 +822,10 @@
             else document.documentElement.classList.toggle('light-mode', readStorage('tb_theme') === 'light');
             const theme = content.get('theme');
             if (theme) updateThemeWidget(theme);
+        }
+        if (event.key === 'tb_ncoins_wallet_v1') {
+            const button = content.get('ncoins');
+            if (button) updateNcoinsWidget(button);
         }
     });
 

@@ -26,6 +26,7 @@
     function finish() {
         localStorage.setItem(PLAYED_KEY, 'true');
         clearAll();
+        try { window.dispatchEvent(new CustomEvent('nexus-tutorial-complete')); } catch (_) {}
     }
 
     // ---- DOM Helpers ----

@@ -2,6 +2,9 @@
     const storage = global.nexusStorage || global.localStorage;
     const SENSITIVE = /(?:api.?key|groq|secret|token|password|credential|(?:^|[_-])key(?:$|[_-]))/i;
     const TRANSIENT = new Set(['tb_chat_timeout', 'tb_system_backup_flush']);
+    // These are cosmetic unlocks, not credentials, and must survive backups.
+    const BACKUP_COSMETIC_KEYS = new Set(['tb_ncoins_token_v1']);
+    const backsUpKey = key => (key.startsWith('tb_') || key.startsWith('sidebar-game-order')) && !TRANSIENT.has(key) && (!SENSITIVE.test(key) || BACKUP_COSMETIC_KEYS.has(key));
     const KNOWN_DBS = ['GameStorageDB', 'AIChatDB', 'NexusSidebarSettings'];
     const KNOWN_GAME_DBS = ['/home/web_user/love', '/idbfs', '/save', '/settings', 'UnityCache', 'ruffle', 'localforage', 'keyval-store'];
     const b64 = bytes => {
@@ -325,7 +328,7 @@
     }
     function snapshotLocalStorage() {
         const result = {};
-        for (let i = 0; i < storage.length; i++) { const key = storage.key(i); if (!SENSITIVE.test(key) && !TRANSIENT.has(key) && (key.startsWith('tb_') || key.startsWith('sidebar-game-order'))) result[key] = storage.getItem(key); }
+        for (let i = 0; i < storage.length; i++) { const key = storage.key(i); if (backsUpKey(key)) result[key] = storage.getItem(key); }
         return result;
     }
     async function exportBackup() {
@@ -436,12 +439,12 @@
             const incoming = new Set(Object.keys(data.databases));
             for (const name of await dbNames()) if (!incoming.has(name)) await deleteDB(name);
             for (const [name, contents] of Object.entries(data.databases)) await restoreDatabase(name, contents, Number(data.version));
-            for (let i = storage.length - 1; i >= 0; i--) { const key = storage.key(i); if ((key.startsWith('tb_') || key.startsWith('sidebar-game-order')) && !SENSITIVE.test(key) && !TRANSIENT.has(key)) storage.removeItem(key); }
-            Object.entries(data.localStorage).forEach(([key, value]) => { if ((key.startsWith('tb_') || key.startsWith('sidebar-game-order')) && !SENSITIVE.test(key) && !TRANSIENT.has(key) && typeof value === 'string') storage.setItem(key, value); });
+            for (let i = storage.length - 1; i >= 0; i--) { const key = storage.key(i); if (backsUpKey(key)) storage.removeItem(key); }
+            Object.entries(data.localStorage).forEach(([key, value]) => { if (backsUpKey(key) && typeof value === 'string') storage.setItem(key, value); });
             return;
         }
         // Legacy v3 backups retain the previous selective import semantics and carry no system-wide snapshot marker.
-        if (data.saves && typeof data.saves === 'object') Object.entries(data.saves).forEach(([key, value]) => { if (!SENSITIVE.test(key) && !TRANSIENT.has(key) && typeof value === 'string') storage.setItem(key, value); });
+        if (data.saves && typeof data.saves === 'object') Object.entries(data.saves).forEach(([key, value]) => { if (backsUpKey(key) && typeof value === 'string') storage.setItem(key, value); });
         const games = data.gameLibrary && Array.isArray(data.gameLibrary.games) ? data.gameLibrary.games : (Array.isArray(data.games) ? data.games : []);
         if (games.length || data.gameLibrary || data.games || data.gameSnapshots) {
             const current = await readDatabase('GameStorageDB');

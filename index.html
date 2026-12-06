@@ -1,4 +1,4 @@
-<!-- nexus-version: 4.52.1 -->
+<!-- nexus-version: 4.58.1 -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -6,9 +6,10 @@
 <meta name="color-scheme" content="light dark">
 <title>New Tab</title>
 <script src="perf-boot.js?v=1"></script>
-<link rel="stylesheet" href="style.css?v=134">
+<link rel="stylesheet" href="style.css?v=141">
 <link rel="preload" href="Assets/GoogleSansFlex.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="home-widgets.css?v=11">
+<link rel="stylesheet" href="home-widgets.css?v=12">
+<link rel="stylesheet" href="nexus-ncoins.css?v=12">
 <link rel="stylesheet" href="app/proxy-chrome.css?v=137">
     <script src="bgm-manager.js?v=66"></script>
     <script src="nexus-transition.js?v=1"></script>
@@ -213,7 +214,7 @@ body.chrome-autohide .online-users-bubble {
 
 <div class="nexus-version-container" style="pointer-events: auto !important;">
     <button id="nexus-updates-button" class="nexus-version-tag nexus-updates-button" type="button" aria-label="Nexus Updates" aria-haspopup="dialog" aria-controls="nexus-updates-overlay" aria-expanded="false">
-        <span class="nexus-version-label">v4.52.1</span>
+        <span class="nexus-version-label">v4.58.1</span>
         <b id="nexus-updates-badge" class="nexus-updates-badge" aria-hidden="true" hidden></b>
     </button>
 </div>
@@ -471,6 +472,50 @@ body.chrome-autohide .online-users-bubble {
             </section>
             <section id="nexus-updates-panel-misc" class="nexus-updates-panel" role="tabpanel" aria-labelledby="nexus-updates-tab-misc" data-update-panel="misc" hidden>
                 <div class="nexus-update-release">
+                    <div class="nexus-update-version"><span>v4.58.1</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
+                    <ul class="nexus-update-list">
+                        <li class="nexus-update-entry" data-update-notification="v4.58.1-misc-crate-backdrop"><div class="nexus-update-entry-heading"><h3>Continuous crate backdrop</h3><span class="nexus-update-category-label is-bugfix">BUGFIX</span></div><p>The dark layer now stays in place from the moment a crate is bought until it lands, so the shop no longer flashes light mid-purchase. Rarity colors expand fully opaque and fade once the crate is open.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.58.1-misc-open-all-solid"><div class="nexus-update-entry-heading"><h3>Solid Open All reveal</h3><span class="nexus-update-category-label is-bugfix">BUGFIX</span></div><p>Open All now plays the regular crate-opening animation. The chest and its gray fill stay solid while it expands instead of losing opacity during the image swap.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.58.1-misc-crate-stats"><div class="nexus-update-entry-heading"><h3>Aligned crate stats</h3><span class="nexus-update-category-label is-style">STYLE</span></div><p>The N-coin economy figure now sits on the same vertical line as Crates opened.</p></li>
+                    </ul>
+                </div>
+                <div class="nexus-update-release">
+                    <div class="nexus-update-version"><span>v4.58.0</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
+                    <ul class="nexus-update-list">
+                        <li class="nexus-update-entry" data-update-notification="v4.58.0-misc-daily-drop"><div class="nexus-update-entry-heading"><h3>Daily Crate drops in</h3><span class="nexus-update-category-label is-new-feature">NEW FEATURE</span><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span></div><p>The Daily Crate no longer lives in the Loot Crates menu. Once a day it drops onto the home screen without warning after the welcome flow and tutorial are complete, with a fading Daily Loot Crate! label above it.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.58.0-misc-open-all-economy"><div class="nexus-update-entry-heading"><h3>Open All economy</h3><span class="nexus-update-category-label is-new-feature">NEW FEATURE</span></div><p>Open All stats now show the net N-coin change beside Crates opened: the full crate cost first, then each revealed reward added live, ending in the true total.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.58.0-misc-crate-reveal"><div class="nexus-update-entry-heading"><h3>Reliable crate reveal</h3><span class="nexus-update-category-label is-bugfix">BUGFIX</span></div><p>Buying crates from the menu now reliably shows the falling chest instead of leaving a dark, shaking scene.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.58.0-misc-welcome-guard"><div class="nexus-update-entry-heading"><h3>Welcome and tutorial guard</h3><span class="nexus-update-category-label is-bugfix">BUGFIX</span></div><p>Clicking the dim area beside the welcome flow or tutorial no longer backs out of it; use the on-screen controls to continue.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.58.0-misc-open-all-style"><div class="nexus-update-entry-heading"><h3>Open All readability</h3><span class="nexus-update-category-label is-style">STYLE</span><span class="nexus-update-category-label is-bugfix">BUGFIX</span></div><p>Open All uses the same transparent theme glass as Next, and the right-side summary text no longer carries shadows or clips descenders.</p></li>
+                    </ul>
+                </div>
+                <div class="nexus-update-release">
+                    <div class="nexus-update-version"><span>v4.57.0</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
+                    <ul class="nexus-update-list">
+                        <li class="nexus-update-entry" data-update-notification="v4.57.0-misc-open-all-layout"><div class="nexus-update-entry-heading"><h3>Open All rows</h3><span class="nexus-update-category-label is-new-feature">NEW FEATURE</span><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span></div><p>Open All fits nine reward rows plus one fixed stats and Continue row, grows the rows for smaller batches, and scrolls in step with the reveal delay once a batch is larger than nine.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.57.0-misc-crate-polish"><div class="nexus-update-entry-heading"><h3>Crate polish</h3><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span></div><p>Open All now fades in with Next, the crate can be opened from anywhere on the scene and always lands, and the dark scrim matches the shop.</p></li>
+                    </ul>
+                </div>
+                <div class="nexus-update-release">
+                    <div class="nexus-update-version"><span>v4.56.0</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
+                    <ul class="nexus-update-list">
+                        <li class="nexus-update-entry" data-update-notification="v4.56.0-misc-open-all"><div class="nexus-update-entry-heading"><h3>Open All</h3><span class="nexus-update-category-label is-new-feature">NEW FEATURE</span><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span></div><p>Open All in the shop and crate screen shows one gray chest reveal, then compact rarity rows with a screen shake every 0.25s.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.56.0-misc-daily-crate"><div class="nexus-update-entry-heading"><h3>Daily Crate</h3><span class="nexus-update-category-label is-new-feature">NEW FEATURE</span></div><p>A free Daily Crate sits left of the Loot Crates title, opens one crate per day, and says Open one tomorrow! after that.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.56.0-misc-crate-qol"><div class="nexus-update-entry-heading"><h3>Crate shop quality of life</h3><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span></div><p>Double-click the amount for an exact count, Min/Max grey out when unavailable, the opening background is fully opaque, Loot Crates follows the theme, and Background moved beside Theme.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.56.0-misc-token-background"><div class="nexus-update-entry-heading"><h3>Seamless token rainbow</h3><span class="nexus-update-category-label is-style">STYLE</span></div><p>The N-Token background is now a continuous animated gradient with no tiled-image seam.</p></li>
+                    </ul>
+                </div>
+                <div class="nexus-update-release">
+                    <div class="nexus-update-version"><span>v4.55.0</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
+                    <ul class="nexus-update-list">
+                        <li class="nexus-update-entry" data-update-notification="v4.55.0-misc-loot-crates"><div class="nexus-update-entry-heading"><h3>Loot Crates overhaul</h3><span class="nexus-update-category-label is-new-feature">NEW FEATURE</span><span class="nexus-update-category-label is-style">STYLE</span><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span></div><p>Bigger shop, Max quantity, a 60%-smaller crate, clean text controls, a dark reward scene, a slower N-Token rainbow, and glass Next/Continue buttons.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.55.0-misc-loot-shop-polish"><div class="nexus-update-entry-heading"><h3>Shop polish</h3><span class="nexus-update-category-label is-style">STYLE</span><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span></div><p>Header beside the balance, live quantity pricing, borderless underlined controls, a transparent breathing crate, preloaded art, and the horizontal insufficient-funds shake.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.55.0-misc-multi-crates"><div class="nexus-update-entry-heading"><h3>Multi-crate runs</h3><span class="nexus-update-category-label is-new-feature">NEW FEATURE</span><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span></div><p>Next shows progress like 3/5, contracts the scene between crates, and reveals each reward 0.3s after the chest opens.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.55.0-misc-loot-rewards"><div class="nexus-update-entry-heading"><h3>Gambling rewards</h3><span class="nexus-update-category-label is-new-feature">NEW FEATURE</span><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span></div><p>Duplicates pay N-coins, coin drops use rarity art and bottom-heavy ranges, and reward text is now 150 phrases plus the N-Token line.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.55.0-misc-ncoins-widget"><div class="nexus-update-entry-heading"><h3>N-coins widget</h3><span class="nexus-update-category-label is-style">STYLE</span><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span></div><p>The widget is 2×1, abbreviates K/M/B/T/Q, rounds down instead of up, and shows Too many!!! above 1e18.</p></li>
+                    </ul>
+                </div>
+                <div class="nexus-update-release">
                     <div class="nexus-update-version"><span>v4.52.1</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
                     <ul class="nexus-update-list">
                         <li class="nexus-update-entry" data-update-notification="v4.52.1-misc-performance-mode"><div class="nexus-update-entry-heading"><h3>Performance Mode is now permanent</h3><span class="nexus-update-category-label is-major">MAJOR</span><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span></div><p>The switch is gone because the work is always on. HOLY BARS 🔥🔥🔥</p></li>
@@ -571,11 +616,13 @@ body.chrome-autohide .online-users-bubble {
 </div>
 <!-- ========== JAVASCRIPT ========== -->
 <script src="site-core.js?v=12"></script>
-<script src="tutorial-engine.js?v=3"></script>
+<script src="tutorial-engine.js?v=4"></script>
 <script src="nexus-profile.js?v=5"></script>
-<script src="nexus-welcome.js?v=20"></script>
+<script src="nexus-loot-phrases.js?v=2"></script>
+<script src="nexus-ncoins.js?v=12"></script>
+<script src="nexus-welcome.js?v=27"></script>
 <script src="online-presence.js?v=9" defer></script>
-<script src="home-widgets.js?v=10" defer></script>
+<script src="home-widgets.js?v=15" defer></script>
 <script type="module">
     import { initAsciiEffect } from './app/ascii-effect.mjs?v=140';
     import { initSearchAutocomplete } from './app/search-autocomplete.mjs?v=134';

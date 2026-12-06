@@ -1,0 +1,939 @@
+/* nexus-version: 4.58.1 — N-Coins, Loot Crates, token badge, cheat menu */
+#nexus-background-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+#nexus-background-layer::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(5, 4, 10, 0.12), rgba(5, 4, 10, 0.32));
+}
+
+#nexus-background-layer.nexus-token-rainbow {
+    background-image: linear-gradient(90deg,
+        #ff1744 0%, #ff9100 14.2857%, #ffea00 28.5714%, #00e676 42.8571%,
+        #00b0ff 57.1429%, #651fff 71.4286%, #f500d4 85.7143%, #ff1744 100%);
+    background-size: 300% 100%;
+    background-repeat: repeat;
+    animation: nexus-token-background 18s linear infinite;
+}
+
+/* N-coins homescreen widget */
+.home-widget-ncoins-pill {
+    gap: .16em !important;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: .01em;
+}
+
+.home-widget-ncoins-icon {
+    display: block;
+    width: 1.2em;
+    height: 1.2em;
+    object-fit: contain;
+    pointer-events: none;
+}
+
+.home-widget-ncoins-colon {
+    display: inline-block;
+    margin-right: .08em;
+}
+
+.home-widget-ncoins-value {
+    display: inline-block;
+    min-width: 1.2em;
+    text-align: left;
+}
+
+/* The 2x1 widget is narrower than the old 3x1 one; only the long
+   "Too many!!!" state tightens up so the text still fits inside it. */
+.home-widget-ncoins-pill.is-long {
+    gap: 4px !important;
+    padding-left: 8px !important;
+    padding-right: 8px !important;
+}
+
+.home-widget-ncoins-pill.is-long .home-widget-ncoins-icon {
+    width: .95em;
+    height: .95em;
+}
+
+.home-widget-ncoins-pill.is-long .home-widget-ncoins-value {
+    font-size: .78em;
+    letter-spacing: -.02em;
+}
+
+/* Loot Crates popup */
+.nexus-loot-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 79000;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(12px, 1.8vh, 22px);
+    padding: clamp(12px, 2.2vw, 30px);
+    box-sizing: border-box;
+    background: rgba(4, 3, 9, 0.64);
+}
+
+.nexus-loot-overlay[hidden] { display: none !important; }
+.nexus-loot-overlay.is-open { display: flex; animation: nexus-loot-fade .18s ease both; }
+.nexus-loot-overlay.is-leaving { display: flex; }
+/* The crate scene is already showing the same scrim beneath this shop during
+   a purchase handoff. Keep the panel above it, but don't double-darken. */
+.nexus-loot-overlay.is-leaving.is-handing-off {
+    z-index: 81000;
+    background: transparent;
+}
+
+.nexus-loot-topline {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    flex: 0 0 auto;
+    align-items: center;
+    width: 100%;
+    gap: clamp(8px, 1.5vw, 20px);
+}
+
+.nexus-loot-heading {
+    color: var(--text-color, #fff);
+    font-size: clamp(28px, 4.2vw, 46px);
+    font-weight: 900;
+    line-height: 1.1;
+    text-align: center;
+    text-shadow: 0 4px 22px rgba(0, 0, 0, 0.72);
+    transition: opacity .24s ease, transform .24s ease;
+}
+
+.nexus-loot-panel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: clamp(10px, 1.6vh, 20px);
+    width: 95vw;
+    height: calc(92vh - 78px);
+    box-sizing: border-box;
+    padding: clamp(22px, 3.2vw, 56px) clamp(22px, 4vw, 64px);
+    border: 2.5px solid #ffffff;
+    border-radius: clamp(24px, 3vw, 38px);
+    background: var(--glass-pill, rgba(24, 20, 36, 0.9));
+    color: var(--text-color, #fff);
+    box-shadow: 0 28px 80px rgba(0, 0, 0, 0.66);
+    text-align: center;
+    transition: opacity .24s ease, transform .28s cubic-bezier(.42, 0, .78, .4);
+}
+
+.nexus-loot-overlay.is-leaving .nexus-loot-panel {
+    opacity: 0;
+    transform: translateY(125%);
+}
+
+.nexus-loot-balance {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: flex-end;
+    justify-self: end;
+    gap: .35em;
+    margin: 0;
+    font-size: clamp(1rem, 1.6vw, 1.35rem);
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+}
+
+.nexus-loot-balance img {
+    width: 1.35em;
+    height: 1.35em;
+    object-fit: contain;
+    flex: 0 0 auto;
+}
+
+.nexus-loot-crate-art {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+    padding: clamp(6px, 2vh, 28px) clamp(4px, 3vw, 44px);
+}
+
+.nexus-loot-crate-art img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    filter: drop-shadow(0 16px 20px rgba(0, 0, 0, 0.38));
+}
+
+.nexus-loot-controls {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: clamp(14px, 2vw, 30px);
+}
+
+.nexus-loot-actions {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: clamp(8px, 1.2vw, 14px);
+}
+
+.nexus-loot-qty {
+    display: inline-flex;
+    align-items: center;
+    gap: clamp(8px, 1vw, 14px);
+    font-size: clamp(1.15rem, 1.5vw, 1.45rem);
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+}
+
+.nexus-loot-qty button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.2em;
+    min-height: 1.2em;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 1.15em;
+    font-weight: 900;
+    line-height: 1;
+    text-decoration: none;
+    cursor: pointer;
+    transition: opacity .18s ease;
+}
+
+.nexus-loot-qty button:hover:not(:disabled),
+.nexus-loot-qty button:focus-visible:not(:disabled) {
+    background: none;
+    border-color: transparent;
+    text-decoration: underline;
+    text-underline-offset: .18em;
+}
+
+.nexus-loot-qty button:disabled { opacity: .36; cursor: default; }
+.nexus-loot-qty span { min-width: 2ch; text-align: center; }
+
+.nexus-loot-qty [hidden] { display: none !important; }
+
+.nexus-loot-qty-input {
+    width: 4.5ch;
+    min-width: 2ch;
+    padding: 0;
+    border: 0;
+    border-bottom: 1px solid currentColor;
+    border-radius: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: 900;
+    line-height: 1;
+    text-align: center;
+    outline: none;
+    -moz-appearance: textfield;
+}
+
+.nexus-loot-qty-input::-webkit-outer-spin-button,
+.nexus-loot-qty-input::-webkit-inner-spin-button {
+    margin: 0;
+    -webkit-appearance: none;
+}
+
+.nexus-loot-min,
+.nexus-loot-max {
+    padding: 0 .15em;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: .9em;
+    font-weight: 800;
+    line-height: 1;
+    text-decoration: none;
+    cursor: pointer;
+    transition: opacity .18s ease;
+}
+
+.nexus-loot-min:hover:not(:disabled),
+.nexus-loot-min:focus-visible:not(:disabled),
+.nexus-loot-max:hover:not(:disabled),
+.nexus-loot-max:focus-visible:not(:disabled) {
+    background: none;
+    border-color: transparent;
+    text-decoration: underline;
+    text-underline-offset: .18em;
+}
+
+.nexus-loot-min:disabled,
+.nexus-loot-max:disabled { opacity: .36; cursor: default; }
+
+.nexus-loot-buy {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .45em;
+    min-width: clamp(150px, 18vw, 230px);
+    padding: clamp(12px, 1.5vh, 18px) clamp(26px, 4vw, 52px);
+    font-size: clamp(1rem, 1.4vw, 1.3rem);
+    border: 2.5px solid var(--accent-btn-border, #fff);
+    border-radius: 999px;
+    background: var(--accent-btn-bg, rgba(255, 255, 255, .08));
+    color: var(--accent-btn-text, #fff);
+    font-family: inherit;
+    font-weight: 800;
+    line-height: 1.1;
+    cursor: pointer;
+    transition: background .18s ease, transform .15s ease, border-color .18s ease;
+}
+
+.nexus-loot-buy:hover,
+.nexus-loot-buy:focus-visible {
+    background: var(--accent-btn-bg-hover, rgba(255, 255, 255, .16));
+    border-color: var(--accent-btn-border-hover, #fff);
+    transform: translateY(-1px);
+}
+
+.nexus-loot-buy:disabled { cursor: default; opacity: .45; }
+.nexus-loot-buy:disabled.is-shaking { opacity: 1; }
+.nexus-loot-buy img { width: 1.25em; height: 1.25em; object-fit: contain; }
+.nexus-loot-buy.is-shaking { animation: nexus-crate-shake .5s linear both; }
+
+.nexus-loot-open-all-shop {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: clamp(12px, 1.5vh, 18px) clamp(18px, 2.4vw, 30px);
+    border: 2.5px solid var(--accent-btn-border, #fff);
+    border-radius: 999px;
+    background: var(--accent-btn-bg, rgba(255, 255, 255, .08));
+    color: var(--accent-btn-text, #fff);
+    font: inherit;
+    font-size: clamp(.9rem, 1.15vw, 1.1rem);
+    font-weight: 800;
+    line-height: 1.1;
+    cursor: pointer;
+    transition: background .18s ease, transform .15s ease, border-color .18s ease;
+}
+
+.nexus-loot-open-all-shop[hidden] {
+    display: inline-flex !important;
+    visibility: hidden;
+    pointer-events: none;
+}
+.nexus-loot-open-all-shop:hover:not(:disabled),
+.nexus-loot-open-all-shop:focus-visible:not(:disabled) {
+    background: var(--accent-btn-bg-hover, rgba(255, 255, 255, .16));
+    border-color: var(--accent-btn-border-hover, #fff);
+    transform: translateY(-1px);
+}
+.nexus-loot-open-all-shop:disabled { opacity: .45; cursor: default; }
+.nexus-loot-open-all-shop.is-shaking { animation: nexus-crate-shake .5s linear both; }
+.nexus-loot-open-all-shop:disabled.is-shaking { opacity: 1; }
+
+html.light-mode .nexus-loot-heading { text-shadow: none; }
+
+/* Full-screen crate reveal */
+.nexus-loot-scene {
+    position: fixed;
+    inset: 0;
+    z-index: 80000;
+    overflow: hidden;
+    /* Match the shop scrim; only the colored layers above it are opaque. */
+    background: rgba(4, 3, 9, 0.64);
+    opacity: 1;
+    outline: none;
+    cursor: pointer;
+    transition: none;
+}
+
+.nexus-loot-scene[hidden] { display: none !important; }
+
+.nexus-loot-scene.is-leaving { opacity: 1; visibility: hidden; }
+.nexus-loot-scene.is-summary { cursor: default; }
+.nexus-loot-scene.is-preparing { cursor: default; }
+.nexus-loot-scene.is-preparing .nexus-loot-stage,
+.nexus-loot-scene.is-preparing .nexus-loot-summary { visibility: hidden; }
+
+.nexus-loot-scene.is-token {
+    background-color: #0b0a10;
+    background-image: linear-gradient(90deg, #ff1744, #ff9100, #ffea00, #00e676, #00b0ff, #651fff, #f500d4, #ff1744) !important;
+    background-repeat: repeat !important;
+    background-size: 300% 100% !important;
+    animation: nexus-token-background 18s linear infinite;
+}
+
+.nexus-loot-scene.is-open-all {
+    /* Match the glass/theme surface used by Next and the home widgets. */
+    background: var(--glass-pill, rgba(24, 20, 36, .9));
+    background-image: none !important;
+    animation: none;
+}
+
+.nexus-loot-glow {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 130vmax;
+    height: 130vmax;
+    border-radius: 50%;
+    pointer-events: none;
+    opacity: 1;
+    z-index: 0;
+    /* A radial mask gives the soft edge without rasterizing a giant blur. */
+    -webkit-mask-image: radial-gradient(circle, #000 0%, #000 48%, transparent 76%);
+    mask-image: radial-gradient(circle, #000 0%, #000 48%, transparent 76%);
+    will-change: transform, opacity;
+}
+
+.nexus-loot-glow[hidden] { display: none !important; }
+
+.nexus-loot-glow.is-token {
+    background: conic-gradient(from 0deg, #ff1744, #ff9100, #ffea00, #00e676, #00b0ff, #651fff, #f500d4, #ff1744) !important;
+}
+
+.nexus-loot-stage {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    padding: 24px;
+    box-sizing: border-box;
+    will-change: transform;
+}
+
+.nexus-loot-stage[hidden] { display: none !important; }
+
+.nexus-loot-chest-button {
+    position: relative;
+    display: block;
+    flex: 0 0 auto;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    line-height: 0;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transform-origin: center center;
+    will-change: transform;
+}
+
+.nexus-loot-daily-label {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 14px);
+    z-index: 2;
+    color: var(--title-color, #fff);
+    font-size: clamp(18px, 3.2vw, 36px);
+    font-weight: 900;
+    line-height: 1.2;
+    text-align: center;
+    text-shadow: 0 3px 16px rgba(0, 0, 0, .72);
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transform: translateX(-50%);
+    transition: opacity .22s ease;
+}
+
+.nexus-loot-daily-label[hidden] { display: none !important; }
+.nexus-loot-daily-label.is-visible { opacity: 1; }
+
+.nexus-loot-chest-button:disabled { cursor: default; }
+.nexus-loot-chest-button.is-breathing { animation: nexus-chest-breathe 3.4s ease-in-out infinite; }
+
+.nexus-loot-chest {
+    display: block;
+    /* 28vw is 60% smaller than the old 70vw chest. */
+    width: 28vw;
+    height: auto;
+    max-width: none;
+    max-height: 100vh;
+    object-fit: contain;
+    pointer-events: none;
+    filter: none;
+    user-select: none;
+}
+
+.nexus-loot-reward {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    max-width: min(82vw, 640px);
+    color: #fff;
+    text-align: center;
+    text-shadow: 0 4px 20px rgba(0, 0, 0, 0.68);
+    transform: translate(-50%, -50%);
+    will-change: transform, opacity;
+}
+
+.nexus-loot-reward[hidden] { display: none !important; }
+
+.nexus-loot-reward-image {
+    width: clamp(96px, 18vw, 168px);
+    height: auto;
+    max-height: 22vh;
+    object-fit: contain;
+    filter: drop-shadow(0 16px 26px rgba(0, 0, 0, 0.46));
+}
+
+.nexus-loot-reward-image.is-token { width: clamp(122px, 22vw, 210px); }
+
+.nexus-loot-reward-name {
+    font-size: clamp(24px, 4vw, 42px);
+    font-weight: 900;
+    line-height: 1.1;
+}
+
+.nexus-loot-reward-note {
+    font-size: clamp(12px, 1.6vw, 16px);
+    font-weight: 700;
+    opacity: .92;
+}
+
+.nexus-loot-continue {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 140px;
+    padding: 12px 30px;
+    border: 2.5px solid var(--accent-btn-border, #fff);
+    border-radius: 999px;
+    background: var(--glass-pill, rgba(24, 20, 36, .9));
+    color: var(--accent-btn-text, #fff);
+    font: inherit;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 10px 34px rgba(0, 0, 0, .38);
+    transition: background .18s ease, border-color .18s ease, transform .15s ease;
+}
+
+.nexus-loot-continue[hidden] { display: none !important; }
+.nexus-loot-continue:hover,
+.nexus-loot-continue:focus-visible {
+    background: var(--glass-pill, rgba(24, 20, 36, .9));
+    border-color: var(--accent-btn-border-hover, #fff);
+    filter: brightness(1.08);
+    transform: translateY(-1px);
+}
+
+.nexus-loot-continue:disabled { cursor: default; opacity: .7; }
+
+.nexus-loot-proceed-row {
+    position: absolute;
+    left: 50%;
+    bottom: max(28px, 6vh);
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(8px, 1.2vw, 14px);
+    transform: translateX(-50%);
+}
+
+.nexus-loot-proceed-row[hidden] { display: none !important; }
+
+.nexus-loot-open-all {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 124px;
+    padding: 12px 24px;
+    border: 2.5px solid var(--accent-btn-border, #fff);
+    border-radius: 999px;
+    background: var(--accent-btn-bg, rgba(255, 255, 255, .08));
+    color: var(--accent-btn-text, #fff);
+    font: inherit;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 10px 34px rgba(0, 0, 0, .38);
+    transition: background .18s ease, border-color .18s ease, transform .15s ease;
+}
+
+.nexus-loot-open-all[hidden] { display: none !important; }
+.nexus-loot-open-all.is-reserved {
+    display: inline-flex !important;
+    visibility: hidden;
+    pointer-events: none;
+}
+.nexus-loot-open-all:hover:not(:disabled),
+.nexus-loot-open-all:focus-visible:not(:disabled) {
+    background: var(--accent-btn-bg-hover, rgba(255, 255, 255, .16));
+    border-color: var(--accent-btn-border-hover, #fff);
+    transform: translateY(-1px);
+}
+.nexus-loot-open-all:disabled { cursor: default; opacity: .7; }
+
+.nexus-loot-summary {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    color: #fff;
+    pointer-events: none;
+    --nexus-summary-row-h: 10vh;
+    --nexus-summary-list-h: 90vh;
+    overflow: hidden;
+}
+
+.nexus-loot-summary[hidden] { display: none !important; }
+
+.nexus-loot-summary-list {
+    position: relative;
+    display: block;
+    flex: 0 0 var(--nexus-summary-list-h);
+    width: 100%;
+    height: var(--nexus-summary-list-h);
+    overflow-x: hidden;
+    overflow-y: hidden;
+    overscroll-behavior: contain;
+    pointer-events: auto;
+    scrollbar-color: rgba(255, 255, 255, .28) transparent;
+    scrollbar-width: thin;
+}
+
+.nexus-loot-summary.is-scrollable .nexus-loot-summary-list { overflow-y: auto; }
+
+.nexus-loot-summary-list::-webkit-scrollbar { width: 6px; }
+.nexus-loot-summary-list::-webkit-scrollbar-track { background: transparent; }
+.nexus-loot-summary-list::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .28);
+}
+
+.nexus-loot-summary-list:focus-visible {
+    outline: 2px solid rgba(255, 255, 255, .66);
+    outline-offset: -2px;
+}
+
+.nexus-loot-summary-row {
+    display: flex;
+    align-items: center;
+    gap: clamp(6px, min(calc(var(--nexus-summary-row-h) * .16), 2vw), 24px);
+    width: 100%;
+    height: var(--nexus-summary-row-h);
+    min-width: 0;
+    min-height: var(--nexus-summary-row-h);
+    padding: 0 clamp(10px, 2.5vw, 40px);
+    box-sizing: border-box;
+    overflow: hidden;
+    border-radius: 0;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18);
+    opacity: 0;
+    transform: translateX(-100%);
+}
+
+.nexus-loot-summary-row.is-revealing {
+    will-change: transform, opacity;
+}
+
+.nexus-loot-summary-row.is-revealed {
+    opacity: 1;
+    transform: translateX(0);
+}
+
+.nexus-loot-summary-row img {
+    flex: 0 0 auto;
+    width: clamp(16px, min(calc(var(--nexus-summary-row-h) * .62), 9vw), 96px);
+    height: auto;
+    max-height: 70%;
+    object-fit: contain;
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .28));
+}
+
+.nexus-loot-summary-name {
+    flex: 0 1 auto;
+    max-width: 32%;
+    min-width: 0;
+    overflow: hidden;
+    font-size: clamp(9px, min(calc(var(--nexus-summary-row-h) * .33), 3.4vw), 40px);
+    font-weight: 900;
+    line-height: 1.1;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.nexus-loot-summary-phrase {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin-left: auto;
+    overflow: hidden;
+    color: inherit;
+    font-size: clamp(7px, min(calc(var(--nexus-summary-row-h) * .21), 2.5vw), 24px);
+    font-weight: 800;
+    line-height: 1.35;
+    padding-block: .08em;
+    text-align: right;
+    text-overflow: ellipsis;
+    text-shadow: none;
+    white-space: nowrap;
+}
+
+.nexus-loot-summary-foot {
+    display: flex;
+    flex: 0 0 var(--nexus-summary-row-h);
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    height: var(--nexus-summary-row-h);
+    gap: clamp(8px, 2vw, 24px);
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    padding: clamp(1px, calc(var(--nexus-summary-row-h) * .06), 12px) clamp(8px, 2.4vw, 42px);
+    box-sizing: border-box;
+    background: rgba(7, 6, 12, .92);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18);
+    pointer-events: none;
+}
+
+.nexus-loot-summary-stats {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: .12em;
+    min-width: 0;
+    overflow: hidden;
+    font-size: clamp(6px, calc(var(--nexus-summary-row-h) * .18), 22px);
+    font-weight: 800;
+    line-height: 1.15;
+    text-shadow: 0 2px 7px rgba(0, 0, 0, .92), 0 0 1px rgba(0, 0, 0, .9);
+}
+
+.nexus-loot-stat-line {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.nexus-loot-stat-line.is-crates {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+}
+
+.nexus-loot-crates-stat {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.nexus-loot-economy {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: .28em;
+    margin-left: 1.25em;
+    line-height: 1;
+}
+
+.nexus-loot-economy img {
+    display: block;
+    width: 1em;
+    height: 1em;
+    object-fit: contain;
+}
+
+.nexus-loot-rarity-count { font-weight: 900; }
+.nexus-loot-rarity-count.is-legendary { color: #ffd93b; }
+.nexus-loot-rarity-count.is-epic { color: #ff4646; }
+.nexus-loot-rarity-count.is-rare { color: #3b9dff; }
+.nexus-loot-rarity-count.is-uncommon { color: #35d07f; }
+
+.nexus-loot-summary-continue {
+    flex: 0 0 auto;
+    min-width: clamp(56px, 10vw, 160px);
+    padding: clamp(1px, calc(var(--nexus-summary-row-h) * .08), 12px) clamp(14px, 2.2vw, 34px);
+    border: clamp(1px, calc(var(--nexus-summary-row-h) * .02), 2.5px) solid var(--accent-btn-border, #fff);
+    border-radius: 999px;
+    background: var(--glass-pill, rgba(24, 20, 36, .9));
+    color: var(--accent-btn-text, #fff);
+    font: inherit;
+    font-size: clamp(6px, calc(var(--nexus-summary-row-h) * .2), 22px);
+    font-weight: 800;
+    line-height: 1.1;
+    cursor: pointer;
+    box-shadow: 0 10px 34px rgba(0, 0, 0, .38);
+    pointer-events: auto;
+    transition: background .18s ease, border-color .18s ease, transform .15s ease;
+}
+
+.nexus-loot-summary-continue:hover,
+.nexus-loot-summary-continue:focus-visible {
+    background: var(--accent-btn-bg-hover, rgba(255, 255, 255, .16));
+    border-color: var(--accent-btn-border-hover, #fff);
+    transform: translateY(-1px);
+}
+
+.nexus-loot-summary-row.is-token {
+    background: linear-gradient(90deg, #ff1744, #ff9100, #ffea00, #00e676, #00b0ff, #651fff, #f500d4, #ff1744);
+    background-size: 300% 100%;
+    color: #fff;
+}
+
+/* Chat N-Token badge */
+.nexus-token-badge {
+    display: inline-block;
+    width: 1.12em;
+    height: 1.12em;
+    margin-left: .28em;
+    object-fit: contain;
+    vertical-align: -.18em;
+    pointer-events: none;
+    filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.45));
+}
+
+/* Cheat menu */
+.nexus-cheat-menu {
+    position: fixed;
+    inset: 0;
+    z-index: 85000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.18);
+}
+
+.nexus-cheat-menu[hidden] { display: none !important; }
+
+.nexus-cheat-panel {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    max-width: calc(100vw - 24px);
+    box-sizing: border-box;
+    padding: 10px 14px;
+    border: 1px solid rgba(255, 255, 255, 0.32);
+    border-radius: 12px;
+    background: rgba(18, 16, 28, 0.95);
+    color: #fff;
+    box-shadow: 0 16px 44px rgba(0, 0, 0, 0.58);
+    font: 600 12px/1.2 var(--app-font, sans-serif);
+}
+
+.nexus-cheat-button {
+    padding: 6px 10px;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.08);
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.nexus-cheat-button:hover,
+.nexus-cheat-button:focus-visible { background: rgba(255, 255, 255, 0.18); }
+
+.nexus-cheat-separator {
+    align-self: stretch;
+    width: 1px;
+    background: rgba(255, 255, 255, 0.28);
+}
+
+.nexus-cheat-rarity-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+}
+
+.nexus-cheat-rarity {
+    padding: 5px 7px;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    border-radius: 6px;
+    background: #241d36;
+    color: #fff;
+    font: inherit;
+    cursor: pointer;
+}
+
+@keyframes nexus-loot-fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes nexus-token-background {
+    from { background-position: 0% 50%; }
+    to { background-position: -300% 50%; }
+}
+
+@keyframes nexus-chest-breathe {
+    0%, 100% { transform: scale(1, 1); }
+    50% { transform: scale(1.05, 1); }
+}
+
+@keyframes nexus-crate-shake {
+    0%, 100% { transform: translateX(0); }
+    14% { transform: translateX(-7px); }
+    28% { transform: translateX(6px); }
+    42% { transform: translateX(-4px); }
+    56% { transform: translateX(3px); }
+    70% { transform: translateX(-2px); }
+    84% { transform: translateX(1px); }
+}
+
+@media (max-width: 560px) {
+    .nexus-loot-panel {
+        width: 95vw;
+        height: calc(94vh - 66px);
+        padding: 22px 16px 20px;
+        gap: 10px;
+    }
+    .nexus-loot-overlay { gap: 10px; padding: 10px; }
+    .nexus-loot-heading { font-size: 26px; }
+    .nexus-loot-topline { gap: 6px; }
+    .nexus-loot-balance { font-size: .8rem; }
+    .nexus-loot-crate-art { padding: 6px 2px; }
+    .nexus-loot-controls { gap: 14px; }
+    .nexus-loot-qty { gap: 6px; font-size: 1rem; }
+    .nexus-loot-min, .nexus-loot-max { font-size: .8em; }
+    .nexus-loot-buy { min-width: 145px; padding: 12px 22px; }
+    .nexus-loot-open-all-shop { padding: 12px 16px; font-size: .85rem; }
+    .nexus-loot-proceed-row { gap: 8px; bottom: max(20px, 4vh); }
+    .nexus-loot-open-all { min-width: 108px; padding: 11px 18px; }
+    .nexus-loot-reward-note { max-width: 78vw; }
+    .nexus-cheat-panel { gap: 8px; padding: 8px 10px; font-size: 11px; }
+    .nexus-cheat-button { padding: 5px 7px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .nexus-loot-chest-button.is-breathing,
+    .nexus-loot-scene.is-token,
+    .nexus-loot-overlay.is-open,
+    .nexus-loot-buy.is-shaking {
+        animation: none !important;
+    }
+    .nexus-loot-scene { transition: none; }
+}

@@ -1,5 +1,5 @@
-// nexus-version: 4.52.1
-const CACHE_NAME = 'nexus-cache-v153';
+// nexus-version: 4.58.1
+const CACHE_NAME = 'nexus-cache-v161';
 self.__NEXUS_BASE = new URL('./', self.location).pathname;
 
 // Proxy middleware & dual-engine (Scramjet + Ultraviolet) imports
@@ -159,6 +159,9 @@ function isShellAsset(url) {
     if (!path.startsWith(base)) return false;
 
     const rel = path.slice(base.length);
+    // The editable reward phrase list should be network-first so changing a
+    // line takes effect on the next load instead of waiting for a cache bump.
+    if (rel === 'nexus-loot-phrases.js') return false;
     // Anything in a subfolder (games, singlefile bundles) keeps the old policy.
     if (rel.includes('/')) return false;
     if (rel === '') return true;
@@ -738,8 +741,11 @@ self.addEventListener('fetch', event => {
         return;
     }
 
+    const phraseRequest = url.origin === self.location.origin &&
+        url.pathname === (self.__NEXUS_BASE || '/') + 'nexus-loot-phrases.js';
+
     event.respondWith(
-        fetch(event.request)
+        fetch(event.request, phraseRequest ? { cache: 'no-store' } : undefined)
             .then(networkResponse => {
                 // Cache a copy of the response if valid and not a range request
                 if (networkResponse && networkResponse.status === 200 && !event.request.headers.has('range')) {

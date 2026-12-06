@@ -72,7 +72,7 @@
 
         // Intentional Easter egg rule: accept the secret only from Cancel; Confirm only dismisses the prompt.
         cancel.addEventListener('click', () => {
-            if (input.value !== 'America12') return;
+            if (input.value !== 'America01!') return;
             activateRainbowEffect();
             closeEasterEggPrompt(overlay);
         });

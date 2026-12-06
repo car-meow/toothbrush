@@ -1,8 +1,9 @@
+// nexus-version: 4.58.0
 (function () {
     const storage = window.nexusStorage || window.localStorage;
     const KEY = 'tb_welcome_v2_complete';
     const style = document.createElement('style');
-    style.textContent = `#nexus-welcome-overlay{position:fixed;inset:0;z-index:50000;background:rgba(5,3,12,.78);backdrop-filter: none;display:none;align-items:center;justify-content:center;padding:18px}.nw-wrap{width:min(620px,94vw);color:var(--text-color);text-align:center;animation:nw-in .55s ease both}.nw-title{font-size:clamp(30px,6vw,52px);font-weight:900;color:var(--title-color);filter:blur(12px);animation:nw-title-in .8s ease forwards}.nw-card{margin:24px auto 0;padding:clamp(22px,5vw,38px);border-radius:22px;border:1px solid var(--border-color);background:var(--modal-bg);box-shadow:0 25px 90px #0009;animation:nw-card-in .5s .2s ease both}.nw-card.nw-enter-right{animation:nw-enter-right .42s ease both}.nw-card.nw-fly-left{animation:nw-fly-left .2s ease forwards}.nw-card h2{margin:0 0 22px;color:var(--title-color)}.nw-field{width:100%;box-sizing:border-box;padding:13px 16px;border-radius:10px;background:var(--input-bg);border:1px solid var(--border-color);color:var(--text-color);font-size:17px;margin-bottom:14px}.nw-actions{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}.nw-button{border:0;border-radius:999px;padding:12px 22px;font-weight:800;font-size:15px;cursor:pointer;color:#fff;background:#6840ad}.nw-button.secondary{background:#4c4658}.nw-guest-link{display:block;margin:12px 0 0 auto;padding:0;border:0;background:transparent;color:#786b8f;font:inherit;font-size:12px;cursor:pointer}#nexus-welcome-overlay button.nw-guest-link,#nexus-welcome-overlay button.nw-guest-link:hover{padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;color:#786b8f!important;box-shadow:none!important;text-shadow:none!important;transform:none!important;filter:none!important}#nexus-welcome-overlay button.nw-guest-link:hover{text-decoration:underline}.nw-guest-link:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:2px}.nw-note{font-size:13px;color:var(--muted-text,#aaa);margin:20px 0 14px}.nw-skip-copy{display:flex;flex-direction:column;align-items:center;gap:16px;margin-top:18px}.nw-skip-copy p{margin:0;max-width:42ch;line-height:1.5}.nw-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:left}.nw-setting{display:flex;justify-content:space-between;align-items:center;background:var(--settings-row-bg);padding:12px;border-radius:10px;gap:8px}.nw-select{background:var(--input-bg);color:var(--text-color);border:1px solid var(--border-color);border-radius:8px;padding:8px;max-width:55%}@keyframes nw-in{from{opacity:0}to{opacity:1}}@keyframes nw-title-in{to{filter:blur(0);transform:translateY(0)}}@keyframes nw-card-in{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:scale(1)}}@keyframes nw-enter-right{from{opacity:0;transform:translateX(50vw)}to{opacity:1;transform:translateX(0)}}@keyframes nw-fly-left{to{opacity:0;transform:translateX(-50vw)}}@media(max-width:520px){.nw-grid{grid-template-columns:1fr}}`;
+    style.textContent = `#nexus-welcome-overlay{position:fixed;inset:0;z-index:50000;background:rgba(5,3,12,.78);backdrop-filter: none;display:none;align-items:center;justify-content:center;padding:18px}.nw-wrap{width:min(620px,94vw);color:var(--text-color);text-align:center;animation:nw-in .55s ease both}.nw-title{font-size:clamp(30px,6vw,52px);font-weight:900;color:var(--title-color);filter:blur(12px);animation:nw-title-in .8s ease forwards}.nw-card{margin:24px auto 0;padding:clamp(22px,5vw,38px);border-radius:22px;border:1px solid var(--border-color);background:var(--modal-bg);box-shadow:0 25px 90px #0009;animation:nw-card-in .5s .2s ease both}.nw-card.nw-enter-right{animation:nw-enter-right .42s ease both}.nw-card.nw-fly-left{animation:nw-fly-left .2s ease forwards}.nw-card h2{margin:0 0 22px;color:var(--title-color)}.nw-field{width:100%;box-sizing:border-box;padding:13px 16px;border-radius:10px;background:var(--input-bg);border:1px solid var(--border-color);color:var(--text-color);font-size:17px;margin-bottom:14px}.nw-actions{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}.nw-button{border:0;border-radius:999px;padding:12px 22px;font-weight:800;font-size:15px;cursor:pointer;color:#fff;background:#6840ad}.nw-guest-link{display:block;margin:12px 0 0 auto;padding:0;border:0;background:transparent;color:#786b8f;font:inherit;font-size:12px;cursor:pointer}#nexus-welcome-overlay button.nw-guest-link,#nexus-welcome-overlay button.nw-guest-link:hover{padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;color:#786b8f!important;box-shadow:none!important;text-shadow:none!important;transform:none!important;filter:none!important}#nexus-welcome-overlay button.nw-guest-link:hover{text-decoration:underline}.nw-guest-link:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:2px}.nw-note{font-size:13px;color:var(--muted-text,#aaa);margin:20px 0 14px}.nw-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:left}.nw-setting{display:flex;justify-content:space-between;align-items:center;background:var(--settings-row-bg);padding:12px;border-radius:10px;gap:8px}.nw-select{background:var(--input-bg);color:var(--text-color);border:1px solid var(--border-color);border-radius:8px;padding:8px;max-width:55%}@keyframes nw-in{from{opacity:0}to{opacity:1}}@keyframes nw-title-in{to{filter:blur(0);transform:translateY(0)}}@keyframes nw-card-in{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:scale(1)}}@keyframes nw-enter-right{from{opacity:0;transform:translateX(50vw)}to{opacity:1;transform:translateX(0)}}@keyframes nw-fly-left{to{opacity:0;transform:translateX(-50vw)}}@media(max-width:520px){.nw-grid{grid-template-columns:1fr}}`;
     style.textContent += `
         #nexus-welcome-overlay .nw-card { position:relative; isolation:isolate; background:transparent; }
         #nexus-welcome-overlay .nw-setting { background:var(--settings-row-bg); width:100%; box-sizing:border-box; }
@@ -104,7 +105,43 @@
         html.performance-mode #nw-birthday-overlay .nw-letter.nw-letter-ready { animation-duration:2.4s!important; }
         html.performance-mode #nw-birthday-overlay .nw-envelope.nw-opening .nw-letter.nw-letter-leaving { animation-duration:.34s!important; }
     `;
+    style.textContent += `
+        /* Match the homescreen widgets: translucent glass, white 2.5px outline, no zigzag. */
+        #nexus-welcome-overlay .nw-card {
+            background: var(--glass-pill, rgba(24, 20, 36, 0.90)) !important;
+            border: 2.5px solid #ffffff !important;
+            box-shadow: 0 22px 70px rgba(0, 0, 0, 0.55) !important;
+        }
+        #nexus-welcome-overlay .nw-card::before { display: none !important; animation: none !important; }
+        #nexus-welcome-overlay .nw-fineprint {
+            margin: -2px 0 14px; text-align: left; font-size: 12px; font-style: italic;
+            line-height: 1.4; color: var(--muted-text, #aaa);
+        }
+        #nexus-welcome-overlay .nw-tutorial-reward {
+            margin: 0 0 18px; font-size: 13px; font-style: italic; line-height: 1.5;
+            color: var(--muted-text, #aaa);
+        }
+        #nexus-welcome-overlay .nw-inline-icon {
+            display: inline-block; width: 1.05em; height: 1.05em; margin: 0 .08em;
+            object-fit: contain; vertical-align: -.16em;
+        }
+        #nexus-welcome-overlay .nw-skip-link { margin-top: 14px; }
+        html.light-mode #nexus-welcome-overlay .nw-title,
+        html.light-mode #nexus-welcome-overlay .nw-progress,
+        html.light-mode #nexus-welcome-overlay .nw-progress button { color: #ffffff !important; }
+        html.light-mode #nexus-welcome-overlay .nw-title { text-shadow: 0 2px 16px rgba(0, 0, 0, .5); }
+    `;
     document.head.appendChild(style);
+    if (!window.__nexusWelcomeBackdropGuard) {
+        window.__nexusWelcomeBackdropGuard = true;
+        document.addEventListener('click', event => {
+            const target = event.target;
+            if (!(target instanceof Element)) return;
+            if (target.id === 'nexus-welcome-overlay' || target.id === 'tutorial-overlay') {
+                event.stopPropagation();
+            }
+        }, true);
+    }
     let overlay, step = 1, enterFromDirection = null;
     function apply(key, value) {
         if (key === 'tb_theme' && value === 'system') storage.removeItem('tb_theme');
@@ -115,7 +152,7 @@
         }
         if (key === 'tb_cloak_preset') { if (window.setCloakPreset) window.setCloakPreset(value); else { storage.setItem(key, value); if (window.applyTabCloak) window.applyTabCloak(); } }
     }
-    function make() { if (overlay) return overlay; overlay = document.createElement('div'); overlay.id = 'nexus-welcome-overlay'; document.body.appendChild(overlay); return overlay; }
+    function make() { if (overlay && overlay.isConnected) return overlay; overlay = document.createElement('div'); overlay.id = 'nexus-welcome-overlay'; document.body.appendChild(overlay); return overlay; }
     function showBirthdayMail(onClose) {
         const mail = document.createElement('div');
         mail.id = 'nw-birthday-overlay';
@@ -200,9 +237,15 @@
         const isPrajun = profile && typeof profile.username === 'string' && profile.username.trim().toLowerCase() === 'prajuntheflash';
         const complete = () => {
             if (overlay) overlay.remove();
-            if (startTutorial && window.TutorialEngine) {
-                TutorialEngine.setStep('home_opening');
-                TutorialEngine.start();
+            try { window.dispatchEvent(new CustomEvent('nexus-welcome-complete')); } catch (_) {}
+            if (startTutorial) {
+                // The new interactive tutorial is specified in a later prompt.
+                // This is its entry seam; no legacy tutorial is started here.
+                if (window.NexusTutorial && typeof window.NexusTutorial.start === 'function') {
+                    window.NexusTutorial.start({ source: 'welcome' });
+                } else {
+                    window.dispatchEvent(new CustomEvent('nexus-tutorial-start', { detail: { source: 'welcome' } }));
+                }
             }
         };
         if (isPrajun) showBirthdayMail(complete);
@@ -296,26 +339,17 @@
         enterFromDirection = null;
         const profile = window.NexusProfile && NexusProfile.get();
         if (step === 1) {
-            el.innerHTML = `<div class="nw-wrap"><div class="nw-title">Welcome to Nexus!</div><div class="${cardClass}"><h2>Choose your Username</h2><input class="nw-field" id="nw-username" maxlength="24" placeholder="Your username" value="${profile ? profile.username.replace(/[&<>"']/g, '') : ''}"><div id="nw-error" style="color:#ef5350;min-height:20px;margin-bottom:10px"></div><div class="nw-actions"><button class="nw-button" id="nw-next">Okay!</button></div><button class="nw-guest-link" id="nw-guest" type="button">Continue as Guest</button></div></div>`;
-            el.querySelector('#nw-next').onclick = () => { try { NexusProfile.save(el.querySelector('#nw-username').value); updateGreeting(); goTo(2); } catch (e) { el.querySelector('#nw-error').textContent = e.message; } };
-            el.querySelector('#nw-guest').onclick = () => { if (window.NexusProfile) NexusProfile.clear(); updateGreeting(); goTo(2); };
-            el.querySelector('#nw-username').addEventListener('keydown', e => { if (e.key === 'Enter') el.querySelector('#nw-next').click(); });
+            el.innerHTML = `<div class="nw-wrap"><div class="nw-title">Welcome to Nexus!</div><div class="${cardClass}"><h2>Choose your Username</h2><input class="nw-field" id="nw-username" maxlength="24" placeholder="Your username" value="${profile ? profile.username.replace(/[&<>"']/g, '') : ''}"><div class="nw-fineprint">You can change this anytime in Settings.</div><div id="nw-error" style="color:#ef5350;min-height:20px;margin-bottom:10px"></div></div></div>`;
         } else if (step === 2) {
-            el.innerHTML = `<div class="nw-wrap"><div class="nw-title">Welcome to Nexus!</div><div class="${cardClass}"><h2>Customize your experience</h2><div class="nw-grid"><div class="nw-tooltip-wrap"><label class="nw-setting nw-control-setting" for="nw-theme" aria-describedby="nw-theme-tip">Theme<select class="nw-select" id="nw-theme" aria-describedby="nw-theme-tip"><option value="system">System</option><option value="dark">Dark</option><option value="light">Light</option></select></label><div class="nw-tooltip nw-tooltip-side-left nw-tooltip-simple" id="nw-theme-tip" role="tooltip">Changes the theme of the entire website. More themes coming soon.</div></div><div class="nw-tooltip-wrap"><label class="nw-setting nw-control-setting" for="nw-cloak" aria-describedby="nw-cloak-tip">Cloaking<select class="nw-select" id="nw-cloak" aria-describedby="nw-cloak-tip"><option value="canvas">Canvas (Default)</option><option value="wikipedia">Wikipedia</option><option value="drive">Google Drive</option><option value="none">New Tab</option></select></label><div class="nw-tooltip nw-tooltip-side-right nw-tooltip-simple" id="nw-cloak-tip" role="tooltip">Changes the tab's title and icon in your browser.</div></div></div><div class="nw-hint">Hover over items to find out what they do.</div><div class="nw-note">Everything can be changed anytime in Settings.</div><button class="nw-button" id="nw-confirm">Confirm Settings</button></div></div>`;
+            el.innerHTML = `<div class="nw-wrap"><div class="nw-title">Welcome to Nexus!</div><div class="${cardClass}"><h2>Customize your experience</h2><div class="nw-grid"><div class="nw-tooltip-wrap"><label class="nw-setting nw-control-setting" for="nw-theme" aria-describedby="nw-theme-tip">Theme<select class="nw-select" id="nw-theme" aria-describedby="nw-theme-tip"><option value="system">System</option><option value="dark">Dark</option><option value="light">Light</option></select></label><div class="nw-tooltip nw-tooltip-side-left nw-tooltip-simple" id="nw-theme-tip" role="tooltip">Changes the theme of the entire website. Get more themes from <img class="nw-inline-icon" src="Assets/closed.png?v=2" alt="Loot Crate"> Loot Crates.</div></div><div class="nw-tooltip-wrap"><label class="nw-setting nw-control-setting" for="nw-cloak" aria-describedby="nw-cloak-tip">Cloaking<select class="nw-select" id="nw-cloak" aria-describedby="nw-cloak-tip"><option value="canvas">Canvas (Default)</option><option value="wikipedia">Wikipedia</option><option value="drive">Google Drive</option><option value="none">New Tab</option></select></label><div class="nw-tooltip nw-tooltip-side-right nw-tooltip-simple" id="nw-cloak-tip" role="tooltip">Changes the tab's title and icon in your browser.</div></div></div><div class="nw-hint">Hover over items to find out what they do.</div><div class="nw-note">Everything can be changed anytime in Settings.</div></div></div>`;
             const theme = el.querySelector('#nw-theme'), cloak = el.querySelector('#nw-cloak');
             const savedTheme = storage.getItem('tb_theme'); theme.value = savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : 'system'; cloak.value = storage.getItem('tb_cloak_preset') || 'canvas';
             theme.onchange = () => apply('tb_theme', theme.value); cloak.onchange = () => apply('tb_cloak_preset', cloak.value);
-            el.querySelector('#nw-confirm').onclick = () => goTo(3);
+
         } else {
-            el.innerHTML = `<div class="nw-wrap"><div class="nw-title">Welcome to Nexus!</div><div class="${cardClass}"><h2>Would you like to start the interactive tutorial?</h2><div class="nw-actions"><button class="nw-button" id="nw-sure">Sure!</button><button class="nw-button secondary" id="nw-skip">Skip</button></div><div class="nw-skip-copy" id="nw-skip-copy"></div></div></div>`;
-            el.querySelector('#nw-sure').onclick = () => finishWelcome(true);
-            el.querySelector('#nw-skip').onclick = () => {
-                const actions = el.querySelector('.nw-actions');
-                if (actions) actions.remove();
-                const copy = el.querySelector('#nw-skip-copy');
-                copy.innerHTML = `<p>You can start the interactive tutorial anytime in Settings. Check the Help tab if you have questions.</p><button class="nw-button" id="nw-done">Alright!</button>`;
-                el.querySelector('#nw-done').onclick = () => finishWelcome(false);
-            };
+            el.innerHTML = `<div class="nw-wrap"><div class="nw-title">Welcome to Nexus!</div><div class="${cardClass}"><h2>Begin interactive tutorial?</h2><p class="nw-tutorial-reward">Finishing the tutorial gives you 1000 <img class="nw-inline-icon" src="Assets/n-coin.png?v=2" alt="N-coin"> N-coins.</p><div class="nw-actions"><button class="nw-button" id="nw-begin">Begin!</button></div><button class="nw-guest-link nw-skip-link" id="nw-skip" type="button">Skip</button></div></div>`;
+            el.querySelector('#nw-begin').onclick = () => finishWelcome(true);
+            el.querySelector('#nw-skip').onclick = () => finishWelcome(false);
         }
         el.querySelectorAll('.nw-tooltip-wrap').forEach(wrap => {
             wrap.addEventListener('pointerdown', () => wrap.classList.add('nw-pointer-focused'));
