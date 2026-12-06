@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light dark">
+<title>TestA — Loading ASCII</title>
+<link rel="icon" type="image/png" href="Assets/newtab.png">
+<link rel="stylesheet" href="app/proxy-loading-ascii.css?v=3">
+<script src="nexus-storage.js?v=1"></script>
+<script src="app/proxy-theme.js?v=1"></script>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg-color);
+    color: var(--text-color);
+  }
+</style>
+</head>
+<body>
+  <!-- The exact loading field, stylesheet and module used by prox.html. Any
+       change to app/proxy-loading-ascii.mjs or its CSS shows up here too. -->
+  <div id="proxy-loading-ascii" class="on" aria-hidden="true">
+    <canvas id="proxy-loading-ascii-canvas"></canvas>
+  </div>
+  <script type="module">
+    import { initProxyLoadingAscii, detectLoadingLowPower } from './app/proxy-loading-ascii.mjs?v=12';
+    initProxyLoadingAscii({
+      canvas: document.getElementById('proxy-loading-ascii-canvas'),
+      container: document.getElementById('proxy-loading-ascii'),
+      lowPower: detectLoadingLowPower(),
+      isHidden: () => false
+    });
+  </script>
+</body>
+</html>

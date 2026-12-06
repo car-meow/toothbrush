@@ -1,18 +1,8 @@
 /* Nexus proxy loading overlay --------------------------------------------
    Sits over the proxied frame but never blocks it while idle: the root is
    pointer-events:none. Colours follow the same --proxy-* tokens as the
-   chrome. The .flappy block is shared with the explicit Flappy tab. */
-
-/* The ASCII art must use a truly fixed-width face on every device. The bundled
-   typewriter font is used only for that tab's ASCII (bird, pipes, score,
-   messages); the JS measures its real advance so the sprite grid lines up. */
-@font-face {
-  font-family: 'Monospace Typewriter';
-  src: url('../Assets/MonospaceTypewriter.ttf') format('truetype');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
+   chrome. The pointer-following ASCII field is a separate layer inside the
+   page viewport (prox.html), so nothing here covers the toolbar. */
 
 #proxy-loader {
   position: fixed;
@@ -144,34 +134,6 @@ html.light-mode .loader-timer-hud-shape {
   #loader-timer-hud.is-finishing .loader-timer { animation: none; }
 }
 
-/* ---- optional loading game ---------------------------------------------
-   The game is opened only for search-bar, DuckDuckGo, and bookmark loads. Its
-   layer covers the viewport so clicks outside the game can dismiss it; the
-   game supplies its own opaque background. */
-#loader-game {
-  position: fixed;
-  inset: 0;
-  z-index: 903;
-  display: none;
-  pointer-events: none;
-  contain: layout paint;
-}
-#loader-game.on {
-  display: block;
-  animation: loaderGameIn 0.28s ease both;
-}
-#loader-game.is-leaving {
-  animation: loaderGameOut 0.26s ease both;
-}
-@keyframes loaderGameIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-@keyframes loaderGameOut {
-  from { opacity: 1; }
-  to { opacity: 0; }
-}
-
 /* ---- progress line in the chrome's URL-bar padding ---------------------
    Its top edge is the bottom edge of the URL bar and its bottom edge is the
    timer seam. syncSeam() measures that padding so the track fits the gap
@@ -206,9 +168,6 @@ html.light-mode .loader-timer-hud-shape {
    gradient draws the visible stripes at 30deg from vertical, tilted to the
    right. The moving layer is wider than the fill so the repeating gradient
    never seams at the fill edges. */
-#loader-progress.is-game-open #loader-progress-fill::after {
-  animation-play-state: paused;
-}
 #loader-progress-fill::after {
   content: "";
   position: absolute;
@@ -225,188 +184,4 @@ html.light-mode .loader-timer-hud-shape {
   from { transform: translate3d(0, 0, 0); }
   /* One horizontal period of the 22px/120deg band pattern. */
   to { transform: translate3d(-25.4px, 0, 0); }
-}
-
-
-/* ---- ASCII game (loading overlay + explicit Flappy tab) ---------------- */
-.flappy {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: 'Monospace Typewriter', ui-monospace, SFMono-Regular, Menlo, Consolas, 'Courier New', monospace;
-  /* One weight only: synthetic bold can change the advance and break the grid. */
-  font-weight: 400;
-  color: #f2ecff;
-  pointer-events: auto;
-  outline: none;
-  user-select: none;
-  cursor: pointer;
-  /* One short shadow instead of the old 10px blur: the scene is dark and the
-     smaller shadow keeps every ASCII frame cheap on low-end devices. */
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
-}
-.flappy-world {
-  position: relative;
-  flex: none;
-  /* Width/height are set to the exact playfield content; the one-pixel
-     outline sits outside that box instead of cropping the bottom message. */
-  box-sizing: content-box;
-}
-
-/* The loading game layer and its playfield both use the solid game background,
-   so the page behind it never shows through. */
-.flappy-loader {
-  pointer-events: auto;
-  cursor: default;
-  background: #0d0919;
-}
-.flappy-loader .flappy-world {
-  pointer-events: auto;
-  cursor: pointer;
-  background: #0d0919;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 14px;
-  box-shadow: 0 24px 62px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.09);
-  overflow: hidden;
-}
-/* Chromebook-class devices get the smaller playfield and no large shadows. */
-.flappy-loader.flappy-low-power {
-  background: #0d0919;
-}
-.flappy-loader.flappy-low-power .flappy-world {
-  box-shadow: none;
-  border-color: rgba(255, 255, 255, 0.14);
-}
-.flappy-loader.flappy-low-power,
-.flappy-loader.flappy-low-power * {
-  text-shadow: none;
-}
-/* The playfield sits below the reserved score band; clipping keeps pipes out
-   of that band and off the HUD. */
-.flappy-field {
-  position: absolute;
-  left: 0;
-  overflow: hidden;
-}
-
-/* prox.html sets `* { font-family: var(--app-font) }`, which reaches every
-   descendant directly and beats inheritance. The game needs the bundled
-   fixed-width face at every level or the sprites are laid out in a
-   proportional font (the art stops lining up). */
-.flappy,
-.flappy * {
-  font-family: 'Monospace Typewriter', ui-monospace, SFMono-Regular, Menlo, Consolas, 'Courier New', monospace;
-  font-weight: 400;
-}
-.flappy-world pre {
-  margin: 0;
-  padding: 0;
-  font: inherit;
-  font-size: inherit;
-  line-height: 1.15;
-  white-space: pre;
-  letter-spacing: 0;
-  text-align: left;
-}
-.flappy-bird,
-.flappy-pipe {
-  position: absolute;
-  left: 0;
-  top: 0;
-  will-change: transform;
-  backface-visibility: hidden;
-  pointer-events: none;
-}
-/* The logic ticks at 30fps, but a short transform transition lets the bird
-   keep moving between ticks when a background page is using the main thread. */
-.flappy-bird.is-live {
-  transition: transform 40ms linear;
-}
-/* Pipes move on the compositor; the JS clock advances p.x at the same speed
-   for collision and scoring. This leaves the main thread to the bird and the
-   page load instead of restyling every pipe every frame. */
-.flappy-pipe.is-animated {
-  animation: flappyPipeMove var(--pipe-duration, 1s) linear forwards;
-}
-.flappy.flappy-paused .flappy-pipe.is-animated,
-.flappy.flappy-frozen .flappy-pipe.is-animated {
-  animation-play-state: paused;
-}
-@keyframes flappyPipeMove {
-  from { transform: translate3d(var(--pipe-from, 0px), var(--pipe-y, 0px), 0); }
-  to { transform: translate3d(var(--pipe-to, 0px), var(--pipe-y, 0px), 0); }
-}
-.flappy-hud {
-  position: absolute;
-  left: 50%;
-  top: 0;
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  text-align: center;
-  pointer-events: none;
-  opacity: 0.95;
-}
-.flappy-hud pre {
-  font-size: 0.72em;
-}
-/* The action band is a sibling below the playfield, so the messages never
-   cover pipes or the bird and need no opaque mask behind their letters. */
-.flappy-messages {
-  position: absolute;
-  left: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  /* One band height, shared by both messages and by the JS layout math. */
-  font-size: 0.8em;
-  text-align: center;
-  pointer-events: none;
-  z-index: 3;
-}
-.flappy-start,
-.flappy-retry {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  line-height: 1.15;
-  text-align: center;
-  pointer-events: none;
-}
-.flappy-start-text {
-  animation: flappyStartFadeIn 0.35s ease both;
-}
-.flappy-retry-text {
-  animation: flappyBlink 1.05s steps(1, end) infinite;
-}
-@keyframes flappyStartFadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-@keyframes flappyBlink {
-  0%, 55% { opacity: 1; }
-  56%, 100% { opacity: 0.12; }
-}
-
-/* The proxy game tab opened from the chrome uses the same solid game
-   background, with the playfield as a slightly darker plate. */
-.proxy-game-tab {
-  position: absolute;
-  inset: 0;
-  display: none;
-  background: #0d0919;
-  overflow: hidden;
-}
-.proxy-game-tab.active { display: block; }
-.proxy-game-tab .flappy { color: #f3ebff; }
-.proxy-game-tab .flappy-world {
-  background: #0d0919;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 14px;
-  overflow: hidden;
 }

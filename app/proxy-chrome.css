@@ -198,6 +198,30 @@ body.chrome-autohide.chrome-peek #proxy-chrome {
   transform: translateY(0);
 }
 
+/* While a load is running the toolbar is pinned in flow, even if the user has
+   turned auto-hide on. Loading must never take the HUD away. */
+body.proxy-loading #proxy-chrome {
+  position: relative;
+  transform: none;
+}
+body.proxy-loading #top-hover-zone {
+  display: none;
+}
+
+/* Fullscreen is the one state that takes the toolbar away on its own. A page
+   load never hides, fades or slides it. Fixed takes it out of the flex column
+   so the page fills the screen instead of leaving a blank strip; the transform
+   transition still slides it, and the loader follows the seam so the timer tab
+   stays attached. */
+body.chrome-fullscreen #proxy-chrome {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 100;
+  transform: translateY(-100%);
+}
+
 #top-hover-zone {
   display: none;
   position: fixed;

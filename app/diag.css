@@ -38,7 +38,8 @@
   text-transform: uppercase;
   color: var(--proxy-muted);
 }
-#nexus-diag button {
+#nexus-diag button,
+#nexus-diag a.diag-btn {
   font: inherit;
   font-size: 11px;
   font-weight: 600;
@@ -49,7 +50,14 @@
   border-radius: 8px;
   padding: 5px 10px;
 }
-#nexus-diag button:hover { background: var(--proxy-tab-hover); }
+#nexus-diag button:hover,
+#nexus-diag a.diag-btn:hover { background: var(--proxy-tab-hover); }
+/* TestA is a real link so the new tab is a normal navigation, not a popup
+   that a browser may block. It shares the button surface above. */
+#nexus-diag a.diag-btn {
+  text-decoration: none;
+  display: inline-block;
+}
 #nexus-diag .diag-body {
   overflow: auto;
   padding: 8px 10px 10px;

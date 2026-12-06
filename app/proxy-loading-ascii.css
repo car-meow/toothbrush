@@ -1,0 +1,54 @@
+/* Loading ASCII field, shared by prox.html and testa.html -------------------
+   Keep the geometry and ink in app/proxy-loading-ascii.mjs: both pages mount
+   that module, so the player always shows the animation the proxy loading
+   surface shows. This file owns the field surface and the two theme colours
+   it paints on, so a colour change cannot drift between the pages. */
+
+:root {
+  --bg-color: #0b0713;
+  --text-color: #e2dcf0;
+}
+html.light-mode {
+  --bg-color: #ede8f5;
+  --text-color: #140d24;
+}
+
+#proxy-loading-ascii {
+  position: absolute;
+  inset: 0;
+  /* Above the active proxied frame (z-index 2) and the home (3). */
+  z-index: 4;
+  display: none;
+  /* The proxied document is usually still blank or white here; the proxy's
+     own surface keeps the glyphs legible in either theme and makes the
+     field read as the inside of the browser window, not page content. */
+  background: var(--bg-color);
+  pointer-events: auto;
+  cursor: default;
+  contain: layout paint;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+#proxy-loading-ascii.on {
+  display: block;
+  opacity: 1;
+}
+/* The page is already interactive when a load ends; the 0.2s exit must not
+   intercept a click on it. */
+#proxy-loading-ascii.on.is-closing {
+  opacity: 0;
+  pointer-events: none;
+}
+/* The New Tab screen already runs the same effect on its own canvas; never
+   stack a second copy of it over the home screen. */
+#proxy-home:not(.hidden) ~ #proxy-loading-ascii {
+  display: none;
+}
+#proxy-loading-ascii-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}

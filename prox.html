@@ -8,42 +8,11 @@
 <link rel="icon" id="dynamic-favicon" type="image/png" href="Assets/newtab.png">
 <link rel="shortcut icon" id="shortcut-favicon" type="image/png" href="Assets/newtab.png">
 <script src="nexus-storage.js?v=1"></script>
-<link rel="stylesheet" href="app/proxy-chrome.css?v=134">
-<link rel="stylesheet" href="app/diag.css?v=134">
-<link rel="stylesheet" href="app/proxy-loader.css?v=134">
-<script>
-  (function () {
-    try {
-      var storage = window.nexusStorage || window.localStorage;
-      var font = storage.getItem('tb_font_choice') || 'google-sans-flex';
-      if (font === 'space-grotesk') document.documentElement.setAttribute('data-font', 'space-grotesk');
-      else if (font === 'phikeqe') document.documentElement.setAttribute('data-font', 'phikeqe');
-      // Theme: an explicit Dark/Light choice wins; otherwise follow the
-      // browser's colour scheme, including when it changes while open.
-      var themeQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
-      var applyTheme = function () {
-        var saved = storage.getItem('tb_theme');
-        var theme = saved === 'light' || saved === 'dark'
-          ? saved
-          : (themeQuery && !themeQuery.matches ? 'light' : 'dark');
-        document.documentElement.classList.toggle('light-mode', theme === 'light');
-        document.documentElement.setAttribute('data-resolved-theme', theme);
-        if (typeof window.__nexusSyncDocumentFavicon === 'function') {
-          try { window.__nexusSyncDocumentFavicon(); } catch (e) {}
-        }
-      };
-      applyTheme();
-      if (themeQuery) {
-        if (themeQuery.addEventListener) themeQuery.addEventListener('change', applyTheme);
-        else if (themeQuery.addListener) themeQuery.addListener(applyTheme);
-      }
-      window.addEventListener('storage', function (e) {
-        if (!e.key || e.key === 'tb_theme') applyTheme();
-      });
-      window.__nexusApplyTheme = applyTheme;
-    } catch (e) {}
-  })();
-</script>
+<link rel="stylesheet" href="app/proxy-chrome.css?v=137">
+<link rel="stylesheet" href="app/diag.css?v=136">
+<link rel="stylesheet" href="app/proxy-loader.css?v=135">
+<link rel="stylesheet" href="app/proxy-loading-ascii.css?v=3">
+<script src="app/proxy-theme.js?v=1"></script>
 <script src="app/probe.js"></script>
 <script src="app/proxy-errors.js?v=134"></script>
 <script src="app/proxy-inspect.js?v=134"></script>
@@ -102,8 +71,6 @@
 
   :root {
     --app-font: 'Google Sans Flex', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    --bg-color: #0b0713;
-    --text-color: #e2dcf0;
     --newtab-bg: url('Assets/performanceBG.jpg');
     --title-color: #ffffff;
   }
@@ -112,8 +79,6 @@
   html[data-font="phikeqe"] { --app-font: 'Phikeqe', sans-serif; }
 
   html.light-mode {
-    --bg-color: #ede8f5;
-    --text-color: #140d24;
     --newtab-bg: url('Assets/performanceBGlight.jpg');
     --title-color: #140d24;
   }
@@ -185,13 +150,6 @@
     z-index: 1;
     display: block;
   }
-  /* A background preload must stay below the active page and below the
-     Flappy tab, or the tab bar says Flappy while the loading iframe covers
-     the game. */
-  .proxy-game-tab {
-    z-index: 4;
-  }
-
   /* ---- New Tab Page ---- */
   #proxy-home {
     position: absolute;
@@ -480,10 +438,6 @@
         <span id="errors-count" class="errors-count" aria-live="polite">0</span>
       </button>
 
-      <button id="btn-game" class="floating-icon-btn" type="button" title="Play Flappy" aria-label="Play Flappy">
-        <img src="Assets/nexus-game.svg" alt="">
-      </button>
-
       <button id="btn-toggle-chrome" class="floating-icon-btn" type="button" title="Auto-hide toolbar" aria-label="Auto-hide toolbar">
         <img id="toggle-chrome-icon" src="Assets/Up.svg" alt="Hide toolbar">
       </button>
@@ -500,6 +454,12 @@
       </div>
       <div id="bookmarks-grid"></div>
       <div id="bookmark-storage-note" role="status" aria-live="polite" hidden>Bookmarks may not survive an update; this browser blocked part of storage.</div>
+    </div>
+    <!-- Pointer-following ASCII field for every load. The loader adds .on
+         while a page is loading; it is hidden whenever the home screen is
+         showing its own copy of the effect. -->
+    <div id="proxy-loading-ascii" aria-hidden="true">
+      <canvas id="proxy-loading-ascii-canvas"></canvas>
     </div>
   </main>
 
@@ -532,9 +492,6 @@
         </div>
       </div>
     </div>
-    <!-- The optional game is mounted here; it is only opened for search,
-         DuckDuckGo and bookmark loads. -->
-    <div id="loader-game"></div>
     <!-- Solid progress line on the same chrome/page seam, above every surface. -->
     <div id="loader-progress" aria-hidden="true">
       <div id="loader-progress-fill"></div>
@@ -547,6 +504,7 @@
     <div class="diag-head">
       <span class="diag-title">Proxy diagnostics</span>
       <button type="button" id="diag-copy">Copy</button>
+      <a id="diag-testa" class="diag-btn" href="testa.html" target="_blank" rel="noopener">TestA</a>
       <button type="button" id="diag-close">Close</button>
     </div>
     <div class="diag-body" id="diag-body"></div>
@@ -556,10 +514,10 @@
 
   <script type="module">
     import { NexusProxy, getSettings, saveSettings, decodeProxyFrameUrl, normalizeUrl } from './app/proxy-engine.mjs?v=134';
-    import { initAsciiEffect } from './app/ascii-effect.mjs';
-    import { initProxyLoader } from './app/proxy-loader.mjs?v=134';
+    import { initAsciiEffect } from './app/ascii-effect.mjs?v=140';
+    import { initProxyLoader } from './app/proxy-loader.mjs?v=137';
+    import { initProxyLoadingAscii, detectLoadingLowPower } from './app/proxy-loading-ascii.mjs?v=12';
     import { initSearchAutocomplete, recordVisit } from './app/search-autocomplete.mjs?v=134';
-    import { createAsciiFlappy } from './app/ascii-flappy.mjs?v=134';
 
     // Tells the launcher (the about:blank popup wrapper) that this module graph
     // loaded at all. If it never runs, the launcher shows its own error.
@@ -569,10 +527,10 @@
       try { if (window.__nexusDiagLog) window.__nexusDiagLog(kind, msg, extra); } catch (e) {}
     };
 
-    // Bookmarks live under a tb_ key so the game-save restore and backup code
-    // treat them as user data, not as a game's disposable storage. The old key
-    // is still written as a mirror so an older copy of Nexus can read it and a
-    // failed migration does not lose the list.
+    // Bookmarks live under a tb_ key so the backup/restore code treats them as
+    // user data, not as an app's disposable storage. The old key is still
+    // written as a mirror so an older copy of Nexus can read it and a failed
+    // migration does not lose the list.
     const BOOKMARKS_KEY = 'tb_nexus_proxy_bookmarks';
     const LEGACY_BOOKMARKS_KEY = 'nexus-proxy-bookmarks';
     const storage = window.nexusStorage || window.localStorage;
@@ -585,7 +543,6 @@
     const proxyLabelEl = document.getElementById('nexus-proxy-label');
     const backBtn = document.getElementById('btn-back');
     const forwardBtn = document.getElementById('btn-forward');
-    const gameBtn = document.getElementById('btn-game');
     const reloadBtn = document.getElementById('btn-reload');
     const proxyLoader = initProxyLoader(document.getElementById('proxy-loader'));
     window.__nexusProxyLoader = proxyLoader;
@@ -610,7 +567,7 @@
     urlInput.addEventListener('keydown', event => {
       if (event.key !== 'Enter' || event.isComposing || event.defaultPrevented) return;
       event.preventDefault();
-      if (urlInput.value.trim()) navigateActiveTab(urlInput.value, { autoGame: true });
+      if (urlInput.value.trim()) navigateActiveTab(urlInput.value);
     });
     const bookmarkBtn = document.getElementById('btn-bookmark');
     const bookmarkIconImg = document.getElementById('bookmark-icon-img');
@@ -858,8 +815,7 @@
           updateBookmarkIcon();
         });
 
-        // Opening a saved bookmark is one of the three deliberate game starts.
-        item.addEventListener('click', () => navigateActiveTab(bm.url, { autoGame: true }));
+        item.addEventListener('click', () => navigateActiveTab(bm.url));
         item.append(edit, img, label, rm);
         bookmarksGridEl.appendChild(item);
       });
@@ -942,8 +898,8 @@
 
     function updateNavButtons() {
       const tab = getActiveTab();
-      const canBack = !!(tab && !tab.game && tab.historyIndex > 0);
-      const canForward = !!(tab && !tab.game && tab.historyIndex >= 0 && tab.historyIndex < tab.history.length - 1);
+      const canBack = !!(tab && tab.historyIndex > 0);
+      const canForward = !!(tab && tab.historyIndex >= 0 && tab.historyIndex < tab.history.length - 1);
       backBtn.disabled = !canBack;
       forwardBtn.disabled = !canForward;
       backBtn.classList.toggle('nav-disabled', !canBack);
@@ -955,7 +911,7 @@
 
     function updateReloadSpin() {
       const tab = getActiveTab();
-      reloadBtn.classList.toggle('is-reloading', !!(tab && tab.reloading && !tab.isNewTab && !tab.game));
+      reloadBtn.classList.toggle('is-reloading', !!(tab && tab.reloading && !tab.isNewTab));
     }
 
     // One owner for the refresh state. A reload ends on its iframe load, or
@@ -1020,7 +976,7 @@
 
     function goHistory(delta) {
       const tab = getActiveTab();
-      if (!tab || tab.game || tab.isLoading) return;
+      if (!tab || tab.isLoading) return;
       const next = tab.historyIndex + delta;
       if (next < 0 || next >= tab.history.length) return;
       tab.historyIndex = next;
@@ -1046,7 +1002,7 @@
     // address falls back to the neutral pending World.svg.
     function syncPageIcon(tab = getActiveTab()) {
       if (!searchAutocomplete) return;
-      if (!tab || tab.game || !tab.url) {
+      if (!tab || !tab.url) {
         searchAutocomplete.setPageState('', '');
       } else {
         searchAutocomplete.setPageState(tab.loadState || '', tab.url);
@@ -1058,7 +1014,8 @@
       tab.loadState = state === 'good' || state === 'bad' ? state : '';
       // A commit or failure ends the preload layer for every tab, not only the
       // active one. A leftover .preloading frame is display:block over the
-      // game (or over another tab's page) even after it is no longer current.
+      // next page (or over another tab's page) even after it is no longer
+      // current.
       if (state === 'good' || state === 'bad') {
         stopBackgroundWatchdog(tab);
         try { tab.iframe.classList.remove('preloading'); } catch (e) {}
@@ -1109,70 +1066,6 @@
       return true;
     }
 
-    function isDuckDuckGoRequest(input) {
-      const raw = String(input || '').trim();
-      if (!raw) return false;
-      try {
-        return /(^|\.)duckduckgo\.com$/i.test(new URL(normalizeUrl(raw)).hostname);
-      } catch (e) {
-        return false;
-      }
-    }
-
-    // ---- game tab ----------------------------------------------------------
-    function destroyGameTab(tab) {
-      if (tab.gameHandle) {
-        try { tab.gameHandle.destroy(); } catch {}
-        tab.gameHandle = null;
-      }
-      if (tab.gameEl) {
-        tab.gameEl.remove();
-        tab.gameEl = null;
-      }
-    }
-
-    function createGameTab() {
-      // A game tab replaces the loading overlay and its timer.
-      const layer = document.createElement('div');
-      layer.className = 'proxy-game-tab';
-      viewportEl.appendChild(layer);
-
-      const tab = {
-        id: nextTabId++,
-        game: true,
-        gameEl: layer,
-        gameHandle: null,
-        iframe: null,
-        isNewTab: false,
-        isLoading: false,
-        internalLoading: false,
-        showProxyLabel: false,
-        url: '',
-        title: 'Flappy',
-        favicon: 'Assets/nexus-game.svg',
-        history: [],
-        historyIndex: -1,
-        pendingNav: false,
-        pendingTarget: '',
-        historyMode: 'push',
-        loadStartedAt: 0,
-        searchLoad: false,
-        loadState: '',
-        reloading: false,
-        navRetries: 0,
-        blankRetries: 0,
-        navSeq: 0,
-        retryTimer: null
-      };
-      tab.gameHandle = createAsciiFlappy(layer, {
-        mode: 'tab',
-        isActive: () => tab.id === activeTabId && !tab.isNewTab
-      });
-      tabs.push(tab);
-      switchTab(tab.id, tab.id);
-      return tab;
-    }
-
     function isBookmarked(url) {
       if (!url) return false;
       return loadBookmarks().some(b => b.url === url);
@@ -1180,33 +1073,26 @@
 
     function updateBookmarkIcon() {
       const tab = getActiveTab();
-      const marked = tab && !tab.isNewTab && !tab.game && isBookmarked(tab.url);
+      const marked = tab && !tab.isNewTab && isBookmarked(tab.url);
       bookmarkIconImg.src = marked ? 'Assets/Marked.svg' : 'Assets/Mark.svg';
     }
 
-    // Keep the real browser-tab icon in step with the proxy tab strip. In an
-    // iframe the document icon is ignored by the browser, but when prox.html is
-    // opened directly this is the tab favicon the user actually sees.
+    // Keep the real browser-tab icon on this document's theme icon. The proxy
+    // tab strip is a separate surface and shows loadingRoll.gif while loading;
+    // the actual browser tab (including a directly opened prox.html) must keep
+    // its normal favicon, not the spinner.
     function syncDocumentFavicon() {
       const icon = document.getElementById('dynamic-favicon');
       const shortcut = document.getElementById('shortcut-favicon');
       if (!icon && !shortcut) return;
-      const tab = getActiveTab();
-      const busy = !!(tab && (tab.isLoading || tab.internalLoading));
-      let src;
-      if (busy) {
-        src = 'Assets/loadingRoll.gif';
-      } else {
-        // One theme owner: the head theme script resolves the saved choice and
-        // browser preference into data-resolved-theme, and calls this again
-        // when either changes.
-        const resolved = document.documentElement.getAttribute('data-resolved-theme');
-        const preferDark = resolved
-          ? resolved === 'dark'
-          : !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-        src = preferDark ? 'Assets/newtabLight.png' : 'Assets/newtab.png';
-      }
-      document.documentElement.dataset.proxyBusy = busy ? '1' : '0';
+      // One theme owner: the head theme script resolves the saved choice and
+      // browser preference into data-resolved-theme, and calls this again
+      // when either changes.
+      const resolved = document.documentElement.getAttribute('data-resolved-theme');
+      const preferDark = resolved
+        ? resolved === 'dark'
+        : !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      const src = preferDark ? 'Assets/newtabLight.png' : 'Assets/newtab.png';
       for (const link of [icon, shortcut]) {
         if (link && link.getAttribute('href') !== src) link.setAttribute('href', src);
       }
@@ -1283,7 +1169,7 @@
           fav.className = 'tab-favicon' + (tab.isNewTab ? ' mono' : '');
           const nextSrc = tab.isNewTab
             ? 'Assets/Proxy.svg'
-            : (tab.game ? 'Assets/nexus-game.svg' : (tab.favicon || faviconForUrl(tab.url)));
+            : (tab.favicon || faviconForUrl(tab.url));
           if (fav.getAttribute('src') !== nextSrc) {
             fav.src = nextSrc;
           }
@@ -1292,7 +1178,7 @@
         const title = el.querySelector('.tab-title');
         const nextTitle = tab.isNewTab
           ? 'New Tab'
-          : (tab.game ? 'Flappy' : (tab.title || tab.url || 'Loading...'));
+          : (tab.title || tab.url || 'Loading...');
         if (title.textContent !== nextTitle) {
           title.textContent = nextTitle;
         }
@@ -1308,6 +1194,9 @@
       const iframe = document.createElement('iframe');
       iframe.className = 'proxy-frame';
       iframe.title = 'Proxied Page';
+      // A proxied video or game may request fullscreen; the parent then hides
+      // the toolbar, the one state allowed to take it away.
+      iframe.allowFullscreen = true;
       viewportEl.appendChild(iframe);
 
       const tab = {
@@ -1320,9 +1209,6 @@
         title: 'New Tab',
         favicon: 'Assets/Proxy.svg',
         iframe,
-        game: false,
-        gameEl: null,
-        gameHandle: null,
         history: [],
         historyIndex: -1,
         pendingNav: false,
@@ -1545,11 +1431,6 @@
           // below re-applies it to the frame we are switching to.
           if (t.id !== id || t.isNewTab) clearFrameOverride(t.iframe);
         }
-        if (t.gameEl) t.gameEl.classList.toggle('active', t.id === id);
-        if (t.gameHandle) {
-          if (t.id === id) t.gameHandle.resume();
-          else t.gameHandle.pause();
-        }
       }
       if (active) {
         // A background destination is still isNewTab:true until its first
@@ -1558,11 +1439,9 @@
         const showHome = active.isNewTab && !active.isLoading;
         homeEl.classList.toggle('hidden', !showHome);
         proxyLabelEl.classList.toggle('visible', !!active.showProxyLabel && showHome);
-        setUrlBarValue(showHome || active.game ? '' : active.url);
+        setUrlBarValue(showHome ? '' : active.url);
         startVisibilityGuard(active, 'switch');
-        if (active.game) {
-          proxyLoader.hide();
-        } else if (active.isLoading) {
+        if (active.isLoading) {
           // A frame that loaded while it was in the background never had its
           // content checked. A frame that is still loading (or stuck on
           // about:blank) needs its watchdog restarted, or it stays a spinner.
@@ -1579,7 +1458,7 @@
           proxyLoader.hide();
         } else {
           proxyLoader.hide();
-          // A background deadline is intentionally silent while Flappy stays
+          // A background deadline is intentionally silent while another tab is
           // in front. Surface it once when the user actually selects the tab.
           if (active.bgTimedOut && !active.bgErrorShown) {
             active.bgErrorShown = true;
@@ -1604,14 +1483,6 @@
       stopBackgroundWatchdog(tabs[idx]);
       if (tabs.length === 1) {
         const only = tabs[0];
-        if (only.game) {
-          destroyGameTab(only);
-          tabs.length = 0;
-          activeTabId = null;
-          proxyLoader.hide();
-          createTab(false);
-          return;
-        }
         only.isNewTab = true;
         only.isLoading = false;
         only.internalLoading = false;
@@ -1621,7 +1492,6 @@
         only.url = '';
         only.title = 'New Tab';
         only.favicon = 'Assets/Proxy.svg';
-        only.game = false;
         only.history = [];
         only.historyIndex = -1;
         only.pendingNav = false;
@@ -1647,21 +1517,15 @@
           closingTab.iframe.classList.remove('active');
           clearFrameOverride(closingTab.iframe);
         }
-        if (closingTab && closingTab.gameEl) closingTab.gameEl.classList.remove('active');
         for (const t of remaining) {
           if (t.iframe) {
             t.iframe.classList.toggle('active', t.id === fallback.id && !t.isNewTab);
             if (t.id !== fallback.id) clearFrameOverride(t.iframe);
           }
-          if (t.gameEl) t.gameEl.classList.toggle('active', t.id === fallback.id);
-          if (t.gameHandle) {
-            if (t.id === fallback.id) t.gameHandle.resume();
-            else t.gameHandle.pause();
-          }
         }
         homeEl.classList.toggle('hidden', !fallback.isNewTab);
         proxyLabelEl.classList.toggle('visible', !!fallback.showProxyLabel && fallback.isNewTab);
-        setUrlBarValue(fallback.isNewTab || fallback.game ? '' : fallback.url);
+        setUrlBarValue(fallback.isNewTab ? '' : fallback.url);
         if (fallback.isLoading) {
           if (!fallback.reloading) startNavWatchdog(fallback, fallback.pendingTarget || fallback.url, fallback.previousUrl || '', fallback.loadStartedAt);
           proxyLoader.begin({
@@ -1687,7 +1551,6 @@
         const [removed] = tabs.splice(curIdx, 1);
         finishReload(removed);
         if (removed.iframe) removed.iframe.remove();
-        destroyGameTab(removed);
         renderTabs();
         updateNavButtons();
       };
@@ -1788,7 +1651,7 @@
       saveSettings({ adblock: next });
       syncAdblockUI();
       const tab = getActiveTab();
-      if (tab && !tab.isNewTab && !tab.game) {
+      if (tab && !tab.isNewTab) {
         tab.visitCounted = false;
         tab.awaitingLoad = true;
         setTabLoadState(tab, '');
@@ -1952,7 +1815,7 @@
 
     function repairActiveFrame(reason, expectedTabId, force) {
       const tab = getActiveTab();
-      if (!tab || tab.game || tab.isNewTab || !tab.iframe) {
+      if (!tab || tab.isNewTab || !tab.iframe) {
         stopVisibilityGuard();
         return null;
       }
@@ -2078,7 +1941,7 @@
       // A background commit or a stale callback must never touch the guard that
       // belongs to whichever tab is active now.
       if (!tab || tab.id !== activeTabId) return;
-      if (tab.game || tab.isNewTab || !tab.iframe) {
+      if (tab.isNewTab || !tab.iframe) {
         stopVisibilityGuard();
         return;
       }
@@ -2280,7 +2143,7 @@
     // Read-only view of tab history for diagnostics and manual checks.
     window.__nexusProxyTabs = () => tabs.map(t => ({
       id: t.id, url: t.url, history: t.history.slice(), index: t.historyIndex,
-      loading: t.isLoading, internalLoading: !!t.internalLoading, pending: t.pendingNav, mode: t.historyMode, game: !!t.game
+      loading: t.isLoading, internalLoading: !!t.internalLoading, pending: t.pendingNav, mode: t.historyMode
     }));
 
     // Navigation watchdog. iframe.onerror is unreliable, and a filter that
@@ -2310,7 +2173,7 @@
     // Background loads cannot use the active watchdog: it stops when the tab
     // is not selected, and recovery is intentionally active-tab-only. Keep a
     // per-tab deadline instead so a stalled background destination cannot spin
-    // forever while Flappy stays in front. It never changes tabs or opens the
+    // forever while another tab is in front. It never changes tabs or opens the
     // loader; selecting the tab hands it to the normal watchdog.
     function stopBackgroundWatchdog(tab) {
       if (tab && tab.bgWatchdog) {
@@ -2377,7 +2240,7 @@
     // documented cure for a routing table left behind by a terminated worker.
     // Only the tab on screen retries, and only twice.
     function recoverTabNavigation(tab, target, reason) {
-      if (!tab || tab.game || !target) return false;
+      if (!tab || !target) return false;
       if (tab.id !== activeTabId) return false;
       const retryUrl = normalizeUrl(target);
       if (!retryUrl) return false;
@@ -2393,7 +2256,7 @@
       if (tab.retryTimer) clearTimeout(tab.retryTimer);
       tab.retryTimer = setTimeout(async () => {
         tab.retryTimer = null;
-        if (!tabs.includes(tab) || tab.game) return;
+        if (!tabs.includes(tab)) return;
         if (tab.id !== activeTabId) return;
         // Every automatic retry gets a fresh relay and transport. A stalled
         // response body or a stale HTTP/2 connection on one relay looks exactly
@@ -2403,7 +2266,7 @@
         try { await proxy.reconnect(); } catch (err) {
           diag('health', 'relay switch before retry failed: ' + (err && err.message ? err.message : err));
         }
-        if (!tabs.includes(tab) || tab.game || tab.id !== activeTabId) return;
+        if (!tabs.includes(tab) || tab.id !== activeTabId) return;
         navigateActiveTab(retryUrl, { history: 'none', retry: true });
       }, 700);
       return true;
@@ -2559,11 +2422,6 @@
     async function navigateActiveTab(query, opts = {}) {
       let tab = getActiveTab();
       if (!tab) return;
-      // Keep a Flappy tab in front while its destination loads behind it.
-      // Switching to a new foreground tab here is what dropped players onto a
-      // New Tab and closed the game in the middle of a load.
-      const gameTab = tab.game ? tab : null;
-      if (gameTab) tab = createTab(false, false, true);
 
       tab.navSeq = (tab.navSeq || 0) + 1;
       const navSeq = tab.navSeq;
@@ -2626,18 +2484,11 @@
           tabId: tab.id,
           startedAt: tab.loadStartedAt,
           search: tab.searchLoad,
-          autoGame: !!opts.autoGame,
           restart: true
         });
       } else {
         startBackgroundWatchdog(tab, previewTarget, previousUrl, tab.loadStartedAt);
       }
-      // The URL bar took focus for the submission. Return it to the game so a
-      // player can keep using the keyboard while the background page loads.
-      if (gameTab && gameTab.gameHandle && gameTab.gameHandle.root) {
-        try { gameTab.gameHandle.root.focus({ preventScroll: true }); } catch (e) {}
-      }
-
       try {
         const target = await queueFrameGo(tab.iframe, () => proxy.navigate(tab.iframe, query));
         // A newer navigation started while this one waited for the boot or the
@@ -2739,8 +2590,7 @@
 
     urlForm.addEventListener('submit', e => {
       e.preventDefault();
-      // Typing in the address/search bar is a deliberate top-level start.
-      if (urlInput.value.trim()) navigateActiveTab(urlInput.value, { autoGame: true });
+      if (urlInput.value.trim()) navigateActiveTab(urlInput.value);
     });
 
     document.getElementById('btn-new-tab').addEventListener('click', () => {
@@ -2752,7 +2602,7 @@
     forwardBtn.addEventListener('click', () => goHistory(1));
 
     function reloadTab(tab) {
-      if (!tab || tab.game) return false;
+      if (!tab) return false;
       // A failed navigation leaves the previous document in the frame while
       // the requested target never committed. Reload should retry that target,
       // not just refresh the stale page. A normal SPA route change has no
@@ -2791,13 +2641,13 @@
     window.__nexusProxyFatalReload = function (tabId) {
       let tab = null;
       if (tabId != null) tab = tabs.find(t => t.id === tabId) || null;
-      if (tab && !tab.game && (!tab.isNewTab || tab.failedTarget)) {
+      if (tab && (!tab.isNewTab || tab.failedTarget)) {
         if (tab.id !== activeTabId) switchTab(tab.id);
         reloadTab(tab);
         return;
       }
       const active = getActiveTab();
-      if (active && !active.game && (!active.isNewTab || active.failedTarget)) {
+      if (active && (!active.isNewTab || active.failedTarget)) {
         reloadTab(active);
         return;
       }
@@ -2809,10 +2659,6 @@
     function goHome() {
       const tab = getActiveTab();
       if (!tab) return;
-      if (tab.game) {
-        createTab(true, true);
-        return;
-      }
       tab.isNewTab = true;
       tab.isLoading = false;
       tab.internalLoading = false;
@@ -2834,11 +2680,9 @@
 
     document.getElementById('btn-home').addEventListener('click', goHome);
 
-    gameBtn.addEventListener('click', createGameTab);
-
     bookmarkBtn.addEventListener('click', () => {
       const tab = getActiveTab();
-      if (!tab || tab.isNewTab || tab.game || !tab.url) return;
+      if (!tab || tab.isNewTab || !tab.url) return;
       const list = loadBookmarks();
       const idx = list.findIndex(b => b.url === tab.url);
       if (idx >= 0) {
@@ -2893,6 +2737,38 @@
       wakeEl: homeEl
     });
 
+    // Loading ASCII field. The four-pattern choreography owns this canvas: the
+    // loading spinner is Pattern 1, and the field is shared with testa.html so
+    // the diagnostic player cannot drift. A moving pointer freezes the timeline
+    // and pulls the frozen frame's glyphs into the mouse; two idle seconds
+    // resume. Low-power devices get no device-pixel scaling and a 24fps cap so
+    // a load never waits on glyphs.
+    const loadingAsciiEl = document.getElementById('proxy-loading-ascii');
+    const loadingAsciiLowPower = detectLoadingLowPower();
+    try {
+      initProxyLoadingAscii({
+        canvas: document.getElementById('proxy-loading-ascii-canvas'),
+        container: loadingAsciiEl,
+        lowPower: loadingAsciiLowPower,
+        isHidden: () => !loadingAsciiEl.classList.contains('on') ||
+          !homeEl.classList.contains('hidden')
+      });
+    } catch (err) {
+      console.warn('Loading ASCII unavailable:', err);
+    }
+
+    // The toolbar is never hidden or faded by a load. Fullscreen is the one
+    // state that takes it away; the chrome's own transform transition moves it
+    // and the loader follows the seam so the timer tab stays attached.
+    function syncFullscreenChrome() {
+      document.body.classList.toggle('chrome-fullscreen', !!document.fullscreenElement);
+      // The chrome's height in flow changes with fullscreen; re-seam the timer
+      // now instead of waiting for a transform transition that may be skipped.
+      if (proxyLoader && proxyLoader.syncSeam) proxyLoader.syncSeam();
+    }
+    document.addEventListener('fullscreenchange', syncFullscreenChrome);
+    syncFullscreenChrome();
+
     if (initialUrl) {
       const overlay = document.getElementById('page-fade-overlay');
       if (overlay) {
@@ -2911,9 +2787,7 @@
           hideInitialOverlay();
         }
       }, 50);
-      const initialAutoGame = initialParams.get('flappy') === '1' ||
-        isSearchInput(initialUrl) || isDuckDuckGoRequest(initialUrl);
-      navigateActiveTab(initialUrl, { autoGame: initialAutoGame }).finally(() => {
+      navigateActiveTab(initialUrl).finally(() => {
         clearInterval(checkRedirectTimer);
         hideInitialOverlay();
       });

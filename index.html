@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="style.css?v=134">
 <link rel="preload" href="Assets/GoogleSansFlex.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="home-widgets.css?v=11">
-<link rel="stylesheet" href="app/proxy-chrome.css?v=134">
+<link rel="stylesheet" href="app/proxy-chrome.css?v=137">
     <script src="bgm-manager.js?v=66"></script>
     <script src="nexus-transition.js?v=1"></script>
     <script>
@@ -577,7 +577,7 @@ body.chrome-autohide .online-users-bubble {
 <script src="online-presence.js?v=9" defer></script>
 <script src="home-widgets.js?v=10" defer></script>
 <script type="module">
-    import { initAsciiEffect } from './app/ascii-effect.mjs';
+    import { initAsciiEffect } from './app/ascii-effect.mjs?v=140';
     import { initSearchAutocomplete } from './app/search-autocomplete.mjs?v=134';
 
     const ADBLOCK_KEY = 'tb_nexus_proxy_adblock';
@@ -597,7 +597,7 @@ body.chrome-autohide .online-users-bubble {
         urlIconSrc: 'Assets/World.svg'
     });
 
-    function openProxyInNewTab(query, opts = {}) {
+    function openProxyInNewTab(query) {
         const win = window.open('about:blank', '_blank');
         if (!win) {
             if (window.nexusAlert) window.nexusAlert('Pop-up blocked! Please allow pop-ups to open the proxy.');
@@ -623,10 +623,13 @@ body.chrome-autohide .online-users-bubble {
         iframe.style.width = '100%';
         iframe.style.height = '100%';
         iframe.style.border = 'none';
+        // The proxy page itself must be allowed to enter fullscreen so a
+        // proxied video can use it and the parent can hide its toolbar.
+        iframe.allowFullscreen = true;
         const base = window.location.href.substring(0, window.location.href.lastIndexOf('/') + 1);
         // Version the proxy entry so a device cannot keep an old prox.html
         // that still points at the pre-light-mode chrome stylesheet.
-        iframe.src = `${base}prox.html?v=134${query ? `&url=${encodeURIComponent(query)}` : ''}${opts.autoGame ? '&flappy=1' : ''}`;
+        iframe.src = `${base}prox.html?v=138${query ? `&url=${encodeURIComponent(query)}` : ''}`;
         win.document.body.appendChild(iframe);
 
         // If prox.html's module graph never runs (blocked or stalled before it
@@ -647,7 +650,7 @@ body.chrome-autohide .online-users-bubble {
                 // this fallback is not a second error surface.
                 const css = doc.createElement('link');
                 css.rel = 'stylesheet';
-                css.href = new URL('app/proxy-chrome.css?v=134', window.location.href).href;
+                css.href = new URL('app/proxy-chrome.css?v=137', window.location.href).href;
                 doc.head.appendChild(css);
                 const page = doc.createElement('div');
                 page.className = 'nexus-error-page';
@@ -681,8 +684,7 @@ body.chrome-autohide .online-users-bubble {
         e.preventDefault();
         const q = urlInput.value.trim();
         if (!q) return;
-        // The launcher's search bar is a deliberate Flappy start.
-        openProxyInNewTab(q, { autoGame: true });
+        openProxyInNewTab(q);
         urlInput.value = '';
         if (searchAutocomplete) searchAutocomplete.refresh();
     });

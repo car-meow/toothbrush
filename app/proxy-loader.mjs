@@ -1,21 +1,15 @@
 // Loading overlay for proxied pages.
 //
 // The page behind stays interactive: the overlay root is pointer-events: none.
-// A thin progress line and the elapsed-time
-// rounded tab sit on the seam between the proxy toolbar and the page. The
-// tab shows only the elapsed time until the encouragement note appears, then
-// widens to fit it. When the frame finishes, the bar zooms to 100% while
-// fading, and the timer lingers for five seconds before sliding up behind the
-// HUD. The optional Flappy game is opened only by the caller's autoGame flag,
-// for search-bar, DuckDuckGo and bookmark loads; every other load gets just the
-// bar. It runs at a capped 30fps and uses a cheap backdrop on low-power devices.
-
-import { createAsciiFlappy } from './ascii-flappy.mjs?v=134';
+// A thin progress line and the elapsed-time rounded tab sit on the seam
+// between the proxy toolbar and the page. The tab shows only the elapsed time
+// until the encouragement note appears, then widens to fit it. When the frame
+// finishes, the bar zooms to 100% while fading, and the timer lingers for a
+// few seconds before sliding up behind the HUD. The loader is the single owner
+// of the loading ASCII field's visibility, so no load path can leave that
+// layer over the page.
 
 const NOTE_AFTER_SECONDS = 10;
-// Deliberate starts open the game immediately. A delayed open was skipped by
-// cache-fast bookmark loads, so bookmarks did not match a typed URL.
-const AUTO_GAME_DELAY_MS = 0;
 const TIMER_LINGER_MS = 3000;
 // Safety net if an animation event is missed; normal cleanup is event-driven.
 const FINISH_FALLBACK_MS = 9000;
@@ -61,7 +55,7 @@ const ENCOURAGEMENTS = [
 ];
 
 export function initProxyLoader(root) {
-  const noop = { begin() {}, end() {}, hide() {}, isShowing() { return false; } };
+  const noop = { begin() {}, end() {}, hide() {}, isShowing() { return false; }, syncSeam() {} };
   if (!root) return noop;
 
   const timerHud = root.querySelector('#loader-timer-hud');
@@ -74,8 +68,9 @@ export function initProxyLoader(root) {
   const notePhraseEl = root.querySelector('#loader-note-phrase');
   const progressBar = root.querySelector('#loader-progress');
   const progressFill = root.querySelector('#loader-progress-fill');
-  const gameMount = root.querySelector('#loader-game');
-  if (!timerHud || !shape || !shapePath || !timerEl || !noteEl || !noteLeadEl || !notePhraseEl || !progressBar || !progressFill || !gameMount) {
+  // The ASCII field lives in the page viewport, not inside the loader root.
+  const loadingArt = document.getElementById('proxy-loading-ascii');
+  if (!timerHud || !shape || !shapePath || !timerEl || !noteEl || !noteLeadEl || !notePhraseEl || !progressBar || !progressFill) {
     return noop;
   }
 
@@ -97,10 +92,42 @@ export function initProxyLoader(root) {
   let finishAnimationListener = null;
   let finishFallbackTimer = null;
   let lastPhrase = -1;
-  let game = null;
-  let autoGameUsed = false;
-  let autoGameTimer = null;
-  let gameCloseTimer = null;
+
+  // ---- ASCII field lifecycle ---------------------------------------------
+  // The field is a separate layer in the page viewport. A load fades it in;
+  // a finished load fades it over ART_FADE_MS, then removes .on so the player
+  // stops and releases its canvas. The timer keeps a quick new load from
+  // having its .on stripped by the previous load's exit.
+  const ART_FADE_MS = 200;
+  let artFadeTimer = null;
+
+  function clearArtFade() {
+    if (artFadeTimer) clearTimeout(artFadeTimer);
+    artFadeTimer = null;
+  }
+
+  function showArt() {
+    if (!loadingArt) return;
+    clearArtFade();
+    loadingArt.classList.remove('is-closing');
+    loadingArt.classList.add('on');
+  }
+
+  function resetArt() {
+    if (!loadingArt) return;
+    clearArtFade();
+    loadingArt.classList.remove('on', 'is-closing');
+  }
+
+  function fadeOutArt() {
+    if (!loadingArt || !loadingArt.classList.contains('on')) return;
+    clearArtFade();
+    loadingArt.classList.add('is-closing');
+    artFadeTimer = setTimeout(function () {
+      artFadeTimer = null;
+      loadingArt.classList.remove('on', 'is-closing');
+    }, ART_FADE_MS);
+  }
 
   // ---- geometry ----------------------------------------------------------
   // The timer tab's top edge must sit exactly on the chrome/page seam. The
@@ -249,7 +276,7 @@ export function initProxyLoader(root) {
     if (!shown || leaving) return;
     const now = Date.now();
     // The bar is a slow easing curve; repainting it at 10fps leaves the main
-    // thread free for Flappy and the page load.
+    // thread free for the page load and the ASCII field.
     if (now - lastProgressPaint < 100) {
       progressFrame = requestAnimationFrame(progressTick);
       return;
@@ -343,91 +370,17 @@ export function initProxyLoader(root) {
     finishFallbackTimer = null;
   }
 
-  // ---- optional loading game ---------------------------------------------
-  function detectLowPower() {
-    try {
-      const ua = String(navigator.userAgent || '');
-      const cores = Number(navigator.hardwareConcurrency) || 8;
-      const memory = Number(navigator.deviceMemory) || 8;
-      return /CrOS/i.test(ua) || cores <= 4 || memory <= 4;
-    } catch (e) {
-      return false;
-    }
-  }
-
-  function cancelAutoGame() {
-    if (autoGameTimer) {
-      clearTimeout(autoGameTimer);
-      autoGameTimer = null;
-    }
-  }
-
-  function openGame() {
-    if (!shown || leaving || game) return;
-    gameMount.classList.remove('is-leaving');
-    gameMount.classList.add('on');
-    game = createAsciiFlappy(gameMount, {
-      mode: 'loading',
-      fps: 30,
-      lowPower: detectLowPower(),
-      isActive: () => !!game && shown && !leaving,
-      onOutsidePress: () => closeGame(false),
-      onEscape: () => closeGame(false)
-    });
-    // The stripe sweep is decorative and runs every display frame; pause it
-    // while the game is open so it does not compete with the game loop.
-    if (game) progressBar.classList.add('is-game-open');
-    if (game && game.root && game.root.focus) {
-      try { game.root.focus({ preventScroll: true }); } catch (e) {}
-    }
-  }
-
-  function scheduleAutoGame() {
-    if (autoGameUsed || autoGameTimer || !shown || leaving) return;
-    if (AUTO_GAME_DELAY_MS <= 0) {
-      autoGameUsed = true;
-      openGame();
-      return;
-    }
-    const mySession = session;
-    autoGameTimer = setTimeout(function () {
-      autoGameTimer = null;
-      if (session !== mySession || !shown || leaving || game) return;
-      autoGameUsed = true;
-      openGame();
-    }, AUTO_GAME_DELAY_MS);
-  }
-
-  function closeGame(immediate) {
-    progressBar.classList.remove('is-game-open');
-    const current = game;
-    game = null;
-    if (gameCloseTimer) {
-      clearTimeout(gameCloseTimer);
-      gameCloseTimer = null;
-    }
-    if (immediate) {
-      if (current) current.destroy();
-      gameMount.classList.remove('on', 'is-leaving');
-      return;
-    }
-    if (!current) return;
-    const mySession = session;
-    gameMount.classList.add('is-leaving');
-    gameCloseTimer = setTimeout(function () {
-      gameCloseTimer = null;
-      if (session !== mySession || game) return;
-      current.destroy();
-      gameMount.classList.remove('on', 'is-leaving');
-    }, 340);
-  }
-
   // ---- visibility --------------------------------------------------------
   function show() {
     if (shown || leaving) return;
     shown = true;
     root.classList.add('on');
     root.setAttribute('aria-hidden', 'false');
+    // A load may never hide the toolbar, even when auto-hide is switched on.
+    document.body.classList.add('proxy-loading');
+    // The field sits inside the viewport, below the toolbar; showing it here
+    // is the only place a load turns it on.
+    showArt();
     timerHud.classList.remove('is-finishing', 'is-leaving');
     noteEl.hidden = true;
     noteLeadEl.textContent = '';
@@ -451,12 +404,11 @@ export function initProxyLoader(root) {
   function reset() {
     clearTimers();
     clearFinishListeners();
-    cancelAutoGame();
     shown = false;
-    closeGame(true);
+    document.body.classList.remove('proxy-loading');
+    resetArt();
     leaving = false;
     currentTab = null;
-    autoGameUsed = false;
     root.classList.remove('on');
     root.setAttribute('aria-hidden', 'true');
     timerEl.textContent = '0:00';
@@ -472,7 +424,6 @@ export function initProxyLoader(root) {
     progressBar.style.opacity = '1';
     progressBar.style.visibility = '';
     currentProgress = 0;
-    gameMount.classList.remove('on', 'is-leaving');
     requestAnimationFrame(updateTimerShape);
   }
 
@@ -481,8 +432,7 @@ export function initProxyLoader(root) {
     const at = opts && opts.startedAt ? opts.startedAt : Date.now();
     // A redirect or a tab switch reports the same load again and must keep the
     // running session. An explicit navigation is a new load: restart so the
-    // timer, bar and optional one-shot game are fresh even if the old page is
-    // still spinning in this tab.
+    // timer and bar are fresh even if the old page is still spinning here.
     const restart = !!(opts && opts.restart);
     // A duplicate, non-restart report for a load that already finished must
     // not bring the finished timer tab back, including after its exit has
@@ -494,13 +444,6 @@ export function initProxyLoader(root) {
       // elapsed time jump backwards while the bar keeps moving forward.
       startedAt = Math.min(startedAt, at);
       searchLoad = !!(opts && opts.search);
-      // A follow-up load that did not come from the search bar, DDG, or a
-      // bookmark (a link, history, reload, or tab switch) must not keep the
-      // loading game from the earlier deliberate start.
-      if (!(opts && opts.autoGame)) {
-        cancelAutoGame();
-        closeGame(false);
-      }
       updateClock();
       return;
     }
@@ -514,7 +457,6 @@ export function initProxyLoader(root) {
     // No start delay: the timer, bar, and loading state are useful the moment
     // a frame starts loading, not only after a fast page has finished.
     show();
-    if (opts && opts.autoGame) scheduleAutoGame();
   }
 
   function end(tabId) {
@@ -524,17 +466,19 @@ export function initProxyLoader(root) {
       reset();
       return;
     }
+    // The page is usable now. Fade the field over 0.2s, then its module stops
+    // and frees the canvas; the timer tab lingers below the chrome.
+    document.body.classList.remove('proxy-loading');
+    fadeOutArt();
     const mySession = session;
     clearTimers();
     clearFinishListeners();
-    cancelAutoGame();
     leaving = true;
     finished = true;
     finishedTab = currentTab;
     timerEl.textContent = formatClock(secondsNow());
     // The bar races to 100 and fades; the timer is independent and lingers.
     finishBar(mySession);
-    closeGame(false);
     timerHud.classList.add('is-finishing');
 
     lingerTimer = setTimeout(function () {
@@ -574,6 +518,7 @@ export function initProxyLoader(root) {
     begin,
     end,
     hide,
-    isShowing() { return shown; }
+    isShowing() { return shown; },
+    syncSeam: trackSeam
   };
 }

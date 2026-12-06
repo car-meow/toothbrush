@@ -4,6 +4,21 @@
 // with pointer speed, and returns to the wordmark when the pointer leaves the
 // area.
 
+import {
+  CELL,
+  FONT,
+  MAX_TRAIL,
+  TRAIL_MS_BASE,
+  TRAIL_MS_SPEED,
+  TRAIL_TAPER_START,
+  TRAIL_TAPER_RANGE,
+  EDGE_INTENSITY,
+  ALPHA_MIN,
+  glyphFor,
+  inkBase,
+  alphaFor
+} from './ascii-field.mjs?v=1';
+
 export function initAsciiEffect({
   canvas,
   container,
@@ -19,10 +34,6 @@ export function initAsciiEffect({
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  const CELL = 16;
-  // Long enough for a visible trail at speed, short enough that the ASCII
-  // distance loop stays cheap on a low-end machine.
-  const MAX_TRAIL = 18;
 
   let inArea = false;
   let cursorX = 0;
@@ -254,7 +265,7 @@ export function initAsciiEffect({
     headY += (targetY - headY) * follow;
 
     // Record the smoothed head as the path history the ASCII field samples.
-    const trailMs = 210 + 230 * energy;
+    const trailMs = TRAIL_MS_BASE + TRAIL_MS_SPEED * energy;
     trail.push({ x: headX, y: headY, t: now });
     const cutoff = now - trailMs;
     while (trail.length && trail[0].t < cutoff) trail.shift();
@@ -271,7 +282,7 @@ export function initAsciiEffect({
     const breathe = 1 + 0.09 * Math.sin(t * 1.5);
 
     const isLight = document.documentElement.classList.contains('light-mode');
-    const baseRgb = isLight ? '15, 10, 26' : '236, 236, 242';
+    const baseRgb = inkBase(isLight);
 
     // Oval radii around targetEl
     const ovalRx = (wmW * 0.5 + 110) * breathe;
@@ -287,19 +298,53 @@ export function initAsciiEffect({
     const spinePts = new Array(trailN);
     for (let i = 0; i < trailN; i++) {
       const u = trailN > 1 ? i / (trailN - 1) : 1;
-      spinePts[i] = { x: trail[i].x, y: trail[i].y, r: baseBlobR * (0.58 + 0.42 * u) };
+      spinePts[i] = { x: trail[i].x, y: trail[i].y, r: baseBlobR * (TRAIL_TAPER_START + TRAIL_TAPER_RANGE * u) };
     }
 
-    ctx.font = '900 14px monospace';
+    ctx.font = FONT;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
     const cols = Math.ceil(w / CELL);
     const rows = Math.ceil(h / CELL);
 
-    for (let r = 0; r < rows; r++) {
+    // Only scan the cells that the cursor blob or the visible half of the
+    // oval can actually paint. The oval is a thin ring; its full bounding
+    // box is mostly empty, so pad the smaller radius by the ring aspect to
+    // keep the scan box tight around the visible band. The zone fade list
+    // only ever removes cells, so dropping cells outside this box cannot
+    // change what is drawn.
+    const scanPad = baseBlobR;
+    const ovalPad = ringHalfWidth * Math.max(ovalRx, ovalRy) / Math.max(1, Math.min(ovalRx, ovalRy));
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    // The cursor field is the whole trail, not just the head: at speed the
+    // oldest points sit several blob radii behind the head. Scan all of them
+    // or the visible tail gets clipped by the optimization.
+    for (let i = 0; i < trail.length; i++) {
+      const p = trail[i];
+      if (p.x - scanPad < minX) minX = p.x - scanPad;
+      if (p.x + scanPad > maxX) maxX = p.x + scanPad;
+      if (p.y - scanPad < minY) minY = p.y - scanPad;
+      if (p.y + scanPad > maxY) maxY = p.y + scanPad;
+    }
+    if (!isFinite(minX)) {
+      minX = headX - scanPad; maxX = headX + scanPad;
+      minY = headY - scanPad; maxY = headY + scanPad;
+    }
+    if (ovalBlend > 0.001) {
+      minX = Math.min(minX, wmCx - ovalRx - ovalPad);
+      maxX = Math.max(maxX, wmCx + ovalRx + ovalPad);
+      minY = Math.min(minY, wmCy - ovalRy - ovalPad);
+      maxY = Math.max(maxY, wmCy + ovalRy + ovalPad);
+    }
+    const c0 = Math.max(0, Math.floor(minX / CELL) - 1);
+    const c1 = Math.min(cols - 1, Math.ceil(maxX / CELL) + 1);
+    const r0 = Math.max(0, Math.floor(minY / CELL) - 1);
+    const r1 = Math.min(rows - 1, Math.ceil(maxY / CELL) + 1);
+
+    for (let r = r0; r <= r1; r++) {
       const py = r * CELL + CELL * 0.5;
-      for (let c = 0; c < cols; c++) {
+      for (let c = c0; c <= c1; c++) {
         const px = c * CELL + CELL * 0.5;
 
         // Smooth rounded-edge exclusion & opacity falloff around text blocks and buttons
@@ -332,27 +377,24 @@ export function initAsciiEffect({
         }
         const cursorIntensity = Math.max(0, 1 - minNormDist);
 
-        // 2) Oval-around-target intensity (peaks along ellipse ring)
-        const ex = (px - wmCx) / ovalRx;
-        const ey = (py - wmCy) / ovalRy;
-        const ellDist = Math.abs(Math.hypot(ex, ey) - 1) * Math.min(ovalRx, ovalRy);
-        const ovalIntensity = Math.max(0, 1 - ellDist / ringHalfWidth);
+        // 2) Oval-around-target intensity (peaks along ellipse ring). Once the
+        // cursor has taken over, the oval cannot contribute, so skip its
+        // per-cell hypot entirely. ovalBlend is only ever 0 or 1.
+        let ovalIntensity = 0;
+        if (ovalBlend > 0.001) {
+          const ex = (px - wmCx) / ovalRx;
+          const ey = (py - wmCy) / ovalRy;
+          const ellDist = Math.abs(Math.hypot(ex, ey) - 1) * Math.min(ovalRx, ovalRy);
+          ovalIntensity = Math.max(0, 1 - ellDist / ringHalfWidth);
+        }
 
         const intensity = cursorIntensity * (1 - ovalBlend) + ovalIntensity * ovalBlend;
-        if (intensity <= 0.04) continue;
+        if (intensity <= EDGE_INTENSITY) continue;
 
-        // Map intensity -> thickness character: @ (innermost) -> B -> O -> o
-        // (outermost).
-        let ch;
-        if (intensity > 0.76) ch = '@';
-        else if (intensity > 0.50) ch = 'B';
-        else if (intensity > 0.24) ch = 'O';
-        else ch = 'o';
-
-        // Cap only the very centre; the multiplier stays at 0.95 so the outer
-        // edge keeps exactly the opacity it had before.
-        const alpha = Math.min(0.82, intensity * 0.95 * combinedFade);
-        if (alpha <= 0.02) continue;
+        // Shared home-field type/ink/edge rules.
+        const ch = glyphFor(intensity);
+        const alpha = alphaFor(intensity, combinedFade);
+        if (alpha <= ALPHA_MIN) continue;
 
         ctx.fillStyle = `rgba(${baseRgb}, ${alpha.toFixed(3)})`;
         ctx.fillText(ch, px, py);
