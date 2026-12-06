@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="app/proxy-chrome.css?v=137">
 <link rel="stylesheet" href="app/diag.css?v=136">
 <link rel="stylesheet" href="app/proxy-loader.css?v=135">
-<link rel="stylesheet" href="app/proxy-loading-ascii.css?v=3">
+<link rel="stylesheet" href="app/proxy-loading-ascii.css?v=4">
 <script src="app/proxy-theme.js?v=1"></script>
 <script src="app/probe.js"></script>
 <script src="app/proxy-errors.js?v=134"></script>
@@ -456,8 +456,8 @@
       <div id="bookmark-storage-note" role="status" aria-live="polite" hidden>Bookmarks may not survive an update; this browser blocked part of storage.</div>
     </div>
     <!-- Pointer-following ASCII field for every load. The loader adds .on
-         while a page is loading; it is hidden whenever the home screen is
-         showing its own copy of the effect. -->
+         while a page is loading; it paints over the New Tab screen until the
+         new frame commits, so a load never waits on the home. -->
     <div id="proxy-loading-ascii" aria-hidden="true">
       <canvas id="proxy-loading-ascii-canvas"></canvas>
     </div>
@@ -533,6 +533,15 @@
     // migration does not lose the list.
     const BOOKMARKS_KEY = 'tb_nexus_proxy_bookmarks';
     const LEGACY_BOOKMARKS_KEY = 'nexus-proxy-bookmarks';
+    // One-time marker: the starter list is saved as ordinary bookmarks, so
+    // deleting all of them must not bring the defaults back on the next load.
+    const BOOKMARKS_SEEDED_KEY = 'tb_nexus_proxy_bookmarks_seeded';
+    const DEFAULT_BOOKMARKS = [
+      { url: 'https://www.spotify.com/', title: 'Spotify', icon: '' },
+      { url: 'https://www.reddit.com/', title: 'Reddit', icon: '' },
+      { url: 'https://www.youtube.com/', title: 'YouTube', icon: '' },
+      { url: 'https://www.tiktok.com/', title: 'TikTok', icon: '' }
+    ];
     const storage = window.nexusStorage || window.localStorage;
     let bookmarksCache = null;
 
@@ -626,6 +635,30 @@
       return null;
     }
 
+    function markBookmarksSeeded() {
+      try { storage.setItem(BOOKMARKS_SEEDED_KEY, '1'); } catch (e) {}
+      try {
+        if (window.localStorage && window.localStorage !== storage) window.localStorage.setItem(BOOKMARKS_SEEDED_KEY, '1');
+      } catch (e) {}
+    }
+
+    // A brand-new install starts with a few useful bookmarks. They go through
+    // saveBookmarks like any other entry, so rename and remove act on them
+    // normally. A list that already exists (including one restored from a
+    // Nexus backup) is the user's own and is never touched.
+    function seedDefaultBookmarks() {
+      try {
+        if (storage.getItem(BOOKMARKS_SEEDED_KEY)) return false;
+      } catch (e) {}
+      if (readBookmarksKey(BOOKMARKS_KEY) !== null || readBookmarksKey(LEGACY_BOOKMARKS_KEY) !== null) {
+        markBookmarksSeeded();
+        return false;
+      }
+      saveBookmarks(DEFAULT_BOOKMARKS);
+      markBookmarksSeeded();
+      return true;
+    }
+
     function loadBookmarks() {
       if (bookmarksCache) return bookmarksCache.slice();
       // The new key wins even when it is an empty list: an explicit delete-all
@@ -645,6 +678,9 @@
           return list.slice();
         }
       }
+      // First open of the proxy: seed the starter bookmarks through the normal
+      // save path, then return the normalized list it just cached.
+      if (seedDefaultBookmarks()) return bookmarksCache.slice();
       bookmarksCache = [];
       return [];
     }
@@ -887,7 +923,12 @@
     function recordHistory(tab) {
       if (!tab.url) return;
       if (tab.historyMode === 'none') {
+        // A retry can be the first page a tab ever commits: a failed attempt
+        // left it with no history entry, and 'none' used to record nothing, so
+        // Back stayed disabled for the retried page. Push when there is no
+        // entry to replace.
         if (tab.historyIndex >= 0) tab.history[tab.historyIndex] = tab.url;
+        else pushHistory(tab, tab.url);
       } else {
         pushHistory(tab, tab.url);
       }
@@ -1293,6 +1334,10 @@
           });
         } catch {}
       };
+      // The commit owner attaches these for every finish path. A fast/cached
+      // commit sets awaitingLoad=false, so its later load event returns before
+      // this closure would otherwise run.
+      tab.attachFrameListeners = attachFrameListeners;
 
       iframe.addEventListener('load', () => {
         // Only a load that belongs to a navigation we started may commit. A
@@ -1376,41 +1421,7 @@
           return;
         }
 
-        tab.isLoading = false;
-        tab.internalLoading = false;
-        tab.pendingTarget = '';
-        tab.failedTarget = '';
-        tab.navRetries = 0;
-        tab.blankRetries = 0;
-        if (tab.id === activeTabId) stopNavWatchdog();
-        finishReload(tab);
-        attachFrameListeners();
-        attachFrameActivity(tab, iframe);
-        try {
-          if (loadedUrl) {
-            tab.url = loadedUrl;
-            tab.favicon = faviconForUrl(loadedUrl);
-          }
-          const docTitle = iframe.contentDocument && iframe.contentDocument.title;
-          if (docTitle) tab.title = docTitle;
-          else if (tab.url) tab.title = new URL(tab.url).hostname;
-        } catch {}
-        tab.isNewTab = false;
-        setTabLoadState(tab, 'good');
-        recordHistory(tab);
-        recordTabVisit(tab, tab.url);
-        if (tab.id === activeTabId) {
-          // This is the first point at which the frame really shows the new
-          // document; only now replace the page and the URL-bar text.
-          tab.iframe.classList.remove('preloading');
-          homeEl.classList.add('hidden');
-          tab.iframe.classList.add('active');
-          if (!urlBarUserEdited) setUrlBarValue(tab.url);
-          updateBookmarkIcon();
-          proxyLoader.end(tab.id);
-          startVisibilityGuard(tab, 'load-commit');
-        }
-        renderTabs();
+        commitLoadedFrame(tab, loadedUrl, 'load-commit');
         if (tab.id === activeTabId) scheduleFrameCheck(tab, iframe);
       });
 
@@ -2365,25 +2376,11 @@
           // Covered/hidden counts as a finished load here; the post-load check
           // owns the nonfatal explanation. Only a blank document is fatal.
           if (finding !== 'blank' && !staleDocument) {
-            setTabLoadState(tab, 'good');
-            tab.isLoading = false;
-            tab.internalLoading = false;
-            tab.failedTarget = '';
-            tab.navRetries = 0;
-            tab.blankRetries = 0;
-            finishReload(tab);
-            renderTabs();
+            // A complete page reached through the watchdog missed its load
+            // commit; run the same commit owner so the frame is actually shown
+            // instead of staying under the New Tab screen the load started on.
             hideInitialOverlay();
-            if (tab.id === activeTabId) proxyLoader.end(tab.id);
-            stopNavWatchdog();
-            // A complete page reached through the watchdog still belongs to the
-            // normal active-frame guard. It may have missed its load commit; if
-            // the frame is active, repair it now; otherwise leave it idle.
-            if (tab.id === activeTabId) {
-              tab.iframe.classList.remove('preloading');
-              if (tab.iframe.classList.contains('active')) startVisibilityGuard(tab, 'watchdog-commit');
-              else stopVisibilityGuard();
-            }
+            commitLoadedFrame(tab, frameUrl, 'watchdog-commit');
             return;
           }
         }
@@ -2418,6 +2415,54 @@
     // open relay is still carrying traffic, and treating that as a dropped
     // transport replaced a working relay. Health is checked only after a page
     // actually fails (watchdog/retry), and a single miss is not enough to swap.
+
+    // One owner for everything that happens when a navigation has produced a
+    // real document. The frame load event, a document that was already complete
+    // from cache, and the navigation watchdog can each finish a navigation;
+    // any copy that forgets to reveal the frame leaves the New Tab screen
+    // covering a page that did load.
+    function commitLoadedFrame(tab, loadedUrl, reason) {
+      if (!tab || !tab.iframe) return;
+      tab.isLoading = false;
+      tab.internalLoading = false;
+      tab.awaitingLoad = false;
+      tab.pendingTarget = '';
+      tab.failedTarget = '';
+      tab.navRetries = 0;
+      tab.blankRetries = 0;
+      if (tab.id === activeTabId) stopNavWatchdog();
+      finishReload(tab);
+      // The frame listeners belong to the document, not to the finish path.
+      // Attach them here so a cached commit (which sets awaitingLoad=false) or
+      // a watchdog commit still gets the proxy keybinds and link capture.
+      try { if (typeof tab.attachFrameListeners === 'function') tab.attachFrameListeners(); } catch (e) {}
+      attachFrameActivity(tab, tab.iframe);
+      if (loadedUrl) {
+        tab.url = loadedUrl;
+        tab.favicon = faviconForUrl(loadedUrl);
+      }
+      try {
+        const docTitle = tab.iframe.contentDocument && tab.iframe.contentDocument.title;
+        if (docTitle) tab.title = docTitle;
+        else if (tab.url) tab.title = new URL(tab.url).hostname;
+      } catch (e) {}
+      tab.isNewTab = false;
+      setTabLoadState(tab, 'good');
+      recordHistory(tab);
+      recordTabVisit(tab, tab.url);
+      if (tab.id === activeTabId) {
+        // This is the first point at which the frame really shows the new
+        // document; only now replace the page and the URL-bar text.
+        tab.iframe.classList.remove('preloading');
+        homeEl.classList.add('hidden');
+        tab.iframe.classList.add('active');
+        if (!urlBarUserEdited) setUrlBarValue(tab.url);
+        updateBookmarkIcon();
+        proxyLoader.end(tab.id);
+        startVisibilityGuard(tab, reason || 'load-commit');
+      }
+      renderTabs();
+    }
 
     async function navigateActiveTab(query, opts = {}) {
       let tab = getActiveTab();
@@ -2532,33 +2577,11 @@
             // Only the first commit wins. If the iframe load already handled
             // this navigation, do not append a second history entry here.
             if (decoded && tab.awaitingLoad && sameNavPage(decoded, tab.url)) {
-              tab.isLoading = false;
-              tab.internalLoading = false;
-              tab.awaitingLoad = false;
-              tab.url = decoded;
-              tab.favicon = faviconForUrl(decoded);
-              tab.navRetries = 0;
-              tab.blankRetries = 0;
-              setTabLoadState(tab, 'good');
-              if (tab.id === activeTabId) {
-                tab.iframe.classList.remove('preloading');
-                homeEl.classList.add('hidden');
-                tab.iframe.classList.add('active');
-                if (!urlBarUserEdited) setUrlBarValue(decoded);
-                updateBookmarkIcon();
-              }
-              recordHistory(tab);
-              recordTabVisit(tab, decoded);
-              proxyLoader.end(tab.id);
               // A cached document can complete before the iframe's load event
               // is observed. This commit is the only activation point for that
-              // path, so start the same guard and post-load check here.
-              // A background commit must not stop or replace the active tab's
-              // pending visibility check.
-              if (tab.id === activeTabId) {
-                startVisibilityGuard(tab, 'cached-commit');
-                scheduleFrameCheck(tab, tab.iframe);
-              }
+              // path, so it runs the same commit owner and guard.
+              commitLoadedFrame(tab, decoded, 'cached-commit');
+              if (tab.id === activeTabId) scheduleFrameCheck(tab, tab.iframe);
             }
           }
         } catch {}
@@ -2733,8 +2756,12 @@
       headerEl: chromeEl,
       // The bookmark plates are excluded so the globule stays behind them.
       excludeEls: () => [document.getElementById('nexus-proxy-label'), bookmarksGridEl],
-      isHidden: () => homeEl.classList.contains('hidden'),
-      wakeEl: homeEl
+      // A load started from the home paints the opaque loading field over it.
+      // Stop this loop while those pixels are covered and wake it when the
+      // field hides again, so a failed load resumes the home effect.
+      isHidden: () => homeEl.classList.contains('hidden') ||
+        document.body.classList.contains('proxy-loading'),
+      wakeEl: document.body
     });
 
     // Loading ASCII field. The four-pattern choreography owns this canvas: the
@@ -2750,12 +2777,26 @@
         canvas: document.getElementById('proxy-loading-ascii-canvas'),
         container: loadingAsciiEl,
         lowPower: loadingAsciiLowPower,
-        isHidden: () => !loadingAsciiEl.classList.contains('on') ||
-          !homeEl.classList.contains('hidden')
+        // While a navigation is still in flight from the New Tab screen the
+        // home is kept in the DOM under this field; only the field's own .on
+        // state may pause the player, or the first load from home runs no
+        // animation at all.
+        isHidden: () => !loadingAsciiEl.classList.contains('on')
       });
     } catch (err) {
       console.warn('Loading ASCII unavailable:', err);
     }
+
+    // The loading field is opaque and sits above the New Tab screen. Keep the
+    // home's controls out of the tab order while it covers them, so a keyboard
+    // user cannot focus a bookmark under the load.
+    function syncHomeInert() {
+      try { homeEl.inert = loadingAsciiEl.classList.contains('on'); } catch (e) {}
+    }
+    try {
+      new MutationObserver(syncHomeInert).observe(loadingAsciiEl, { attributes: true, attributeFilter: ['class'] });
+    } catch (e) {}
+    syncHomeInert();
 
     // The toolbar is never hidden or faded by a load. Fullscreen is the one
     // state that takes it away; the chrome's own transform transition moves it

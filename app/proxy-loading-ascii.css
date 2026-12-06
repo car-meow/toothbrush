@@ -39,11 +39,10 @@ html.light-mode {
   opacity: 0;
   pointer-events: none;
 }
-/* The New Tab screen already runs the same effect on its own canvas; never
-   stack a second copy of it over the home screen. */
-#proxy-home:not(.hidden) ~ #proxy-loading-ascii {
-  display: none;
-}
+/* A load started from the New Tab screen keeps the home in the DOM until the
+   new frame commits. The field paints over it (its opaque surface is what
+   hides the not-yet-ready frame), so a load never has to wait on the home.
+   Only its own .on class decides whether it is visible. */
 #proxy-loading-ascii-canvas {
   position: absolute;
   inset: 0;

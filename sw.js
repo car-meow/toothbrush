@@ -1,5 +1,5 @@
 // nexus-version: 4.52.1
-const CACHE_NAME = 'nexus-cache-v152';
+const CACHE_NAME = 'nexus-cache-v153';
 self.__NEXUS_BASE = new URL('./', self.location).pathname;
 
 // Proxy middleware & dual-engine (Scramjet + Ultraviolet) imports
@@ -177,7 +177,7 @@ const ASSETS_TO_CACHE = [
     './media.html',
     './settings.html',
     './prox.html',
-    './prox.html?v=138',
+    './prox.html?v=139',
     './nexus-storage.js?v=1',
     './app/proxy-engine.mjs',
     './app/proxy-engine.mjs?v=134',
@@ -190,7 +190,7 @@ const ASSETS_TO_CACHE = [
     './app/proxy-loading-ascii.mjs',
     './app/proxy-loading-ascii.mjs?v=12',
     './app/proxy-loading-ascii.css',
-    './app/proxy-loading-ascii.css?v=3',
+    './app/proxy-loading-ascii.css?v=4',
     './app/proxy-theme.js',
     './app/proxy-theme.js?v=1',
     './testa.html',
@@ -334,7 +334,7 @@ function fetchWithDeadline(request, ms) {
 
 const PROXY_CORE_ASSETS = [
     './prox.html',
-    './prox.html?v=138',
+    './prox.html?v=139',
     './nexus-storage.js?v=1',
     './app/proxy-engine.mjs',
     './app/proxy-engine.mjs?v=134',
@@ -354,7 +354,7 @@ const PROXY_CORE_ASSETS = [
     './app/proxy-loading-ascii.mjs',
     './app/proxy-loading-ascii.mjs?v=12',
     './app/proxy-loading-ascii.css',
-    './app/proxy-loading-ascii.css?v=3',
+    './app/proxy-loading-ascii.css?v=4',
     './app/proxy-theme.js',
     './app/proxy-theme.js?v=1',
     './testa.html',

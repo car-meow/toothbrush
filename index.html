@@ -629,7 +629,7 @@ body.chrome-autohide .online-users-bubble {
         const base = window.location.href.substring(0, window.location.href.lastIndexOf('/') + 1);
         // Version the proxy entry so a device cannot keep an old prox.html
         // that still points at the pre-light-mode chrome stylesheet.
-        iframe.src = `${base}prox.html?v=138${query ? `&url=${encodeURIComponent(query)}` : ''}`;
+        iframe.src = `${base}prox.html?v=139${query ? `&url=${encodeURIComponent(query)}` : ''}`;
         win.document.body.appendChild(iframe);
 
         // If prox.html's module graph never runs (blocked or stalled before it
