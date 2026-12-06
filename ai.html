@@ -4,7 +4,9 @@
 <head>
     <meta charset="UTF-8">
     <title>New Tab</title>
+    <script src="perf-boot.js?v=1"></script>
     <link rel="stylesheet" href="style.css?v=96">
+<link rel="preload" href="Assets/GoogleSansFlex.woff2" as="font" type="font/woff2" crossorigin>
     <script src="bgm-manager.js?v=65"></script>
     <script src="nexus-transition.js?v=1"></script>
     <script>
@@ -34,11 +36,6 @@
                     if (!e.key || e.key === 'tb_theme') applyTheme();
                 });
                 window.__nexusApplyTheme = applyTheme;
-                if (storage.getItem('tb_performance_mode') === 'true') {
-                    document.documentElement.classList.add('performance-mode');
-                } else if (storage.getItem('tb_performance_mode_lite') === 'true') {
-                    document.documentElement.classList.add('performance-mode-lite');
-                }
             } catch(e) {}
         })();
     </script>
@@ -83,7 +80,7 @@
         .message li { margin-bottom: 4px; }
         
         .user-msg { align-self: flex-end; background: rgba(156, 39, 176, 0.9); color: white; }
-        .ai-msg { align-self: flex-start; background: var(--panel-bg-alt); color: var(--text-color); border: 1px solid var(--border-color); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+        .ai-msg { align-self: flex-start; background: var(--panel-bg-alt); color: var(--text-color); border: 1px solid var(--border-color); -webkit-backdrop-filter: none; backdrop-filter: none; }
         
         /* AI Loading phrases styling */
         #loading-phrase {

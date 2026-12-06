@@ -1,5 +1,5 @@
-// nexus-version: 4.50.7
-const CACHE_NAME = 'nexus-cache-v134';
+// nexus-version: 4.52.1
+const CACHE_NAME = 'nexus-cache-v139';
 self.__NEXUS_BASE = new URL('./', self.location).pathname;
 
 // Proxy middleware & dual-engine (Scramjet + Ultraviolet) imports
@@ -120,6 +120,53 @@ self.addEventListener('message', event => {
     }
 });
 
+// ---------------------------------------------------------------------------
+// App-shell cache policy.
+//
+// Repeat navigations used to go through the network-first handler at the bottom
+// of this file: every sidebar click re-requested the stylesheet, every script
+// and the 3.8 MB font, and how fast that felt depended entirely on how fresh the
+// browser's HTTP cache happened to be. The pages below, plus /Assets/ and the
+// CSS/JS they pull in, are now answered from CacheStorage first and refreshed in
+// the background.
+//
+// Deliberately excluded: prox.html and the whole proxy runtime (handled above),
+// /edu/ and /app/modules/ (their own versioned branch above), and every game
+// folder, which is either huge or served by the proxy.
+const SHELL_PAGES = [
+    'index.html',
+    'help.html',
+    'settings.html',
+    'chat.html',
+    'carmeow.html',
+    'media.html',
+    'ai.html',
+    'vus.html',
+    'game-standby.html',
+    'clSINGLEFILE.html'
+];
+
+function isShellAsset(url) {
+    const base = self.__NEXUS_BASE || '/';
+    const path = url.pathname;
+
+    if (path.startsWith(base + 'Assets/')) return true;
+
+    if (path.startsWith(base + 'app/')) {
+        return /\.(css|js|mjs)$/.test(path);
+    }
+
+    if (!path.startsWith(base)) return false;
+
+    const rel = path.slice(base.length);
+    // Anything in a subfolder (games, singlefile bundles) keeps the old policy.
+    if (rel.includes('/')) return false;
+    if (rel === '') return true;
+    if (SHELL_PAGES.indexOf(rel) !== -1) return true;
+
+    return /\.(css|js|mjs)$/.test(rel);
+}
+
 const ASSETS_TO_CACHE = [
     './',
     './index.html',
@@ -150,27 +197,14 @@ const ASSETS_TO_CACHE = [
     './SpaceflightSimulator/TemplateData/style.css',
     './SpaceflightSimulator/TemplateData/favicon.ico',
     './style.css',
-    './style.css?v=64',
+    './style.css?v=96',
     './style.css?v=134',
-    './style.css?v=134',
-    './style.css?v=134',
-    './style.css?v=134',
-    './style.css?v=68',
-    './style.css?v=69',
-    './style.css?v=70',
     './home-widgets.css?v=11',
-    './home-widgets.js?v=9',
+    './home-widgets.js?v=10',
+    './perf-boot.js?v=1',
     './online-presence.js?v=9',
     './app.js',
-    './app.js?v=68',
-    './app.js?v=74',
-    './app.js?v=75',
-    './app.js?v=76',
-    './app.js?v=77',
-    './app.js?v=78',
-    './app.js?v=79',
-    './app.js?v=80',
-    './app.js?v=134',
+    './app.js?v=135',
     './nexus-backup.js?v=3',
     './bgm-manager.js',
     './game-title-utils.js',
@@ -194,7 +228,6 @@ const ASSETS_TO_CACHE = [
     './Assets/SpaceGrotesk-SemiBold.ttf',
     './Assets/SpaceGrotesk-Bold.ttf',
     './Assets/Phikeqe-Regular.ttf',
-    './Assets/Romes.ttf',
     // Assets SVGs
     './Assets/AI.svg',
     './Assets/Active%20Timer.svg',
@@ -242,7 +275,8 @@ const ASSETS_TO_CACHE = [
     './Assets/yesAdded.png',
     './Assets/tutorial.pdf',
     './Assets/performanceBG.jpg',
-    './Assets/performanceBGlight.jpg'
+    './Assets/performanceBGlight.jpg',
+    './Assets/GoogleSansFlex.woff2'
 ];
 
 // CDN mirror used only when the local copy of a runtime asset is slow or missing.
@@ -646,6 +680,43 @@ self.addEventListener('fetch', event => {
                 status: 504,
                 headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }
             });
+        })());
+        return;
+    }
+
+    // Cache-first for the app shell, with a background refresh so the next
+    // visit picks up a deploy without ever waiting on one.
+    if (url.origin === self.location.origin && isShellAsset(url)) {
+        event.respondWith((async () => {
+            const cache = await caches.open(CACHE_NAME);
+            const cached = await cache.match(event.request).catch(() => null);
+
+            if (cached) {
+                event.waitUntil((async () => {
+                    try {
+                        const fresh = await fetch(event.request);
+                        if (fresh && fresh.status === 200) {
+                            await cache.put(event.request, fresh.clone());
+                        }
+                    } catch (err) {}
+                })());
+                return cached;
+            }
+
+            try {
+                const fresh = await fetch(event.request);
+                if (fresh && fresh.status === 200) {
+                    cache.put(event.request, fresh.clone()).catch(() => {});
+                }
+                return fresh;
+            } catch (err) {
+                const anyCache = await caches.match(event.request).catch(() => null);
+                if (anyCache) return anyCache;
+                return new Response('Offline content not available', {
+                    status: 503,
+                    statusText: 'Service Unavailable'
+                });
+            }
         })());
         return;
     }

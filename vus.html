@@ -24,9 +24,9 @@ header{display:flex;justify-content:space-between;align-items:center;gap:12px;fl
 .vus-message[hidden]{display:none}
 .vm-label{font:500 11px var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:.5px;white-space:nowrap}
 .sticky{position:sticky;top:0;z-index:20;padding-top:8px;background:linear-gradient(var(--bg) 85%,transparent)}
-.search{width:100%;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px 16px;font:15px var(--font);color:var(--fg);outline:none;backdrop-filter:blur(12px);margin-bottom:14px}
+.search{width:100%;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px 16px;font:15px var(--font);color:var(--fg);outline:none;backdrop-filter: none;margin-bottom:14px}
 .search:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(34,197,94,.15)}
-.tabs{display:flex;gap:4px;padding:4px;background:var(--card);border:1px solid var(--border);border-radius:12px;margin-bottom:20px;backdrop-filter:blur(12px);position:relative}
+.tabs{display:flex;gap:4px;padding:4px;background:var(--card);border:1px solid var(--border);border-radius:12px;margin-bottom:20px;backdrop-filter: none;position:relative}
 .tab{flex:1;padding:10px 12px;border-radius:9px;cursor:pointer;font:500 14px var(--font);color:var(--mut);background:transparent;border:none;position:relative;z-index:1;display:flex;align-items:center;justify-content:center;gap:8px}
 .tab:hover{color:var(--fg)}.tab.active{color:#000}
 .ind{position:absolute;top:4px;bottom:4px;background:var(--accent);border-radius:9px;transition:left .35s cubic-bezier(.4,0,.2,1),width .35s cubic-bezier(.4,0,.2,1);z-index:0}
@@ -37,7 +37,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:12px;fl
 @media(max-width:480px){.grid{grid-template-columns:1fr}.tab .cnt{display:none}}
 .home-frame{display:none;width:100%;height:calc(100vh - 300px);min-height:300px;border:none}
 .home-frame.on{display:block}
-.card{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:20px 18px;cursor:pointer;backdrop-filter:blur(12px);transition:border-color .25s,background .25s,transform .25s;position:relative;opacity:0;animation:cardIn .4s ease forwards}
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:20px 18px;cursor:pointer;backdrop-filter: none;transition:border-color .25s,background .25s,transform .25s;position:relative;opacity:0;animation:cardIn .4s ease forwards}
 .card:hover{border-color:var(--bh);background:var(--hover);transform:translateY(-3px)}
 @keyframes cardIn{to{opacity:1}}
 .ci{width:36px;height:36px;border-radius:9px;display:flex;align-items:center;justify-content:center;margin-bottom:14px;font-size:16px;font-weight:700;background:rgba(34,197,94,.12);color:#4ade80}
@@ -59,7 +59,7 @@ body.compact .ci{width:30px;height:30px;margin-bottom:8px;font-size:14px}
 .empty b{display:block;font-size:15px;color:var(--mut);margin-bottom:6px}
 footer{margin-top:32px;padding-top:20px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--dim)}
 footer a{color:var(--accent);text-decoration:none;font-weight:500;padding:8px 16px;border-radius:8px;background:var(--soft);border:1px solid rgba(34,197,94,.15)}
-.ov{position:fixed;inset:0;background:rgba(0,0,0,.6);backdrop-filter:blur(6px);z-index:150;display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity .3s;padding:20px}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.6);backdrop-filter: none;z-index:150;display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity .3s;padding:20px}
 .ov.open{opacity:1;pointer-events:auto}
 .modal{background:var(--el);border:1px solid var(--border);border-radius:16px;width:100%;max-width:640px;max-height:80vh;overflow:hidden;display:flex;flex-direction:column}
 .mh{display:flex;justify-content:space-between;align-items:center;padding:20px 24px;border-bottom:1px solid var(--border)}

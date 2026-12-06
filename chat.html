@@ -4,7 +4,9 @@
 <head>
     <meta charset="UTF-8">
     <title>Nexus Chat</title>
+    <script src="perf-boot.js?v=1"></script>
     <link rel="stylesheet" href="style.css?v=96">
+<link rel="preload" href="Assets/GoogleSansFlex.woff2" as="font" type="font/woff2" crossorigin>
     <script src="bgm-manager.js?v=66"></script>
     <script src="nexus-transition.js?v=1"></script>
     <script>
@@ -34,11 +36,6 @@
                     if (!e.key || e.key === 'tb_theme') applyTheme();
                 });
                 window.__nexusApplyTheme = applyTheme;
-                if (storage.getItem('tb_performance_mode') === 'true') {
-                    document.documentElement.classList.add('performance-mode');
-                } else if (storage.getItem('tb_performance_mode_lite') === 'true') {
-                    document.documentElement.classList.add('performance-mode-lite');
-                }
             } catch(e) {}
         })();
     </script>
@@ -1547,23 +1544,12 @@
             const active = !!document.querySelector('.chat-msg.nexus-rainbow-outline, .user-pill.nexus-rainbow-pill');
             htmlRoot.classList.toggle('nexus-rainbow-active', active);
             const isHome = document.body.classList.contains('home-screen');
-            const performanceMode = htmlRoot.classList.contains('performance-mode') || htmlRoot.classList.contains('performance-mode-lite');
+            const performanceMode = htmlRoot.classList.contains('performance-mode');
             htmlRoot.classList.toggle('nexus-rainbow-static', active && (isHome || performanceMode));
         }
 
-        function syncPerformanceModeClasses() {
-            const storage = window.nexusStorage || window.localStorage;
-            const htmlRoot = document.documentElement;
-            htmlRoot.classList.toggle('performance-mode', storage.getItem('tb_performance_mode') === 'true');
-            htmlRoot.classList.toggle('performance-mode-lite', storage.getItem('tb_performance_mode_lite') === 'true');
-            syncRainbowClasses();
-        }
-
-        window.addEventListener('storage', event => {
-            if (event.key === 'tb_performance_mode' || event.key === 'tb_performance_mode_lite') syncPerformanceModeClasses();
-        });
         document.addEventListener('visibilitychange', () => {
-            if (!document.hidden) syncPerformanceModeClasses();
+            if (!document.hidden) syncRainbowClasses();
         });
         window.addEventListener('nexus-legolooper-rainbow-change', async () => {
             const profile = NexusProfile.get();
@@ -2533,6 +2519,7 @@
         // ═══════════════════════════════════════════════════
         const SUPABASE_URL = 'https://lprpobjgkohwuzvbkmdh.supabase.co';
         const SUPABASE_KEY = 'sb_publishable_nIWAou1a4B73EVVu3PqQcg_ZCcf3zCF';
+        let globalGroupChannel = null;
         let sbClient = null;
         try {
             if (window.supabase && window.supabase.createClient) {
@@ -2585,7 +2572,6 @@
             removeEnrolledGroup(code);
             if (!deletingGroupCodes.has(String(code))) nexusAlert(`"${enrolled.name || code}" was deleted by its Creator.`);
         }
-        let globalGroupChannel = null;
         function initGlobalGroupSubscriptions() {
             if (!sbClient || globalGroupChannel) return;
             try {

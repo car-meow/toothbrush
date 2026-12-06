@@ -12,7 +12,6 @@
         { id: 'time', title: 'Time', description: 'Shows your current local time.', columns: 3, rows: 1 },
         { id: 'date', title: 'Date', description: 'Shows today’s date in your local format.', columns: 3, rows: 1 },
         { id: 'version', title: 'Version', description: 'Shows the current Nexus version and opens its update notes.', columns: 2, rows: 1 },
-        { id: 'performance', title: 'Performance Mode', description: 'Turns Performance Mode on or off.', columns: 4, rows: 1 },
         { id: 'theme', title: 'Theme', description: 'Switches between Light mode and Dark mode.', columns: 2, rows: 1 }
     ];
     const widgetById = new Map(WIDGETS.map(widget => [widget.id, widget]));
@@ -360,16 +359,6 @@
             content.set(widget.id, bubble);
             return bubble;
         }
-        if (widget.id === 'performance') {
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'home-widget-native-pill home-widget-performance-pill';
-            button.innerHTML = '<span>Performance Mode</span><span class="home-widget-switch" aria-hidden="true"><span class="home-widget-switch-thumb"></span></span>';
-            button.addEventListener('click', () => setPerformanceMode(!performanceModeEnabled()));
-            updatePerformanceWidget(button);
-            content.set(widget.id, button);
-            return button;
-        }
         if (widget.id === 'theme') {
             const button = document.createElement('button');
             button.type = 'button';
@@ -381,16 +370,6 @@
             return button;
         }
         return null;
-    }
-
-    function performanceModeEnabled() {
-        return readStorage('tb_performance_mode') === 'true' || readStorage('tb_performance_mode_lite') === 'true';
-    }
-
-    function updatePerformanceWidget(button) {
-        const enabled = performanceModeEnabled();
-        button.setAttribute('aria-pressed', String(enabled));
-        button.setAttribute('aria-label', `Performance Mode ${enabled ? 'on' : 'off'}`);
     }
 
     function updateThemeWidget(button) {
@@ -407,49 +386,9 @@
         button.setAttribute('aria-label', `Switch to ${light ? 'dark' : 'light'} mode`);
     }
 
-    function syncHomeBackground() {
-        const performanceEnabled = performanceModeEnabled();
-        let video = document.getElementById('home-bg-video');
-        if (performanceEnabled && video) {
-            video.pause();
-            video.remove();
-        } else if (!performanceEnabled && !video) {
-            video = document.createElement('video');
-            video.id = 'home-bg-video';
-            video.className = 'home-bg-video';
-            video.autoplay = true;
-            video.muted = true;
-            video.loop = true;
-            video.playsInline = true;
-            video.preload = 'none';
-            video.setAttribute('aria-hidden', 'true');
-            document.body.prepend(video);
-            video.src = document.documentElement.classList.contains('light-mode') ? 'Assets/loopBGlight.mp4' : 'Assets/loopBG.mp4';
-            if (!document.hidden) video.play().catch(() => {});
-        }
-    }
-
-    function setPerformanceMode(enabled) {
-        try {
-            storage.setItem('tb_performance_mode', 'false');
-            storage.setItem('tb_performance_mode_lite', String(enabled));
-        } catch (_) {}
-        document.documentElement.classList.remove('performance-mode');
-        document.documentElement.classList.toggle('performance-mode-lite', enabled);
-        syncHomeBackground();
-        const button = content.get('performance');
-        if (button) updatePerformanceWidget(button);
-        window.dispatchEvent(new CustomEvent('nexus-performance-mode-change', { detail: { enabled } }));
-    }
-
     function applyTheme(theme) {
         try { storage.setItem('tb_theme', theme); } catch (_) {}
         document.documentElement.classList.toggle('light-mode', theme === 'light');
-        const video = document.getElementById('home-bg-video');
-        if (video && !performanceModeEnabled()) {
-            video.src = theme === 'light' ? 'Assets/loopBGlight.mp4' : 'Assets/loopBG.mp4';
-            if (!document.hidden) video.play().catch(() => {});
-        }
         const button = content.get('theme');
         if (button) updateThemeWidget(button);
         window.dispatchEvent(new CustomEvent('nexus-theme-change', { detail: { theme } }));
@@ -834,9 +773,8 @@
         if (state) sanitizePositions();
     }, { passive: true });
     // A browser colour-scheme change re-themes the page from the head script;
-    // keep the homescreen background and the theme widget in step with it.
+    // keep the theme widget in step with it.
     window.addEventListener('nexus:themechange', () => {
-        syncHomeBackground();
         const theme = content.get('theme');
         if (theme) updateThemeWidget(theme);
     });
@@ -848,16 +786,8 @@
         if (event.key === 'tb_theme') {
             if (window.__nexusApplyTheme) window.__nexusApplyTheme();
             else document.documentElement.classList.toggle('light-mode', readStorage('tb_theme') === 'light');
-            syncHomeBackground();
             const theme = content.get('theme');
             if (theme) updateThemeWidget(theme);
-        }
-        if (event.key === 'tb_performance_mode' || event.key === 'tb_performance_mode_lite') {
-            document.documentElement.classList.toggle('performance-mode-lite', readStorage('tb_performance_mode_lite') === 'true');
-            document.documentElement.classList.toggle('performance-mode', readStorage('tb_performance_mode') === 'true');
-            syncHomeBackground();
-            const performance = content.get('performance');
-            if (performance) updatePerformanceWidget(performance);
         }
     });
 
@@ -869,8 +799,6 @@
         const themeObserver = new MutationObserver(() => {
             const theme = content.get('theme');
             if (theme) updateThemeWidget(theme);
-            const performance = content.get('performance');
-            if (performance) updatePerformanceWidget(performance);
         });
         themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
         sanitizePositions();

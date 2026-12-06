@@ -94,11 +94,11 @@
 
 /* All homescreen widgets match .material-nav-btn frosted glass across Windows & ChromeOS */
 body.home-screen .online-users-bubble,
-.home-widget #nexus-local-time,
-.home-widget #nexus-local-date,
-.home-widget .online-users-bubble,
-.home-widget .nexus-version-tag,
-.home-widget .home-widget-native-pill {
+body.home-screen .home-widget #nexus-local-time,
+body.home-screen .home-widget #nexus-local-date,
+body.home-screen .home-widget .online-users-bubble,
+body.home-screen .home-widget .nexus-version-tag,
+body.home-screen .home-widget .home-widget-native-pill {
     position: relative !important;
     isolation: isolate;
     border: 2.5px solid var(--accent-btn-border, rgba(255, 255, 255, 0.92)) !important;
@@ -128,8 +128,8 @@ body.home-screen .online-users-bubble::before,
     inset: 0;
     border-radius: inherit;
     background: var(--accent-btn-bg, rgba(255, 255, 255, 0.08));
-    -webkit-backdrop-filter: blur(10px);
-    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
     transform: translateZ(0);
     pointer-events: none;
     transition: background 0.2s ease;
@@ -148,10 +148,10 @@ body.home-screen .online-users-bubble > *,
     z-index: 2;
 }
 
-.home-widget .nexus-version-tag:hover,
-.home-widget .nexus-version-tag:focus-visible,
-.home-widget .home-widget-native-pill:hover,
-.home-widget .home-widget-native-pill:focus-visible {
+body.home-screen .home-widget .nexus-version-tag:hover,
+body.home-screen .home-widget .nexus-version-tag:focus-visible,
+body.home-screen .home-widget .home-widget-native-pill:hover,
+body.home-screen .home-widget .home-widget-native-pill:focus-visible {
     border-color: var(--accent-btn-border-hover, #ffffff) !important;
     background: transparent !important;
     box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3) !important;
@@ -193,8 +193,8 @@ body.home-screen .home-widget .nexus-version-container {
     line-height: 1;
     white-space: nowrap;
     box-shadow: 0 4px 18px rgba(0, 0, 0, .18);
-    -webkit-backdrop-filter: blur(10px);
-    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
     -webkit-appearance: none;
     appearance: none;
     cursor: pointer;
@@ -316,8 +316,8 @@ html.light-mode .home-widget-hold-ring {
     background: rgba(18, 18, 24, .72);
     color: #fff;
     box-shadow: 0 6px 22px rgba(0, 0, 0, .2);
-    -webkit-backdrop-filter: blur(12px);
-    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
     font: 600 13px/1.2 var(--app-font, sans-serif);
     transform: translateX(-50%);
     pointer-events: auto;
@@ -356,8 +356,8 @@ html.light-mode .home-widget-manager-close:hover { background: rgba(20, 20, 24, 
     place-items: center;
     padding: calc(var(--widget-grid-top, 16px) + 8px) 16px 16px;
     background: rgba(0, 0, 0, .24);
-    -webkit-backdrop-filter: blur(7px);
-    backdrop-filter: blur(7px);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
     pointer-events: auto;
 }
 
@@ -374,8 +374,8 @@ html.light-mode .home-widget-manager-close:hover { background: rgba(20, 20, 24, 
     background: rgba(25, 25, 31, .82);
     color: #fff;
     box-shadow: 0 18px 54px rgba(0, 0, 0, .34);
-    -webkit-backdrop-filter: blur(20px);
-    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
 }
 
 html.light-mode .home-widget-manager-panel { background: rgba(248, 248, 251, .87); color: #171717; border-color: rgba(40, 38, 44, .17); }
@@ -532,4 +532,32 @@ html.light-mode #home-widget-manager .home-widget-delete:focus-visible {
     .home-widget-switch-thumb,
     .home-widget-manager-item,
     .home-widget-hold-ring { transition-duration: .01ms; }
+}
+
+/* Blur removed in this file too; same tokens, defined in style.css.
+   Every home-screen widget pill paints the theme's solid pill colour on its
+   ::before layer. Version and Theme are <button>s and are listed with their own
+   pseudo-element selectors so they get this surface instead of the page-wide
+   button tint; the global button rule in style.css excludes them for the same
+   reason, which keeps their element layer transparent like Time, Date and
+   Active Users. */
+body.home-screen .online-users-bubble::before,
+body.home-screen .home-widget #nexus-local-time::before,
+body.home-screen .home-widget #nexus-local-date::before,
+body.home-screen .home-widget .nexus-version-tag::before,
+body.home-screen .home-widget .home-widget-native-pill::before,
+body.home-screen .home-widget-toolbar,
+body.home-screen .home-widget-manager,
+body.home-screen .home-widget-manager-panel {
+    background-color: var(--glass-pill, rgba(24, 20, 36, 0.90)) !important;
+}
+
+html.light-mode body.home-screen .online-users-bubble::before,
+html.light-mode body.home-screen .home-widget #nexus-local-time::before,
+html.light-mode body.home-screen .home-widget #nexus-local-date::before,
+html.light-mode body.home-screen .home-widget .nexus-version-tag::before,
+html.light-mode body.home-screen .home-widget .home-widget-native-pill::before,
+html.light-mode body.home-screen .home-widget-toolbar,
+html.light-mode body.home-screen .home-widget-manager-panel {
+    background-color: var(--glass-pill, rgba(255, 255, 255, 0.92)) !important;
 }

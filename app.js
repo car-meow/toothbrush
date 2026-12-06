@@ -4504,12 +4504,6 @@ async function loadGame(game, forceInternal = false, options = {}) {
         detail: { active: game.id !== 'ugs-stash' }
     }));
 
-    // Stop background tasks and pause video to free CPU/GPU for Chromebooks
-    try {
-        const bgVid = document.querySelector('.home-bg-video') || document.getElementById('bg-video');
-        if (bgVid && !bgVid.paused) bgVid.pause();
-    } catch (e) {}
-
     const cloakBtn = document.getElementById('cloak-btn');
     if (cloakBtn) {
         cloakBtn.style.display = 'none';

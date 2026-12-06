@@ -4,7 +4,8 @@
 
 <head>
     <title>Nexus Files</title>
-    <link rel="stylesheet" href="style.css?v=96">
+    <script src="perf-boot.js?v=1"></script>
+    <link rel="stylesheet" href="style.css?v=96"><link rel="preload" href="Assets/GoogleSansFlex.woff2" as="font" type="font/woff2" crossorigin>
     <script>
         (function() {
             // An explicit Dark/Light choice wins; otherwise follow the
@@ -30,8 +31,6 @@
             const font = localStorage.getItem('tb_font_choice');
             if (font === 'space-grotesk') document.documentElement.setAttribute('data-font', 'space-grotesk');
             else if (font === 'phikeqe') document.documentElement.setAttribute('data-font', 'phikeqe');
-            if (localStorage.getItem('tb_performance_mode') === 'true') document.documentElement.classList.add('performance-mode');
-            else if (localStorage.getItem('tb_performance_mode_lite') === 'true') document.documentElement.classList.add('performance-mode-lite');
             if (localStorage.getItem('tb_dev_mode') === 'true') document.documentElement.classList.add('dev-mode');
         })();
     </script>
@@ -1404,6 +1403,16 @@
         }
 
         async function addBookmarkToSidebar(originalValue, e) {
+            // Adding to the sidebar is a parent-only action: this page is meant to
+            // run as an iframe inside Nexus Games. Opened on its own, the deep
+            // guards used to throw and land in a catch telling the user to "try
+            // again", which can never succeed. Say what is actually true instead,
+            // once, before any work happens.
+            if (!window.parent || window.parent === window || typeof window.parent.addStashGameToSidebar !== 'function') {
+                notifyUser('Open Game Stash from Nexus Games to add games to your sidebar.');
+                return;
+            }
+
             const sourceFile = normalizeBookmarkFileName(originalValue);
             const sourceKey = buildBookmarkSourceKey(sourceFile);
             const bookmarkId = buildBookmarkIdFromSourceKey(sourceKey);
@@ -1490,7 +1499,7 @@
                     await refreshBookmarkAvailability();
                 } catch (error) {
                     console.error('Failed to save bookmarked game:', error);
-                    nexusAlert('Could not add this game. Please try again.');
+                    notifyUser('Could not add this game. Please try again.');
                 } finally {
                     if (window.parent && typeof window.parent.hideAddingState === 'function') {
                         window.parent.hideAddingState(sourceKey);
@@ -1526,7 +1535,7 @@
                     await refreshBookmarkAvailability();
                 } catch (error) {
                     console.error('Failed to save bookmarked game:', error);
-                    nexusAlert('Could not add this game. Please try again.');
+                    notifyUser('Could not add this game. Please try again.');
                 } finally {
                     if (window.parent && typeof window.parent.hideAddingState === 'function') {
                         window.parent.hideAddingState(sourceKey);
@@ -1566,7 +1575,7 @@
                         await refreshBookmarkAvailability();
                     } catch (error) {
                         console.error('Failed to save bookmarked game:', error);
-                        nexusAlert('Could not add this game. Please try again.');
+                        notifyUser('Could not add this game. Please try again.');
                     } finally {
                         if (window.parent && typeof window.parent.hideAddingState === 'function') {
                             window.parent.hideAddingState(sourceKey);
@@ -1577,7 +1586,7 @@
                     if (window.parent && typeof window.parent.hideAddingState === 'function') {
                         window.parent.hideAddingState(sourceKey);
                     }
-                    nexusAlert('Could not prepare this game for the sidebar.');
+                    notifyUser('Could not prepare this game for the sidebar.');
                 };
                 reader.readAsDataURL(blob);
             } catch (err) {
@@ -1585,7 +1594,7 @@
                 if (window.parent && typeof window.parent.hideAddingState === 'function') {
                     window.parent.hideAddingState(sourceKey);
                 }
-                nexusAlert("Error fetching game for bookmarking. Please ensure you are connected to the internet.");
+                notifyUser("Error fetching game for bookmarking. Please ensure you are connected to the internet.");
             }
         }
 
@@ -1856,6 +1865,22 @@
             });
         });
     </script>
+<script>
+    /* bgm-manager.js defines nexusAlert, but this page never loads it, so the
+       bookmark failure paths threw a ReferenceError and showed the user nothing.
+       Reuse the app's own dialog when embedded, fall back to a native alert when
+       the archive is opened on its own. */
+    function notifyUser(message) {
+        try {
+            if (window.parent && window.parent !== window && typeof window.parent.nexusAlert === 'function') {
+                window.parent.nexusAlert(message);
+                return;
+            }
+            if (typeof window.nexusAlert === 'function') { window.nexusAlert(message); return; }
+        } catch (e) {}
+        window.alert(message);
+    }
+</script>
 </body>
 
 </html>

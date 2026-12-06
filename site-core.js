@@ -91,27 +91,6 @@
     ];
     window.NEXUS_SPLASHES = splashes;
 
-    function getHomeVideo() {
-        return document.querySelector('.home-bg-video') || document.getElementById('bg-video');
-    }
-
-    function pauseHomeVideo() {
-        const video = getHomeVideo();
-        if (video) {
-            try { video.pause(); } catch (e) {}
-        }
-    }
-
-    function resumeHomeVideo() {
-        const video = getHomeVideo();
-        if (video && !document.hidden && document.body.classList.contains('home-screen') && !document.fullscreenElement) {
-            video.play().catch(() => {});
-        }
-    }
-
-    window.nexusPauseHomeVideo = pauseHomeVideo;
-    window.nexusResumeHomeVideo = resumeHomeVideo;
-
     function cycleSplash() {
         const splashEl = document.getElementById('splash-text');
         if (!splashEl) return;
@@ -124,7 +103,6 @@
     }
 
     function navigateWithFade(url) {
-        pauseHomeVideo();
         if (typeof window.nexusNavigateWithFade === 'function') window.nexusNavigateWithFade(url);
         else location.href = url;
     }
@@ -133,15 +111,6 @@
     window.navigateWithFade = navigateWithFade;
 
     document.addEventListener('DOMContentLoaded', () => {
-        document.addEventListener('visibilitychange', () => {
-            if (document.hidden) pauseHomeVideo();
-            else resumeHomeVideo();
-        }, { passive: true });
-        document.addEventListener('fullscreenchange', () => {
-            if (document.fullscreenElement) pauseHomeVideo();
-            else resumeHomeVideo();
-        }, { passive: true });
-
         // Splash Cycling
         const logo = document.getElementById('nexus-logo');
         if (logo) {

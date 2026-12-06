@@ -1,11 +1,13 @@
-<!-- nexus-version: 4.50.7 -->
+<!-- nexus-version: 4.52.1 -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="color-scheme" content="light dark">
 <title>New Tab</title>
+<script src="perf-boot.js?v=1"></script>
 <link rel="stylesheet" href="style.css?v=134">
+<link rel="preload" href="Assets/GoogleSansFlex.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="home-widgets.css?v=11">
 <link rel="stylesheet" href="app/proxy-chrome.css?v=134">
     <script src="bgm-manager.js?v=66"></script>
@@ -42,11 +44,6 @@
                 window.__nexusApplyTheme = applyTheme;
                 if (document.documentElement.classList.contains('light-mode')) {
                     document.write('<style>body { background-color: #bbbbbb; }</style>');
-                }
-                if (storage.getItem('tb_performance_mode') === 'true') {
-                    document.documentElement.classList.add('performance-mode');
-                } else if (storage.getItem('tb_performance_mode_lite') === 'true') {
-                    document.documentElement.classList.add('performance-mode-lite');
                 }
             } catch(e) {}
         })();
@@ -126,8 +123,8 @@ body {
     font-weight: 700;
     line-height: 1;
     white-space: nowrap;
-    -webkit-backdrop-filter: blur(10px);
-    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
     box-shadow: 0 4px 18px rgba(0,0,0,0.18);
     pointer-events: none;
 }
@@ -156,17 +153,6 @@ body.chrome-autohide .online-users-bubble {
     transform: translateZ(0);
 }
 </style>
-
-<script>
-    (function() {
-        const localStorage = window.nexusStorage || window.localStorage;
-        if (localStorage.getItem('tb_performance_mode') === 'true') {
-            document.documentElement.classList.add('performance-mode');
-        } else if (localStorage.getItem('tb_performance_mode_lite') === 'true') {
-            document.documentElement.classList.add('performance-mode-lite');
-        }
-    })();
-</script>
 </head>
 <body class="home-screen">
 <div id="proxy-chrome" role="banner">
@@ -191,50 +177,7 @@ body.chrome-autohide .online-users-bubble {
 <div id="page-fade-overlay" class="is-loading"><div class="nexus-transition-content"><span class="nexus-transition-label">loading Home...</span></div></div>
 <div class="online-users-bubble" role="status" aria-live="polite" aria-label="Active Nexus users"><span id="online-users-count">—</span>&nbsp;online</div>
 
-<video class="home-bg-video" id="home-bg-video" autoplay muted loop playsinline preload="none" aria-hidden="true"></video>
-<script>
-    (function() {
-        const localStorage = window.nexusStorage || window.localStorage;
-        const isPerf = localStorage.getItem('tb_performance_mode') === 'true' ||
-                       localStorage.getItem('tb_performance_mode_lite') === 'true' ||
-                       document.documentElement.classList.contains('performance-mode-lite') ||
-                       document.documentElement.classList.contains('performance-mode');
-        const video = document.getElementById('home-bg-video');
-        if (isPerf) {
-            if (video && video.parentNode) video.parentNode.removeChild(video);
-            return;
-        }
-        if (video) {
-            const vidSrc = document.documentElement.classList.contains('light-mode')
-                ? 'Assets/loopBGlight.mp4'
-                : 'Assets/loopBG.mp4';
-            video.src = vidSrc;
-            video.play().catch(() => {});
-        }
-    })();
-    // Follow a live browser-theme change with the matching background loop.
-    window.addEventListener('nexus:themechange', e => {
-        const vid = document.getElementById('home-bg-video');
-        if (!vid) return;
-        const next = e.detail.theme === 'light' ? 'Assets/loopBGlight.mp4' : 'Assets/loopBG.mp4';
-        if (!vid.src.endsWith(next)) {
-            vid.src = next;
-            if (!document.hidden) vid.play().catch(() => {});
-        }
-    });
-</script>
-<script>
-    // Stop decoding and release video playback buffers while the tab is hidden
-    document.addEventListener('visibilitychange', () => {
-        const video = document.querySelector('.home-bg-video');
-        if (!video) return;
-        if (document.hidden) {
-            video.pause();
-        } else {
-            video.play().catch(() => {});
-        }
-    }, { passive: true });
-</script>
+
 
 <!-- ========== CENTER: Title + Navigation ========== -->
 <div class="home-container" id="menu-items-wrapper">
@@ -270,7 +213,7 @@ body.chrome-autohide .online-users-bubble {
 
 <div class="nexus-version-container" style="pointer-events: auto !important;">
     <button id="nexus-updates-button" class="nexus-version-tag nexus-updates-button" type="button" aria-label="Nexus Updates" aria-haspopup="dialog" aria-controls="nexus-updates-overlay" aria-expanded="false">
-        <span class="nexus-version-label">v4.50.7</span>
+        <span class="nexus-version-label">v4.52.1</span>
         <b id="nexus-updates-badge" class="nexus-updates-badge" aria-hidden="true" hidden></b>
     </button>
 </div>
@@ -298,6 +241,13 @@ body.chrome-autohide .online-users-bubble {
         </header>
         <div class="nexus-updates-panels">
             <section id="nexus-updates-panel-games" class="nexus-updates-panel" role="tabpanel" aria-labelledby="nexus-updates-tab-games" data-update-panel="games" hidden>
+                <div class="nexus-update-release">
+                    <div class="nexus-update-version"><span>v4.52.1</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
+                    <ul class="nexus-update-list">
+                        <li class="nexus-update-entry" data-update-notification="v4.52.1-games-lighter-pages"><div class="nexus-update-entry-heading"><h3>Lighter game pages</h3><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span></div><p>Everything is like 10 times faster now because I optimized SO much stuff that was just redundant and/or dead</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.52.1-games-stash-add-message"><div class="nexus-update-entry-heading"><h3>Stash fixes</h3><span class="nexus-update-category-label is-bugfix">BUGFIX</span></div><p>Stash used to just fail sometimes and/or be laggy when adding games. Should be way quicker now</p></li>
+                    </ul>
+                </div>
                 <div class="nexus-update-release">
                     <div class="nexus-update-version"><span>v4.50.6</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
                     <ul class="nexus-update-list">
@@ -410,6 +360,12 @@ body.chrome-autohide .online-users-bubble {
             <section id="nexus-updates-panel-ai" class="nexus-updates-panel nexus-updates-empty" role="tabpanel" aria-labelledby="nexus-updates-tab-ai" data-update-panel="ai" hidden>No updates in this section yet.</section>
             <section id="nexus-updates-panel-proxy" class="nexus-updates-panel" role="tabpanel" aria-labelledby="nexus-updates-tab-proxy" data-update-panel="proxy" hidden>
                 <div class="nexus-update-release">
+                    <div class="nexus-update-version"><span>v4.52.1</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
+                    <ul class="nexus-update-list">
+                        <li class="nexus-update-entry" data-update-notification="v4.52.1-proxy-solid-panels"><div class="nexus-update-entry-heading"><h3>Solid panels instead of frosted glass</h3><span class="nexus-update-category-label is-style">STYLE</span><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span></div><p>The proxy bar and New Tab panels no longer blur the page behind them. Solid theme colours cost less to draw while a page loads and keep text readable over anything.</p></li>
+                    </ul>
+                </div>
+                <div class="nexus-update-release">
                     <div class="nexus-update-version"><span>v4.50.7</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
                     <ul class="nexus-update-list">
                         <li class="nexus-update-entry" data-update-notification="v4.50.7-proxy-stall-recovery"><div class="nexus-update-entry-heading"><h3>Blank pages and stalls recover</h3><span class="nexus-update-category-label is-bugfix">BUGFIX</span><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span></div><p>Blank, white or stalled proxy pages now show an honest error and retry instead of staying stuck. Searches, clicked links and tab switches recover after 20 seconds with a fresh frame and relay, and service-worker updates no longer reload the page twice.</p></li>
@@ -478,13 +434,13 @@ body.chrome-autohide .online-users-bubble {
                 <div class="nexus-update-release">
                     <div class="nexus-update-version"><span>v4.48.1</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
                     <ul class="nexus-update-list">
-                        <li class="nexus-update-entry" data-update-notification="v4.48.1-proxy-homescreen-integration"><div class="nexus-update-entry-heading"><h3>Proxy integrated into homescreen</h3><span class="nexus-update-category-label is-major">MAJOR</span><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span><span class="nexus-update-category-label is-style">STYLE</span></div><p>Moved the proxy tab bar, URL/search bar, and Adblock toggle directly onto the Nexus homescreen with frosted glass styling, replacing the standalone Proxy and Help buttons. Entering a search or URL or opening a new tab launches directly into the proxy window, and homescreen widgets stay anchored cleanly below the top bar.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.48.1-proxy-homescreen-integration"><div class="nexus-update-entry-heading"><h3>Proxy integrated into homescreen</h3><span class="nexus-update-category-label is-major">MAJOR</span><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span><span class="nexus-update-category-label is-style">STYLE</span></div><p>Moved the proxy search bar to home screen and the adblock button too. Makes the homescreen more integrated with the proxy functionality so it's more of a core part of the UI. Also nobody clicked on the old proxy, so I had to do something 😭</p></li>
                     </ul>
                 </div>
                 <div class="nexus-update-release">
                     <div class="nexus-update-version"><span>v4.48.0</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
                     <ul class="nexus-update-list">
-                        <li class="nexus-update-entry" data-update-notification="v4.48.0-proxy-redesign"><div class="nexus-update-entry-heading"><h3>New Nexus Proxy</h3><span class="nexus-update-category-label is-major">MAJOR</span><span class="nexus-update-category-label is-new-feature">NEW FEATURE</span><span class="nexus-update-category-label is-style">STYLE</span></div><p>Replaced GUST with a self-hosted, dual-engine Nexus Proxy powered by Scramjet and Ultraviolet over Wisp. Includes multi-tab browsing with wheel scrolling, a New Tab page with bookmarks, a toggleable Adblock pill (on by default), an auto-hiding toolbar mode, and full support for your Nexus theme and font preferences while preserving New Tab cloaking.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.48.0-proxy-redesign"><div class="nexus-update-entry-heading"><h3>New Nexus Proxy</h3><span class="nexus-update-category-label is-major">MAJOR</span><span class="nexus-update-category-label is-new-feature">NEW FEATURE</span><span class="nexus-update-category-label is-style">STYLE</span></div><p>Replaced GUST with a self-hosted, dual-engine Nexus Proxy powered by Scramjet and Ultraviolet over Wisp. Includes multi-tab browsing with wheel scrolling, a New Tab page with bookmarks, an auto-hiding toolbar mode, and full support for your Nexus theme and font preferences while preserving New Tab cloaking. W proxy in the chat???</p></li>
                     </ul>
                 </div>
             </section>
@@ -514,6 +470,16 @@ body.chrome-autohide .online-users-bubble {
                 </div>
             </section>
             <section id="nexus-updates-panel-misc" class="nexus-updates-panel" role="tabpanel" aria-labelledby="nexus-updates-tab-misc" data-update-panel="misc" hidden>
+                <div class="nexus-update-release">
+                    <div class="nexus-update-version"><span>v4.52.1</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
+                    <ul class="nexus-update-list">
+                        <li class="nexus-update-entry" data-update-notification="v4.52.1-misc-performance-mode"><div class="nexus-update-entry-heading"><h3>Performance Mode is now permanent</h3><span class="nexus-update-category-label is-major">MAJOR</span><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span></div><p>The switch is gone because the work is always on. HOLY BARS 🔥🔥🔥</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.52.1-misc-no-frosted-glass"><div class="nexus-update-entry-heading"><h3>No more frosted glass</h3><span class="nexus-update-category-label is-style">STYLE</span></div><p>The blur effect is replaced now with solid layers. That was so unnecessary imo, wow I was stupid for keeping that</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.52.1-misc-video-removed"><div class="nexus-update-entry-heading"><h3>The background video is gone</h3><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span></div><p>Looping home video has been replaced with the "performance mode" background. TBH it looked better anyway, but this is just to fix unnecessary buttons and resource usage.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.52.1-misc-smaller-downloads"><div class="nexus-update-entry-heading"><h3>Pages weigh NOTHING now</h3><span class="nexus-update-category-label is-major">MAJOR</span><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span></div><p>The main images Nexus used went from about 5 MB in total to about 0.6 MB. The interface font ALONE dropped from 3.7 MB to 118 KB. NOW THAT'S A LOT OF DAMAGE!!!!!!</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.52.1-misc-cached-shell"><div class="nexus-update-entry-heading"><h3>Repeat visits skip the network</h3><span class="nexus-update-category-label is-new-feature">NEW FEATURE</span><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span></div><p>A service worker caches stuff, so if you leave and then come back, you won't have a long wait for it to load.</p></li>
+                    </ul>
+                </div>
                 <div class="nexus-update-release">
                     <div class="nexus-update-version"><span>v4.50.6</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
                     <ul class="nexus-update-list">
@@ -604,12 +570,12 @@ body.chrome-autohide .online-users-bubble {
     </section>
 </div>
 <!-- ========== JAVASCRIPT ========== -->
-<script src="site-core.js?v=11"></script>
+<script src="site-core.js?v=12"></script>
 <script src="tutorial-engine.js?v=3"></script>
 <script src="nexus-profile.js?v=5"></script>
-<script src="nexus-welcome.js?v=19"></script>
+<script src="nexus-welcome.js?v=20"></script>
 <script src="online-presence.js?v=9" defer></script>
-<script src="home-widgets.js?v=9" defer></script>
+<script src="home-widgets.js?v=10" defer></script>
 <script type="module">
     import { initAsciiEffect } from './app/ascii-effect.mjs';
     import { initSearchAutocomplete } from './app/search-autocomplete.mjs?v=134';

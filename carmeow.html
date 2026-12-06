@@ -4,7 +4,9 @@
 <head>
     <meta charset="UTF-8">
     <title>New Tab</title>
+    <script src="perf-boot.js?v=1"></script>
     <link rel="stylesheet" href="style.css?v=134">
+<link rel="preload" href="Assets/GoogleSansFlex.woff2" as="font" type="font/woff2" crossorigin>
     <script src="bgm-manager.js?v=65"></script>
     <script src="nexus-transition.js?v=1"></script>
     <script>
@@ -33,11 +35,9 @@
                 if (!e.key || e.key === 'tb_theme') applyTheme();
             });
             window.__nexusApplyTheme = applyTheme;
-            if (localStorage.getItem('tb_performance_mode') === 'true') document.documentElement.classList.add('performance-mode');
-            else if (localStorage.getItem('tb_performance_mode_lite') === 'true') document.documentElement.classList.add('performance-mode-lite');
         })();
     </script>
-    <link rel="prefetch" href="site-core.js?v=5">
+    <link rel="prefetch" href="site-core.js?v=12">
 </head>
 <body>
     <div id="page-fade-overlay" class="is-loading"><div class="nexus-transition-content"><img src="Assets/loadingRoll.gif" alt=""><span class="nexus-transition-label">loading Games...</span></div></div>
@@ -189,7 +189,7 @@
 
     <script src="tutorial-engine.js?v=3"></script>
     <script src="game-title-utils.js?v=49"></script>
-    <script src="app.js?v=134"></script>
+    <script src="app.js?v=135"></script>
     <script>
         document.addEventListener('DOMContentLoaded', () => {
             if (window.TutorialEngine) TutorialEngine.initGames();

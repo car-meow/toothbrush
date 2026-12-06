@@ -132,8 +132,8 @@ body.home-screen #proxy-chrome #btn-adblock::before {
   z-index: -1;
   border-radius: inherit;
   background: var(--accent-btn-bg, rgba(255, 255, 255, 0.08));
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   transform: translateZ(0);
   pointer-events: none;
   transition: background 0.2s ease;
@@ -181,8 +181,8 @@ body.home-screen #proxy-chrome #btn-adblock:focus-visible {
 body.home-screen #proxy-chrome #btn-adblock:hover::before,
 body.home-screen #proxy-chrome #btn-adblock:focus-visible::before {
   background: var(--accent-btn-bg-hover, rgba(255, 255, 255, 0.16)) !important;
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 body.chrome-autohide #proxy-chrome {
@@ -1037,4 +1037,28 @@ html.light-mode #proxy-chrome #btn-forward.nav-disabled img {
   position: static;
   transform: none;
   max-width: 460px;
+}
+
+/* Blur is gone; these carry the theme colour instead. Tokens fall back to the
+   dark values because prox.html does not load style.css. */
+:root {
+    --glass-pill: rgba(24, 20, 36, 0.90);
+    --glass-panel: rgba(18, 16, 28, 0.86);
+}
+
+html.light-mode {
+    --glass-pill: rgba(255, 255, 255, 0.92);
+    --glass-panel: rgba(249, 247, 253, 0.88);
+}
+
+body.home-screen #proxy-chrome #proxy-url-form::before,
+body.home-screen #proxy-chrome #btn-adblock::before,
+body.home-screen #proxy-chrome #btn-adblock {
+    background-color: var(--glass-pill, rgba(24, 20, 36, 0.90)) !important;
+}
+
+html.light-mode body.home-screen #proxy-chrome #proxy-url-form::before,
+html.light-mode body.home-screen #proxy-chrome #btn-adblock::before,
+html.light-mode body.home-screen #proxy-chrome #btn-adblock {
+    background-color: var(--glass-pill, rgba(255, 255, 255, 0.92)) !important;
 }

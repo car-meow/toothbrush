@@ -6,8 +6,26 @@
     <title>New Tab</title>
     <link rel="icon" id="dynamic-favicon" type="image/png" href="Assets/newtab.png">
     <link rel="shortcut icon" type="image/png" href="Assets/newtab.png">
+    <script src="perf-boot.js?v=1"></script>
     <link rel="stylesheet" href="style.css?v=96">
-    <script>
+    <style>
+        /* This page is a single button on a standby screen, so it does not use
+           the webfont, the 1280x720 placeholder bitmap or the presence poller.
+           System UI at every size keeps it to one stylesheet and a gradient. */
+        body.game-standby-active,
+        body.game-standby-active button,
+        body.game-standby-active .nexus-transition-label {
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+        }
+        .game-standby-background {
+            background-image: radial-gradient(circle at 50% 30%, #17122b 0%, #0a0812 60%, #050505 100%) !important;
+            object-fit: cover;
+        }
+        html.light-mode .game-standby-background {
+            background-image: radial-gradient(circle at 50% 30%, #ffffff 0%, #f0e9fa 60%, #e6dff2 100%) !important;
+        }
+    </style>
+        <script>
         (function () {
             try {
                 var storage = window.nexusStorage || window.localStorage;
@@ -54,7 +72,7 @@
 </head>
 <body class="game-standby-active">
     <main class="game-standby-screen">
-        <img class="game-standby-background" src="Assets/loading_stash.png" alt="">
+        <img class="game-standby-background" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" aria-hidden="true">
         <button type="button" id="game-standby-back" class="game-standby-back">Back to Games</button>
         <div id="page-fade-overlay" class="fade-out">
             <div class="nexus-transition-content"><img src="Assets/loadingRoll.gif" alt=""><span class="nexus-transition-label"></span></div>
@@ -129,6 +147,5 @@
             });
         })();
     </script>
-    <script src="online-presence.js?v=9" defer></script>
 </body>
 </html>
