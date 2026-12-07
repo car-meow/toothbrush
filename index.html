@@ -1,4 +1,4 @@
-<!-- nexus-version: 4.58.1 -->
+<!-- nexus-version: 4.59.4 -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="style.css?v=141">
 <link rel="preload" href="Assets/GoogleSansFlex.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="home-widgets.css?v=12">
-<link rel="stylesheet" href="nexus-ncoins.css?v=12">
+<link rel="stylesheet" href="nexus-ncoins.css?v=20">
 <link rel="stylesheet" href="app/proxy-chrome.css?v=137">
     <script src="bgm-manager.js?v=66"></script>
     <script src="nexus-transition.js?v=1"></script>
@@ -214,7 +214,7 @@ body.chrome-autohide .online-users-bubble {
 
 <div class="nexus-version-container" style="pointer-events: auto !important;">
     <button id="nexus-updates-button" class="nexus-version-tag nexus-updates-button" type="button" aria-label="Nexus Updates" aria-haspopup="dialog" aria-controls="nexus-updates-overlay" aria-expanded="false">
-        <span class="nexus-version-label">v4.58.1</span>
+        <span class="nexus-version-label">v4.59.4</span>
         <b id="nexus-updates-badge" class="nexus-updates-badge" aria-hidden="true" hidden></b>
     </button>
 </div>
@@ -472,6 +472,22 @@ body.chrome-autohide .online-users-bubble {
             </section>
             <section id="nexus-updates-panel-misc" class="nexus-updates-panel" role="tabpanel" aria-labelledby="nexus-updates-tab-misc" data-update-panel="misc" hidden>
                 <div class="nexus-update-release">
+                    <div class="nexus-update-version"><span>v4.59.4</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
+                    <ul class="nexus-update-list">
+                        <li class="nexus-update-entry" data-update-notification="v4.59.4-misc-gambling"><div class="nexus-update-entry-heading"><h3>gambling. I added gambling.</h3><span class="nexus-update-category-label is-major">MAJOR</span></div><p>You can get a few things from this. You can get N-Coins, the N-Token (yes, I blatantly copied the Pirate token, so what?) and more. Or you can just get a gambling addiction. That part's up to you. :D</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.59.4-loot-manual-open-all"><div class="nexus-update-entry-heading"><h3>Open All, by hand</h3><span class="nexus-update-category-label is-bugfix">BUGFIX</span><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span></div><p>Open All now drops a closed crate and waits for your click, then plays the same settle, squish, drop and reveal sequence as a regular crate. Its gray rarity backdrop stays behind the reward rows instead of disappearing.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.59.4-loot-gapped-rows"><div class="nexus-update-entry-heading"><h3>Gapped loot rows</h3><span class="nexus-update-category-label is-style">STYLE</span></div><p>Reward rows and the stats footer now have a single 2.5px gap, matching the panel and button borders, instead of each band drawing its own inset outline.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.59.4-loot-smooth-reveals"><div class="nexus-update-entry-heading"><h3>Smoother loot reveals</h3><span class="nexus-update-category-label is-bugfix">BUGFIX</span><span class="nexus-update-category-label is-quality-of-life">QUALITY OF LIFE</span></div><p>Reward fades now settle cleanly even when a frame is delayed, and image decoding can no longer leave a chest caught between closed and open.</p></li>
+                    </ul>
+                </div>
+                <div class="nexus-update-release">
+                    <div class="nexus-update-version"><span>v4.58.2</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
+                    <ul class="nexus-update-list">
+                        <li class="nexus-update-entry" data-update-notification="v4.58.2-misc-rarity-hold"><div class="nexus-update-entry-heading"><h3>Rarity color stays</h3><span class="nexus-update-category-label is-bugfix">BUGFIX</span></div><p>After a crate opens, its rarity color now stays solid behind the reward until Continue or Next is pressed, then fades out instead of vanishing.</p></li>
+                        <li class="nexus-update-entry" data-update-notification="v4.58.2-misc-open-all-fade"><div class="nexus-update-entry-heading"><h3>Open All fade</h3><span class="nexus-update-category-label is-bugfix">BUGFIX</span></div><p>The Open All menu now fades away when Continue is pressed.</p></li>
+                    </ul>
+                </div>
+                <div class="nexus-update-release">
                     <div class="nexus-update-version"><span>v4.58.1</span><span class="nexus-update-version-rule" aria-hidden="true"></span></div>
                     <ul class="nexus-update-list">
                         <li class="nexus-update-entry" data-update-notification="v4.58.1-misc-crate-backdrop"><div class="nexus-update-entry-heading"><h3>Continuous crate backdrop</h3><span class="nexus-update-category-label is-bugfix">BUGFIX</span></div><p>The dark layer now stays in place from the moment a crate is bought until it lands, so the shop no longer flashes light mid-purchase. Rarity colors expand fully opaque and fade once the crate is open.</p></li>
@@ -619,7 +635,7 @@ body.chrome-autohide .online-users-bubble {
 <script src="tutorial-engine.js?v=4"></script>
 <script src="nexus-profile.js?v=5"></script>
 <script src="nexus-loot-phrases.js?v=2"></script>
-<script src="nexus-ncoins.js?v=12"></script>
+<script src="nexus-ncoins.js?v=20"></script>
 <script src="nexus-welcome.js?v=27"></script>
 <script src="online-presence.js?v=9" defer></script>
 <script src="home-widgets.js?v=15" defer></script>

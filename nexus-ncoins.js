@@ -1,4 +1,4 @@
-// nexus-version: 4.58.1
+// nexus-version: 4.59.4
 // N-Coins wallet, Loot Crates, N-Token unlocks, and the legolooper cheat menu.
 // The loot table is intentionally data-driven: add an entry with
 // NexusLoot.addItem({...}) or append to LOOT_ITEMS below and it becomes a drop.
@@ -19,6 +19,7 @@
         customBackground: 'tb_nexus_background_custom_v1',
         pending: 'tb_ncoins_pending_v1',
         crate: 'tb_ncoins_crate_pending_v1',
+        crateSummary: 'tb_ncoins_crate_summary_v1',
         dailyCrate: 'tb_ncoins_daily_crate_v1',
         tutorialAward: 'tb_ncoins_tutorial_award_v1'
     };
@@ -44,6 +45,12 @@
         closed: 'Assets/closed.png?v=2',
         open: 'Assets/open.png?v=2'
     });
+    const OPEN_ALL_GLOW = 'radial-gradient(circle, #d3d3da 0%, #8d8d99 48%, transparent 72%)';
+    const GLOW_START_TRANSFORM = 'translate(-50%, -50%) scale(.12)';
+    const GLOW_FINAL_TRANSFORM = 'translate(-50%, -50%) scale(1.4)';
+    const REWARD_START_TRANSFORM = 'translate(-50%, -50%) translateY(38px) scale(.55)';
+    const REWARD_FINAL_TRANSFORM = 'translate(-50%, -50%) translateY(-92px) scale(1)';
+    const CHEST_DROP_MS = 620;
 
     // Coins paid when a non-coin item is rolled again. Override per item with
     // a `duplicateCoins` number in NexusLoot.addItem({...}).
@@ -254,6 +261,7 @@
         try { storage.setItem(KEYS.token, 'true'); } catch (_) {}
         addCoins(TOKEN_REWARD_COINS, 'token');
         unlockItem('ntoken-background');
+        unlockItem('moneybags-background');
         if (firstUnlock) setBackground('token');
         emit('nexus-ntoken-change', { hasToken: true, firstUnlock });
         return firstUnlock;
@@ -267,13 +275,13 @@
     function getBackground() {
         let mode = 'default';
         try { mode = storage.getItem(KEYS.background) || 'default'; } catch (_) {}
-        if (mode !== 'token' && mode !== 'custom') return 'default';
+        if (mode !== 'token' && mode !== 'money' && mode !== 'custom') return 'default';
         if (!hasToken()) return 'default';
         return mode;
     }
 
     function setBackground(mode) {
-        let next = mode === 'token' || mode === 'custom' ? mode : 'default';
+        let next = mode === 'token' || mode === 'money' || mode === 'custom' ? mode : 'default';
         if (next !== 'default' && !hasToken()) next = 'default';
         try { storage.setItem(KEYS.background, next); } catch (_) {}
         applyBackground();
@@ -301,6 +309,8 @@
             // A tiled HSL-style gradient has matching edge colors, so the
             // animated N-Token backdrop has no visible image seam.
             layer.style.backgroundImage = '';
+        } else if (mode === 'money') {
+            layer.style.backgroundImage = 'url("Assets/moneyBG.png")';
         } else {
             const data = customBackground();
             layer.style.backgroundImage = data ? `url("${data}")` : 'none';
@@ -663,6 +673,14 @@
     }
 
     function openCrates() {
+        const pendingSummary = readOpenAllPending();
+        if (pendingSummary) {
+            if (crateScene && !crateScene.hidden && !crateScene.classList.contains('is-leaving')) return;
+            global.clearTimeout(cratesCloseTimer);
+            closeCrates(false);
+            startOpenAllSummary(pendingSummary.drops, pendingSummary.total, pendingSummary.opened);
+            return;
+        }
         const overlay = buildCrates();
         preloadCrateArt();
         global.clearTimeout(cratesCloseTimer);
@@ -756,13 +774,14 @@
             drops.push(drop);
         }
         try { storage.removeItem(KEYS.crate); } catch (_) {}
+        persistOpenAllPending(drops, queueTotal, previousOpened);
         updateCratesBalance();
         updateCrateOrderUI();
         primeCrateBackdrop();
         closeCrates(true, true);
         crateLaunchTimer = global.setTimeout(() => {
             crateLaunchTimer = 0;
-            startOpenAllSummary(drops, queueTotal, previousOpened, true);
+            startOpenAllSummary(drops, queueTotal, previousOpened);
         }, 300);
     }
 
@@ -838,17 +857,65 @@
     let crateResumeTimer = 0;
     let crateSummaryTimer = 0;
     let crateLandTimer = 0;
-    let crateSummaryFailsafeTimer = 0;
     let crateRevealTimer = 0;
     let crateProceedTimer = 0;
     let crateSummaryRowCount = 0;
     let crateSummaryUI = null;
+    let crateAllPending = false;
     let summaryScrollFrame = 0;
     let dailyDropTimer = 0;
     let dailyMidnightTimer = 0;
     const SUMMARY_VISIBLE_ROWS = 9;
     const SUMMARY_ROW_STEP_MS = 250;
     const SUMMARY_SCROLL_MS = 250;
+    const SUMMARY_ROW_GAP = 2.5;
+    const LOW_POWER_DEVICE = (() => {
+        const nav = global.navigator || {};
+        const cores = Number(nav.hardwareConcurrency) || 8;
+        const memory = Number(nav.deviceMemory) || 8;
+        return cores <= 4 || memory <= 4;
+    })();
+
+    // Open All grants its rewards before the chest is opened, so keeping this
+    // record makes a reload show the same closed chest instead of losing the
+    // reveal. It is removed when the reveal finishes or its scene is dismissed.
+    function persistOpenAllPending(drops, total, opened) {
+        if (!Array.isArray(drops) || !drops.length) return;
+        writeJSON(KEYS.crateSummary, {
+            drops,
+            total: Math.max(drops.length, Math.floor(Number(total) || 0)),
+            opened: Math.max(0, Math.floor(Number(opened) || 0))
+        });
+    }
+
+    function clearOpenAllPending() {
+        try { storage.removeItem(KEYS.crateSummary); } catch (_) {}
+    }
+
+    function readOpenAllPending() {
+        const record = readJSON(KEYS.crateSummary, null);
+        if (!record || !Array.isArray(record.drops) || !record.drops.length) {
+            if (record) clearOpenAllPending();
+            return null;
+        }
+        const drops = record.drops.filter(drop => {
+            if (!drop || typeof drop !== 'object' || !Object.prototype.hasOwnProperty.call(RARITIES, drop.rarity)) return false;
+            if (drop.type === 'token') return true;
+            if (drop.type === 'coins') return Number.isFinite(Number(drop.amount)) && Number(drop.amount) > 0;
+            if (drop.type !== 'theme' && drop.type !== 'background' && drop.type !== 'cosmetic') return false;
+            return typeof drop.name === 'string' && drop.name.trim().length > 0;
+        });
+        if (!drops.length) {
+            clearOpenAllPending();
+            return null;
+        }
+        const total = Math.max(drops.length, Math.floor(Number(record.total) || 0));
+        const rawOpened = Number(record.opened);
+        const opened = Number.isFinite(rawOpened)
+            ? Math.max(0, Math.min(total, Math.floor(rawOpened)))
+            : total;
+        return { drops, total, opened };
+    }
 
     function waitForCrateImage(image) {
         if (!image) return Promise.resolve();
@@ -856,18 +923,30 @@
             if (!image.naturalWidth || typeof image.decode !== 'function') return Promise.resolve();
             return image.decode().catch(() => {});
         };
-        if (image.complete) return decoded();
         return new Promise(resolve => {
             let settled = false;
+            let timer = 0;
             const finish = () => {
                 if (settled) return;
                 settled = true;
                 global.clearTimeout(timer);
                 image.removeEventListener('load', finish);
                 image.removeEventListener('error', finish);
-                decoded().then(resolve);
+                // decode() can stay pending in a throttled tab even after the
+                // image has loaded. Never let that stall the chest animation.
+                let decodeTimer = 0;
+                const done = () => {
+                    global.clearTimeout(decodeTimer);
+                    resolve();
+                };
+                decodeTimer = global.setTimeout(done, 500);
+                decoded().then(done, done);
             };
-            const timer = global.setTimeout(finish, 1200);
+            if (image.complete) {
+                finish();
+                return;
+            }
+            timer = global.setTimeout(finish, 1200);
             image.addEventListener('load', finish, { once: true });
             image.addEventListener('error', finish, { once: true });
         });
@@ -877,12 +956,16 @@
         if (!chestButton || !chest || !glow) return false;
         chest.src = CHEST_ART.open;
         await waitForCrateImage(chest);
-        if (generation !== crateGeneration || (crateSummary && crateSummaryStarted)) return false;
+        if (generation !== crateGeneration || (crateSummary && crateSummaryStarted)) {
+            chestButton.classList.remove('is-animating');
+            return false;
+        }
         cancelAnimations(chestButton);
+        chestButton.classList.add('is-animating');
         chest.style.opacity = '1';
         chestButton.style.opacity = '1';
         chestButton.style.transform = '';
-        const openAnimation = chestButton.animate([
+        const openAnimation = playAnimation(chestButton, [
             { transform: 'scale(1, 1)' },
             { transform: 'scale(1.06, 1)', offset: .22 },
             { transform: 'scale(.98, 1)', offset: .72 },
@@ -890,13 +973,29 @@
         ], { duration: 500, easing: 'linear', fill: 'forwards' });
         glow.hidden = false;
         glow.className = glowClass;
+        glow.classList.add('is-animating');
         glow.style.background = glowBackground;
-        glow.animate([
-            { transform: 'translate(-50%, -50%) scale(.12)', opacity: 1 },
-            { transform: 'translate(-50%, -50%) scale(1.4)', opacity: 1 }
+        glow.style.opacity = '1';
+        glow.style.transform = GLOW_START_TRANSFORM;
+        playAnimation(glow, [
+            { transform: GLOW_START_TRANSFORM, opacity: 1 },
+            { transform: GLOW_FINAL_TRANSFORM, opacity: 1 }
         ], { duration: 500, easing: 'cubic-bezier(.12,.62,.25,1)', fill: 'forwards' });
         await waitAnimation(openAnimation, 620);
-        if (generation !== crateGeneration || (crateSummary && crateSummaryStarted)) return false;
+        if (generation !== crateGeneration) {
+            chestButton.classList.remove('is-animating');
+            return false;
+        }
+        // Pin the finished glow state even if the compositor paused the
+        // animation (common in a backgrounded or low-power browser).
+        cancelAnimations(glow);
+        glow.style.opacity = '1';
+        glow.style.transform = GLOW_FINAL_TRANSFORM;
+        glow.classList.remove('is-animating');
+        if (crateSummary && crateSummaryStarted) {
+            chestButton.classList.remove('is-animating');
+            return false;
+        }
         chest.style.opacity = '1';
         chestButton.style.opacity = '1';
         return true;
@@ -904,11 +1003,13 @@
 
     function fadeGlowOut(glow, generation, duration) {
         if (!glow) return null;
+        glow.classList.add('is-animating');
         const fade = playAnimation(glow, [
             { opacity: 1 },
             { opacity: 0 }
         ], { duration: duration || 650, easing: 'ease-out', fill: 'forwards' });
         waitAnimation(fade, (duration || 650) + 80).then(() => {
+            glow.classList.remove('is-animating');
             if (generation === crateGeneration) glow.hidden = true;
         });
         return fade;
@@ -933,8 +1034,15 @@
         }, 180);
     }
 
+    // A regular chest is openable throughout its landing. Open All is too, but
+    // only while its summary is still pending; once the rows start the chest is
+    // finished. Both use the same click path and never auto-open.
+    function crateChestInteractive() {
+        return !crateSummary || (crateAllPending && !crateSummaryStarted);
+    }
+
     function ensureCrateVisible(scene) {
-        if (!scene || scene.hidden || scene.classList.contains('is-leaving') || crateOpening || crateClosing || crateSummary || crateRevealed) return;
+        if (!scene || scene.hidden || scene.classList.contains('is-leaving') || crateOpening || crateClosing || !crateChestInteractive() || crateRevealed) return;
         const stage = scene.querySelector('.nexus-loot-stage');
         const chest = scene.querySelector('.nexus-loot-chest');
         const button = scene.querySelector('.nexus-loot-chest-button');
@@ -967,10 +1075,18 @@
 
     function waitAnimation(animation, timeoutMs) {
         if (!animation) return Promise.resolve();
-        return Promise.race([
-            animation.finished.catch(() => {}),
-            new Promise(resolve => global.setTimeout(resolve, timeoutMs))
-        ]);
+        return new Promise(resolve => {
+            let settled = false;
+            let timer = 0;
+            const finish = () => {
+                if (settled) return;
+                settled = true;
+                global.clearTimeout(timer);
+                resolve();
+            };
+            timer = global.setTimeout(finish, timeoutMs);
+            animation.finished.then(finish, finish);
+        });
     }
 
     function playAnimation(element, frames, options) {
@@ -1074,8 +1190,6 @@
         crateSummaryTimer = 0;
         global.clearTimeout(crateLandTimer);
         crateLandTimer = 0;
-        global.clearTimeout(crateSummaryFailsafeTimer);
-        crateSummaryFailsafeTimer = 0;
         global.clearTimeout(crateRevealTimer);
         crateRevealTimer = 0;
         global.clearTimeout(crateProceedTimer);
@@ -1089,6 +1203,7 @@
         crateOpenRequested = false;
         crateDaily = false;
         crateSummaryRowCount = 0;
+        crateAllPending = false;
         cancelAnimations(scene);
         scene.classList.remove('is-token', 'is-leaving', 'is-open-all', 'is-summary', 'is-preparing');
         scene.removeAttribute('aria-hidden');
@@ -1097,6 +1212,8 @@
         glow.hidden = true;
         glow.className = 'nexus-loot-glow';
         glow.style.background = '';
+        glow.style.opacity = '';
+        glow.style.transform = '';
         const chest = scene.querySelector('.nexus-loot-chest');
         chest.src = CHEST_ART.closed;
         chest.hidden = false;
@@ -1109,7 +1226,7 @@
         chestButton.style.opacity = '1';
         chestButton.style.visibility = 'visible';
         chestButton.disabled = false;
-        chestButton.classList.remove('is-breathing');
+        chestButton.classList.remove('is-breathing', 'is-animating');
         const dailyLabel = scene.querySelector('.nexus-loot-daily-label');
         if (dailyLabel) {
             dailyLabel.classList.remove('is-visible');
@@ -1118,6 +1235,9 @@
         const reward = scene.querySelector('.nexus-loot-reward');
         reward.hidden = true;
         reward.innerHTML = '';
+        reward.classList.remove('is-animating');
+        reward.style.opacity = '';
+        reward.style.transform = '';
         const proceed = scene.querySelector('.nexus-loot-continue');
         proceed.hidden = true;
         proceed.disabled = false;
@@ -1136,6 +1256,7 @@
             summaryUI.summary.style.transform = '';
             summaryUI.summary.style.removeProperty('--nexus-summary-row-h');
             summaryUI.summary.style.removeProperty('--nexus-summary-list-h');
+            summaryUI.summary.style.removeProperty('--nexus-summary-row-gap');
             summaryUI.summary.classList.remove('is-scrollable');
             summaryUI.list.scrollTop = 0;
             summaryUI.list.replaceChildren();
@@ -1157,6 +1278,69 @@
         return scene;
     }
 
+    // Shared by regular drops and Open All, so both chests fall, shake, land
+    // and become clickable in exactly the same way.
+    function landCrateScene(scene, generation) {
+        if (!scene) return;
+        const chest = scene.querySelector('.nexus-loot-chest');
+        const chestButton = scene.querySelector('.nexus-loot-chest-button');
+        const stage = scene.querySelector('.nexus-loot-stage');
+        chest.src = CHEST_ART.closed;
+        chest.hidden = false;
+        chest.style.visibility = '';
+        chestButton.style.opacity = '1';
+        chestButton.style.transform = '';
+        chestButton.style.visibility = 'visible';
+        chestButton.hidden = false;
+        chestButton.disabled = false;
+        chestButton.classList.remove('is-breathing');
+        stage.hidden = false;
+        scene.hidden = false;
+        scene.focus({ preventScroll: true });
+        let fall = null;
+        const land = () => {
+            if (generation !== crateGeneration || crateLanded || crateClosing || !crateChestInteractive()) return;
+            global.clearTimeout(crateLandTimer);
+            crateLandTimer = 0;
+            if (fall) { try { fall.cancel(); } catch (_) {} }
+            chestButton.style.transform = '';
+            chestButton.style.opacity = '1';
+            crateLanded = true;
+            chestButton.classList.add('is-breathing');
+            crateLandTimer = global.setTimeout(() => {
+                crateLandTimer = 0;
+                if (generation === crateGeneration && crateLanded && !crateOpening && !crateClosing && crateChestInteractive() && !crateRevealed) {
+                    ensureCrateVisible(scene);
+                }
+            }, 80);
+            if (!LOW_POWER_DEVICE) {
+                playAnimation(stage, [
+                    { transform: 'translate(0, 0)' },
+                    { transform: 'translate(-5px, 3px)' },
+                    { transform: 'translate(5px, -2px)' },
+                    { transform: 'translate(-3px, 2px)' },
+                    { transform: 'translate(3px, -1px)' },
+                    { transform: 'translate(0, 0)' }
+                ], { duration: 280, easing: 'linear' });
+            }
+            if (crateOpenRequested) {
+                crateOpenRequested = false;
+                void beginCrateOpen();
+            }
+            if (crateDaily && !crateOpening) showDailyLabel(scene);
+        };
+        fall = playAnimation(chestButton, [
+            { transform: 'translateY(-120vh)' },
+            { transform: 'translateY(0)' }
+        ], { duration: 720, easing: 'linear', fill: 'both' });
+        if (!fall) {
+            land();
+            return;
+        }
+        crateLandTimer = global.setTimeout(land, 820);
+        fall.finished.then(land).catch(land);
+    }
+
     function dropCrate(count, total, opened, daily) {
         const scene = resetCrateScene();
         crateDaily = daily === true;
@@ -1173,73 +1357,11 @@
         crateRevealed = false;
         crateOpenRequested = false;
         crateDrop = null;
-        const chest = scene.querySelector('.nexus-loot-chest');
-        const chestButton = scene.querySelector('.nexus-loot-chest-button');
-        const stage = scene.querySelector('.nexus-loot-stage');
-        chest.src = CHEST_ART.closed;
-        chest.hidden = false;
-        chest.style.visibility = '';
-        chestButton.style.opacity = '1';
-        chestButton.style.transform = '';
-        chestButton.style.visibility = 'visible';
-        chestButton.hidden = false;
-        stage.hidden = false;
-        scene.hidden = false;
-        scene.focus({ preventScroll: true });
-        let fall = null;
-        const land = () => {
-            if (generation !== crateGeneration || crateLanded || crateClosing) return;
-            global.clearTimeout(crateLandTimer);
-            crateLandTimer = 0;
-            if (fall) { try { fall.cancel(); } catch (_) {} }
-            chestButton.style.transform = '';
-            chestButton.style.opacity = '1';
-            crateLanded = true;
-            chestButton.classList.add('is-breathing');
-            global.setTimeout(() => {
-                if (generation === crateGeneration && crateLanded && !crateOpening && !crateClosing && !crateSummary && !crateRevealed) {
-                    ensureCrateVisible(scene);
-                }
-            }, 80);
-            try {
-                stage.animate([
-                    { transform: 'translate(0, 0)' },
-                    { transform: 'translate(-5px, 3px)' },
-                    { transform: 'translate(5px, -2px)' },
-                    { transform: 'translate(-3px, 2px)' },
-                    { transform: 'translate(3px, -1px)' },
-                    { transform: 'translate(0, 0)' }
-                ], { duration: 280, easing: 'linear' });
-            } catch (_) {}
-            if (crateOpenRequested) {
-                crateOpenRequested = false;
-                beginCrateOpen();
-            }
-            if (crateDaily && !crateOpening) showDailyLabel(scene);
-        };
-        try {
-            fall = chestButton.animate([
-                { transform: 'translateY(-120vh)' },
-                { transform: 'translateY(0)' }
-            ], { duration: 720, easing: 'linear', fill: 'both' });
-        } catch (_) {
-            land();
-            return;
-        }
-        crateLandTimer = global.setTimeout(land, 820);
-        fall.finished.then(land).catch(land);
-        global.setTimeout(() => {
-            if (generation === crateGeneration && !crateLanded && !crateClosing) land();
-        }, 1200);
-        global.setTimeout(() => {
-            if (generation === crateGeneration && crateLanded && !crateOpening && !crateClosing && !crateSummary && !crateRevealed) {
-                ensureCrateVisible(scene);
-            }
-        }, 1500);
+        landCrateScene(scene, generation);
     }
 
     function requestCrateOpen() {
-        if (!crateScene || crateScene.hidden || crateClosing || crateTransitioning || crateSummary || crateRevealed || crateOpening) return;
+        if (!crateScene || crateScene.hidden || crateClosing || crateTransitioning || !crateChestInteractive() || crateRevealed || crateOpening) return;
         if (!crateLanded) {
             crateOpenRequested = true;
             return;
@@ -1248,43 +1370,43 @@
     }
 
     async function beginCrateOpen() {
-        if (!crateLanded || crateOpening || crateClosing || crateRevealed || crateSummary) return;
+        if (!crateLanded || crateOpening || crateClosing || crateRevealed || !crateChestInteractive()) return;
         const scene = crateScene;
         const generation = crateGeneration;
+        const allPending = crateAllPending;
         if (crateDaily) hideDailyLabel(scene);
         const chestButton = scene.querySelector('.nexus-loot-chest-button');
         crateOpening = true;
         chestButton.disabled = true;
         const currentTransform = global.getComputedStyle(chestButton).transform;
         chestButton.classList.remove('is-breathing');
-        const settle = chestButton.animate([
+        const settle = playAnimation(chestButton, [
             { transform: currentTransform === 'none' ? 'scale(1, 1)' : currentTransform },
             { transform: 'scale(1, 1)' }
         ], { duration: 140, easing: 'ease-out', fill: 'forwards' });
         await waitAnimation(settle, 240);
         if (generation !== crateGeneration) return;
-        settle.cancel();
+        if (settle) settle.cancel();
         chestButton.style.transform = '';
-        crateDrop = rollDrop();
-        const squish = chestButton.animate([
+        crateDrop = allPending ? null : rollDrop();
+        const squish = playAnimation(chestButton, [
             { transform: 'scale(1, 1)', offset: 0, easing: 'cubic-bezier(.25,.7,.5,1)' },
             { transform: 'scale(.95, .9)', offset: .28, easing: 'linear' },
             { transform: 'scale(.9, .75)', offset: 1 }
         ], { duration: 1000, easing: 'linear', fill: 'forwards' });
         waitAnimation(squish, 1120).then(() => {
             if (generation !== crateGeneration) return;
-            void openCrateDrop(crateDrop, generation);
+            if (allPending) void openAllChest(allPending, generation);
+            else void openCrateDrop(crateDrop, generation);
         });
     }
 
-    async function openCrateDrop(drop, generation) {
-        const scene = crateScene;
-        const rarity = RARITIES[drop.rarity] || RARITIES.uncommon;
-        const chestButton = scene.querySelector('.nexus-loot-chest-button');
-        const chest = scene.querySelector('.nexus-loot-chest');
-        const glow = scene.querySelector('.nexus-loot-glow');
+    // The chest's squish is already at its held scale when it opens; unwind it
+    // to a clean scale first so the open pulse never starts from a tilt.
+    async function settleChestBeforeOpen(chestButton, generation) {
+        if (!chestButton) return false;
         const squishedTransform = global.getComputedStyle(chestButton).transform;
-        chestButton.getAnimations().forEach(animation => animation.cancel());
+        cancelAnimations(chestButton);
         chestButton.style.transform = '';
         chestButton.classList.remove('is-breathing');
         if (squishedTransform !== 'none') {
@@ -1293,23 +1415,90 @@
                 { transform: 'scale(1, 1)' }
             ], { duration: 120, easing: 'ease-out', fill: 'forwards' });
             await waitAnimation(settleBack, 220);
-            if (generation !== crateGeneration) return;
+            if (generation !== crateGeneration) return false;
             if (settleBack) settleBack.cancel();
             chestButton.style.transform = '';
         }
+        return true;
+    }
+
+    async function openChestVisual(scene, generation, glowClass, glowBackground) {
+        if (!scene) return false;
+        const chestButton = scene.querySelector('.nexus-loot-chest-button');
+        const chest = scene.querySelector('.nexus-loot-chest');
+        const glow = scene.querySelector('.nexus-loot-glow');
+        if (!await settleChestBeforeOpen(chestButton, generation)) return false;
+        return playChestOpen(chestButton, chest, glow, glowClass, glowBackground, generation);
+    }
+
+    function animateChestAway(chestButton) {
+        if (!chestButton) return null;
+        chestButton.classList.add('is-animating');
+        const drop = playAnimation(chestButton, [
+            { transform: 'translateY(0)', opacity: 1 },
+            { transform: 'translateY(58vh)', opacity: 0 }
+        ], { duration: CHEST_DROP_MS, easing: 'cubic-bezier(.4,0,.8,.4)', fill: 'forwards' });
+        if (!drop) {
+            chestButton.style.opacity = '0';
+            chestButton.classList.remove('is-animating');
+            return null;
+        }
+        drop.finished.then(
+            () => chestButton.classList.remove('is-animating'),
+            () => chestButton.classList.remove('is-animating')
+        );
+        return drop;
+    }
+
+    async function openCrateDrop(drop, generation) {
+        const scene = crateScene;
+        if (!scene || generation !== crateGeneration) return;
+        const rarity = RARITIES[drop.rarity] || RARITIES.uncommon;
         const glowClass = drop.rarity === 'token' ? 'nexus-loot-glow is-token' : 'nexus-loot-glow';
         const glowBackground = drop.rarity === 'token'
             ? ''
             : `radial-gradient(circle, ${rarity.color} 0%, ${rarity.color} 48%, transparent 72%)`;
-        const opened = await playChestOpen(chestButton, chest, glow, glowClass, glowBackground, generation);
-        if (!opened) return;
+        if (!await openChestVisual(scene, generation, glowClass, glowBackground)) return;
         if (drop.rarity === 'token') {
-            glow.hidden = true;
+            const glow = scene.querySelector('.nexus-loot-glow');
+            if (glow) glow.hidden = true;
             scene.classList.add('is-token');
-        } else {
-            fadeGlowOut(glow, generation, 650);
         }
+        // Keep the rarity color solid behind the reward until Continue/Next.
         revealCrateDrop(drop, generation);
+    }
+
+    async function openAllChest(pending, generation) {
+        const scene = crateScene;
+        if (!scene || !pending || generation !== crateGeneration || !crateSummary || crateSummaryStarted) return;
+        if (!await openChestVisual(scene, generation, 'nexus-loot-glow is-open-all', OPEN_ALL_GLOW)) return;
+        if (generation !== crateGeneration || !crateSummary || crateSummaryStarted) return;
+        // Match the regular crate's exit drop. Rows are full-screen, so the
+        // drop gets its own beat before the summary replaces the stage.
+        const chestDrop = animateChestAway(scene.querySelector('.nexus-loot-chest-button'));
+        // The gray fill is deliberately left visible: the rows are the reveal,
+        // and the gaps between them should show this color all the way through.
+        crateRevealed = true;
+        crateOpening = false;
+        crateAllPending = false;
+        const revealSummary = () => {
+            global.clearTimeout(crateSummaryTimer);
+            crateSummaryTimer = 0;
+            if (generation !== crateGeneration || !crateSummary || crateSummaryStarted) return;
+            startSummaryRows(scene, generation);
+        };
+        // Wait for the real drop to finish instead of assuming a wall-clock
+        // duration; delayed frames can otherwise hide the chest mid-fade.
+        // The short beat lets the final opacity-0 frame paint before the rows
+        // replace the stage. The timer is only a fallback for paused tabs.
+        if (chestDrop) {
+            chestDrop.finished.then(() => {
+                if (generation !== crateGeneration || !crateSummary || crateSummaryStarted) return;
+                global.clearTimeout(crateSummaryTimer);
+                crateSummaryTimer = global.setTimeout(revealSummary, 80);
+            }, () => {});
+        }
+        crateSummaryTimer = global.setTimeout(revealSummary, CHEST_DROP_MS + 1000);
     }
 
     // Edit nexus-loot-phrases.js to add or remove lines without touching this file.
@@ -1360,6 +1549,40 @@
             <div class="nexus-loot-reward-note">${phraseFor(rarity.key)}</div>`;
     }
 
+    function animateRewardIn(reward, generation) {
+        if (!reward) return;
+        cancelAnimations(reward);
+        reward.classList.add('is-animating');
+        // Pin both ends inline so a throttled browser can never leave the
+        // reward caught halfway through its fade.
+        reward.style.opacity = '0';
+        reward.style.transform = REWARD_START_TRANSFORM;
+        const animation = playAnimation(reward, [
+            { transform: REWARD_START_TRANSFORM, opacity: 0 },
+            { transform: REWARD_FINAL_TRANSFORM, opacity: 1 }
+        ], { duration: 700, easing: 'cubic-bezier(.16,.84,.3,1)', fill: 'forwards' });
+        let settled = false;
+        let fallback = 0;
+        const finish = () => {
+            if (settled) return;
+            settled = true;
+            global.clearTimeout(fallback);
+            reward.classList.remove('is-animating');
+            if (generation !== crateGeneration) return;
+            reward.style.opacity = '1';
+            reward.style.transform = REWARD_FINAL_TRANSFORM;
+            if (animation) animation.cancel();
+        };
+        if (!animation) {
+            finish();
+            return;
+        }
+        // The proceed controls appear at 780ms. Settle the reward by then even
+        // if its animation was paused and never produced a finish event.
+        fallback = global.setTimeout(finish, 780);
+        animation.finished.then(finish).catch(() => {});
+    }
+
     function revealCrateDrop(drop, generation) {
         if (generation !== crateGeneration) return;
         const scene = crateScene;
@@ -1391,10 +1614,7 @@
         const proceed = scene.querySelector('.nexus-loot-continue');
         const proceedRow = scene.querySelector('.nexus-loot-proceed-row');
         const openAll = scene.querySelector('.nexus-loot-open-all');
-        chestButton.animate([
-            { transform: 'translateY(0)', opacity: 1 },
-            { transform: 'translateY(58vh)', opacity: 0 }
-        ], { duration: 620, easing: 'cubic-bezier(.4,0,.8,.4)', fill: 'forwards' });
+        animateChestAway(chestButton);
 
         const hasNext = crateRemaining > 0;
         const countText = `${crateOpened}/${crateTotal}`;
@@ -1405,10 +1625,7 @@
             if (generation !== crateGeneration) return;
             reward.innerHTML = rewardMarkup(drop, rarity);
             reward.hidden = false;
-            reward.animate([
-                { transform: 'translate(-50%, -50%) translateY(38px) scale(.55)', opacity: 0 },
-                { transform: 'translate(-50%, -50%) translateY(-92px) scale(1)', opacity: 1 }
-            ], { duration: 700, easing: 'cubic-bezier(.16,.84,.3,1)', fill: 'forwards' });
+            animateRewardIn(reward, generation);
             proceed.textContent = hasNext
                 ? `Next (${countText})`
                 : (crateTotal > 1 ? `Continue (${countText})` : 'Continue');
@@ -1420,6 +1637,11 @@
             crateProceedTimer = global.setTimeout(() => {
                 crateProceedTimer = 0;
                 if (generation !== crateGeneration) return;
+                // Never show the controls over a reward stuck at its start frame.
+                cancelAnimations(reward);
+                reward.classList.remove('is-animating');
+                reward.style.opacity = '1';
+                reward.style.transform = REWARD_FINAL_TRANSFORM;
                 proceedRow.hidden = false;
                 proceed.hidden = false;
                 const fadeOptions = { duration: 240, easing: 'ease-out', fill: 'forwards' };
@@ -1491,6 +1713,8 @@
 
     function shakeSummaryScene(scene, generation) {
         if (generation !== crateGeneration || !crateSummary || crateSummaryRowCount > SUMMARY_VISIBLE_ROWS + 1) return;
+        if (LOW_POWER_DEVICE) return;
+        if (global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
         const ui = getSummaryUI(scene);
         const summary = ui && ui.summary;
         if (!summary) return;
@@ -1534,6 +1758,8 @@
         crateSummaryTimer = 0;
         crateSummaryComplete = true;
         crateTransitioning = false;
+        // The reveal is finished; a reload no longer needs to replay it.
+        clearOpenAllPending();
         const ui = getSummaryUI(scene);
         if (!ui || !ui.button) return;
         const rows = Array.from(ui.list.children);
@@ -1543,6 +1769,10 @@
             row.classList.add('is-revealed');
         });
         updateSummaryStats(ui, rows.length, summaryRarityCounts(rows), summaryEconomy(rows));
+        // If the tab paused the scroll animation, complete on the last row
+        // instead of leaving it below the viewport.
+        cancelSummaryScroll();
+        ui.list.scrollTop = ui.list.scrollHeight;
         ui.button.textContent = 'Continue';
         ui.button.disabled = false;
         ui.button.setAttribute('aria-label', 'Continue from crate rewards');
@@ -1601,9 +1831,14 @@
             ], { duration: 500, easing: 'linear', fill: 'forwards' });
             if (animation) {
                 animation.finished.then(() => {
+                    if (generation !== crateGeneration) return;
+                    row.style.opacity = '1';
+                    row.style.transform = 'translateX(0)';
                     row.classList.add('is-revealed');
                     row.classList.remove('is-revealing');
                     animation.cancel();
+                    row.style.opacity = '';
+                    row.style.transform = '';
                 }).catch(() => {});
             } else {
                 row.classList.remove('is-revealing');
@@ -1634,9 +1869,12 @@
         const rewardRows = Math.max(0, totalRows - 1);
         const visibleRows = Math.min(rewardRows, SUMMARY_VISIBLE_ROWS);
         const visibleSlots = Math.min(totalRows, SUMMARY_VISIBLE_ROWS + 1);
-        const rowHeight = viewportHeight / Math.max(1, visibleSlots);
+        const gapTotal = SUMMARY_ROW_GAP * Math.max(0, visibleRows - 1);
+        const summaryGapTotal = SUMMARY_ROW_GAP * Math.max(0, visibleSlots - 1);
+        const rowHeight = Math.max(1, (viewportHeight - summaryGapTotal) / Math.max(1, visibleSlots));
         summary.style.setProperty('--nexus-summary-row-h', `${rowHeight}px`);
-        summary.style.setProperty('--nexus-summary-list-h', `${rowHeight * visibleRows}px`);
+        summary.style.setProperty('--nexus-summary-list-h', `${rowHeight * visibleRows + gapTotal}px`);
+        summary.style.setProperty('--nexus-summary-row-gap', `${SUMMARY_ROW_GAP}px`);
         summary.classList.toggle('is-scrollable', rewardRows > SUMMARY_VISIBLE_ROWS);
     }
 
@@ -1692,21 +1930,37 @@
         // fifth visible slot. That keeps four earlier rows in view above it;
         // the lower half fills in as the remaining rows arrive. Clamping at the
         // end naturally lets the last rows settle into the bottom of the list.
-        const target = row.offsetTop - row.offsetHeight * 4;
+        const target = row.offsetTop - (row.offsetHeight + SUMMARY_ROW_GAP) * 4;
         animateSummaryScroll(list, target);
     }
 
     function startSummaryRows(scene, generation) {
         if (generation !== crateGeneration || !crateSummary || crateSummaryStarted) return;
         crateSummaryStarted = true;
-        global.clearTimeout(crateSummaryFailsafeTimer);
-        crateSummaryFailsafeTimer = 0;
         const ui = getSummaryUI(scene);
         if (!ui) return;
         const stage = scene.querySelector('.nexus-loot-stage');
+        // The chest is hidden from here on; stop its completed animations so
+        // they do not keep compositor layers alive behind the rows.
+        const hiddenChest = scene.querySelector('.nexus-loot-chest-button');
+        cancelAnimations(hiddenChest);
+        if (hiddenChest) hiddenChest.classList.remove('is-animating');
         if (stage) stage.hidden = true;
+        // Keep the gray layer alive for the whole summary. Re-apply its class
+        // and fill here too, so nothing in the open sequence can hide it.
         const glow = scene.querySelector('.nexus-loot-glow');
-        if (glow) glow.hidden = true;
+        if (glow) {
+            // The compositor may have paused the grow animation at its first
+            // frame. Cancel it and pin the full-size fill so the gray can never
+            // be left as a tiny dot behind the summary.
+            cancelAnimations(glow);
+            glow.hidden = false;
+            glow.className = 'nexus-loot-glow is-open-all';
+            glow.style.opacity = '1';
+            glow.style.transform = GLOW_FINAL_TRANSFORM;
+            glow.style.background = OPEN_ALL_GLOW;
+        }
+        scene.classList.add('is-open-all', 'is-summary');
         ui.summary.hidden = false;
         cancelSummaryScroll();
         ui.list.scrollTop = 0;
@@ -1718,84 +1972,25 @@
         runSummaryRows(scene, Array.from(ui.list.children), generation);
     }
 
-    function scheduleSummaryFailsafe(scene, generation) {
-        global.clearTimeout(crateSummaryFailsafeTimer);
-        crateSummaryFailsafeTimer = global.setTimeout(() => {
-            crateSummaryFailsafeTimer = 0;
-            if (generation !== crateGeneration || !crateSummary || crateSummaryStarted) return;
-            startSummaryRows(scene, generation);
-        }, 2400);
-    }
-
-    async function runOpenAllSummary(scene, generation) {
-        const chest = scene.querySelector('.nexus-loot-chest');
-        const chestButton = scene.querySelector('.nexus-loot-chest-button');
-        const glow = scene.querySelector('.nexus-loot-glow');
-        chest.src = CHEST_ART.closed;
-        chestButton.style.opacity = '1';
-        chestButton.classList.remove('is-breathing');
-        chestButton.disabled = true;
-        const enter = playAnimation(chestButton, [
-            { transform: 'translateY(16vh) scale(.9)', opacity: 1 },
-            { transform: 'translateY(0) scale(1)', opacity: 1 }
-        ], { duration: 240, easing: 'linear', fill: 'forwards' });
-        await waitAnimation(enter, 340);
-        if (generation !== crateGeneration || !crateSummary || crateSummaryStarted) return;
-        if (enter) enter.cancel();
-        chestButton.style.transform = '';
-        chestButton.style.opacity = '1';
-        const opened = await playChestOpen(
-            chestButton,
-            chest,
-            glow,
-            'nexus-loot-glow is-open-all',
-            'radial-gradient(circle, #d3d3da 0%, #8d8d99 48%, transparent 72%)',
-            generation
-        );
-        if (!opened || generation !== crateGeneration || !crateSummary || crateSummaryStarted) return;
-        // Keep the fully-open crate solid while the gray fill is at full opacity.
-        await new Promise(resolve => global.setTimeout(resolve, 180));
-        if (generation !== crateGeneration || !crateSummary || crateSummaryStarted) return;
-        const glowFade = playAnimation(glow, [{ opacity: 1 }, { opacity: 0 }], {
-            duration: 420, easing: 'ease-out', fill: 'forwards'
-        });
-        await waitAnimation(glowFade, 480);
-        if (generation !== crateGeneration || !crateSummary || crateSummaryStarted) return;
-        glow.hidden = true;
-        chestButton.style.opacity = '1';
-        startSummaryRows(scene, generation);
-    }
-
-    function startOpenAllSummary(drops, total, opened, fresh) {
+    function startOpenAllSummary(drops, total, opened) {
         if (!Array.isArray(drops) || !drops.length) return;
-        const scene = fresh ? resetCrateScene() : crateScene;
+        global.clearTimeout(crateResumeTimer);
+        crateResumeTimer = 0;
+        persistOpenAllPending(drops, total, opened);
+        const scene = resetCrateScene();
         if (!scene) return;
-        if (fresh) {
-            scene.hidden = false;
-            scene.focus({ preventScroll: true });
-        }
         const generation = ++crateGeneration;
-        global.clearTimeout(crateSummaryTimer);
-        crateSummaryTimer = 0;
-        global.clearTimeout(crateLandTimer);
-        crateLandTimer = 0;
-        global.clearTimeout(crateSummaryFailsafeTimer);
-        crateSummaryFailsafeTimer = 0;
-        global.clearTimeout(crateRevealTimer);
-        crateRevealTimer = 0;
-        global.clearTimeout(crateProceedTimer);
-        crateProceedTimer = 0;
-        cancelAnimations(scene);
         crateSummary = true;
         crateSummaryComplete = false;
         crateSummaryStarted = false;
-        crateTransitioning = true;
+        crateAllPending = true;
+        crateTransitioning = false;
         crateDaily = false;
         crateOpenRequested = false;
         crateClosing = false;
         crateLanded = false;
         crateOpening = false;
-        crateRevealed = true;
+        crateRevealed = false;
         crateDrop = null;
         crateRemaining = 0;
         crateTotal = Math.max(drops.length, Math.floor(Number(total) || 0));
@@ -1807,31 +2002,11 @@
         crateOpened = crateTotal;
 
         scene.classList.remove('is-token', 'is-leaving', 'is-summary');
-        scene.classList.add('is-open-all', 'is-summary');
-        const stage = scene.querySelector('.nexus-loot-stage');
-        stage.style.transform = '';
-        const reward = scene.querySelector('.nexus-loot-reward');
-        reward.hidden = true;
-        reward.innerHTML = '';
-        const proceedRow = scene.querySelector('.nexus-loot-proceed-row');
-        proceedRow.hidden = true;
-        const proceed = scene.querySelector('.nexus-loot-continue');
-        proceed.hidden = true;
-        proceed.disabled = false;
-        proceed.textContent = 'Continue';
-        proceed.style.opacity = '';
-        const openAll = scene.querySelector('.nexus-loot-open-all');
-        openAll.hidden = true;
-        openAll.classList.remove('is-reserved');
-        openAll.style.opacity = '';
-        openAll.disabled = false;
+        scene.classList.add('is-open-all');
+        scene.hidden = false;
+        scene.focus({ preventScroll: true });
         const ui = getSummaryUI(scene);
         if (!ui) return;
-        ui.summary.hidden = true;
-        ui.summary.style.transform = '';
-        cancelSummaryScroll();
-        ui.list.scrollTop = 0;
-        ui.list.replaceChildren();
         const fragment = doc.createDocumentFragment();
         const rows = drops.map(drop => {
             const row = buildSummaryRow(drop);
@@ -1845,19 +2020,11 @@
         ui.button.textContent = 'Skip';
         ui.button.disabled = false;
         ui.button.setAttribute('aria-label', 'Skip crate reveal animations');
-        const chest = scene.querySelector('.nexus-loot-chest');
-        chest.src = CHEST_ART.closed;
-        const chestButton = scene.querySelector('.nexus-loot-chest-button');
-        chestButton.style.transform = '';
-        chestButton.style.opacity = '1';
-        chestButton.disabled = true;
-        chestButton.classList.remove('is-breathing');
         const glow = scene.querySelector('.nexus-loot-glow');
         glow.hidden = true;
         glow.className = 'nexus-loot-glow is-open-all';
-        glow.style.background = '';
-        scheduleSummaryFailsafe(scene, generation);
-        void runOpenAllSummary(scene, generation);
+        glow.style.background = OPEN_ALL_GLOW;
+        landCrateScene(scene, generation);
     }
 
     function handleCrateOpenAll() {
@@ -1875,7 +2042,7 @@
         crateRemaining = 0;
         crateOpened = total;
         try { storage.removeItem(KEYS.crate); } catch (_) {}
-        startOpenAllSummary(drops, total, opened, false);
+        startOpenAllSummary(drops, total, opened);
     }
 
     function handleCrateProceed() {
@@ -1895,16 +2062,30 @@
         const proceed = scene.querySelector('.nexus-loot-continue');
         const proceedRow = scene.querySelector('.nexus-loot-proceed-row');
         const openAll = scene.querySelector('.nexus-loot-open-all');
+        const glow = scene.querySelector('.nexus-loot-glow');
         crateTransitioning = true;
         if (proceed) proceed.disabled = true;
         if (openAll) openAll.disabled = true;
+        // The reveal owns transform/opacity while it runs. Settle it before
+        // fading, otherwise a slow frame can fight the outgoing animation.
+        if (reward) {
+            cancelAnimations(reward);
+            reward.classList.add('is-animating');
+            reward.style.opacity = '1';
+            reward.style.transform = REWARD_FINAL_TRANSFORM;
+        }
         const rewardFade = playAnimation(reward, [{ opacity: 1 }, { opacity: 0 }], {
             duration: 280, easing: 'ease-in', fill: 'forwards'
         });
         playAnimation(proceedRow, [{ opacity: 1 }, { opacity: 0 }], {
             duration: 220, easing: 'ease-in', fill: 'forwards'
         });
-        await waitAnimation(rewardFade, 340);
+        const glowFade = glow && !glow.hidden ? fadeGlowOut(glow, generation, 360) : null;
+        await Promise.all([
+            waitAnimation(rewardFade, 340),
+            waitAnimation(glowFade, glowFade ? 440 : 0)
+        ]);
+        if (reward) reward.classList.remove('is-animating');
         if (generation !== crateGeneration || crateClosing) return;
         crateTransitioning = false;
         dropCrate(crateRemaining, crateTotal, crateOpened);
@@ -1914,6 +2095,9 @@
         if (!crateScene || crateScene.hidden || crateClosing) return;
         crateClosing = true;
         crateTransitioning = false;
+        if (crateSummary) clearOpenAllPending();
+        global.clearTimeout(crateResumeTimer);
+        crateResumeTimer = 0;
         crateSummary = false;
         crateSummaryComplete = false;
         crateSummaryStarted = false;
@@ -1923,19 +2107,16 @@
         crateLanded = false;
         crateOpening = false;
         crateRevealed = false;
+        crateAllPending = false;
         const scene = crateScene;
         const chestButton = scene.querySelector('.nexus-loot-chest-button');
         const proceed = scene.querySelector('.nexus-loot-continue');
-        const proceedRow = scene.querySelector('.nexus-loot-proceed-row');
         const openAll = scene.querySelector('.nexus-loot-open-all');
-        const summary = scene.querySelector('.nexus-loot-summary');
         const dailyLabel = scene.querySelector('.nexus-loot-daily-label');
         global.clearTimeout(crateSummaryTimer);
         crateSummaryTimer = 0;
         global.clearTimeout(crateLandTimer);
         crateLandTimer = 0;
-        global.clearTimeout(crateSummaryFailsafeTimer);
-        crateSummaryFailsafeTimer = 0;
         global.clearTimeout(crateRevealTimer);
         crateRevealTimer = 0;
         global.clearTimeout(crateProceedTimer);
@@ -1943,10 +2124,8 @@
         cancelSummaryScroll();
         if (chestButton) chestButton.disabled = true;
         if (proceed) proceed.disabled = true;
-        if (proceedRow) proceedRow.hidden = true;
         if (openAll) openAll.disabled = true;
         if (openAll) openAll.style.opacity = '';
-        if (summary) summary.hidden = true;
         if (dailyLabel) {
             dailyLabel.classList.remove('is-visible');
             dailyLabel.hidden = true;
@@ -1962,8 +2141,10 @@
             crateScene.style.opacity = '';
             cancelAnimations(crateScene);
             if (crateSummaryUI) {
+                crateSummaryUI.summary.hidden = true;
                 crateSummaryUI.summary.style.removeProperty('--nexus-summary-row-h');
                 crateSummaryUI.summary.style.removeProperty('--nexus-summary-list-h');
+                crateSummaryUI.summary.style.removeProperty('--nexus-summary-row-gap');
                 crateSummaryUI.summary.classList.remove('is-scrollable');
                 crateSummaryUI.list.scrollTop = 0;
                 crateSummaryUI.list.replaceChildren();
@@ -2176,7 +2357,7 @@
             scheduleDailyDrop(1600);
             return;
         }
-        if (readJSON(KEYS.crate, null)) {
+        if (readJSON(KEYS.crate, null) || readJSON(KEYS.crateSummary, null)) {
             scheduleDailyDrop(1600);
             return;
         }
@@ -2200,8 +2381,17 @@
         if (global.requestIdleCallback) global.requestIdleCallback(preloadCrateArt, { timeout: 2500 });
         else global.setTimeout(preloadCrateArt, 1200);
         const pendingCrate = readJSON(KEYS.crate, null);
+        const pendingSummary = readOpenAllPending();
         const welcomeDone = (() => { try { return storage.getItem('tb_welcome_v2_complete') === 'true'; } catch (_) { return false; } })();
-        if (pendingCrate && doc.body && doc.body.classList.contains('home-screen') && welcomeDone) {
+        if (pendingSummary && doc.body && doc.body.classList.contains('home-screen') && welcomeDone) {
+            crateResumeTimer = global.setTimeout(() => {
+                crateResumeTimer = 0;
+                const resume = readOpenAllPending();
+                if (!resume || (crateScene && !crateScene.hidden)) return;
+                if (cratesOverlay && !cratesOverlay.hidden) closeCrates(false);
+                startOpenAllSummary(resume.drops, resume.total, resume.opened);
+            }, 500);
+        } else if (pendingCrate && doc.body && doc.body.classList.contains('home-screen') && welcomeDone) {
             const resumeCount = Math.max(1, Math.floor(Number(pendingCrate.count) || 1));
             const resumeTotal = Math.max(resumeCount, Math.floor(Number(pendingCrate.total) || resumeCount));
             const rawResumeOpened = Number(pendingCrate.opened);

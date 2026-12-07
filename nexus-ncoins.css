@@ -1,4 +1,4 @@
-/* nexus-version: 4.58.1 — N-Coins, Loot Crates, token badge, cheat menu */
+/* nexus-version: 4.59.4 — N-Coins, Loot Crates, token badge, cheat menu */
 #nexus-background-layer {
     position: fixed;
     inset: 0;
@@ -367,7 +367,11 @@ html.light-mode .nexus-loot-heading { text-shadow: none; }
 
 .nexus-loot-scene[hidden] { display: none !important; }
 
-.nexus-loot-scene.is-leaving { opacity: 1; visibility: hidden; }
+.nexus-loot-scene.is-leaving {
+    opacity: 0;
+    visibility: visible;
+    transition: opacity .34s ease;
+}
 .nexus-loot-scene.is-summary { cursor: default; }
 .nexus-loot-scene.is-preparing { cursor: default; }
 .nexus-loot-scene.is-preparing .nexus-loot-stage,
@@ -401,8 +405,10 @@ html.light-mode .nexus-loot-heading { text-shadow: none; }
     /* A radial mask gives the soft edge without rasterizing a giant blur. */
     -webkit-mask-image: radial-gradient(circle, #000 0%, #000 48%, transparent 76%);
     mask-image: radial-gradient(circle, #000 0%, #000 48%, transparent 76%);
-    will-change: transform, opacity;
 }
+
+/* Keep the giant glow layer off the compositor until it actually moves. */
+.nexus-loot-glow.is-animating { will-change: transform, opacity; }
 
 .nexus-loot-glow[hidden] { display: none !important; }
 
@@ -421,7 +427,6 @@ html.light-mode .nexus-loot-heading { text-shadow: none; }
     gap: 18px;
     padding: 24px;
     box-sizing: border-box;
-    will-change: transform;
 }
 
 .nexus-loot-stage[hidden] { display: none !important; }
@@ -439,7 +444,6 @@ html.light-mode .nexus-loot-heading { text-shadow: none; }
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
     transform-origin: center center;
-    will-change: transform;
 }
 
 .nexus-loot-daily-label {
@@ -464,7 +468,11 @@ html.light-mode .nexus-loot-heading { text-shadow: none; }
 .nexus-loot-daily-label.is-visible { opacity: 1; }
 
 .nexus-loot-chest-button:disabled { cursor: default; }
-.nexus-loot-chest-button.is-breathing { animation: nexus-chest-breathe 3.4s ease-in-out infinite; }
+.nexus-loot-chest-button.is-breathing {
+    animation: nexus-chest-breathe 3.4s ease-in-out infinite;
+    will-change: transform;
+}
+.nexus-loot-chest-button.is-animating { will-change: transform, opacity; }
 
 .nexus-loot-chest {
     display: block;
@@ -493,8 +501,9 @@ html.light-mode .nexus-loot-heading { text-shadow: none; }
     text-align: center;
     text-shadow: 0 4px 20px rgba(0, 0, 0, 0.68);
     transform: translate(-50%, -50%);
-    will-change: transform, opacity;
 }
+
+.nexus-loot-reward.is-animating { will-change: transform, opacity; }
 
 .nexus-loot-reward[hidden] { display: none !important; }
 
@@ -603,6 +612,8 @@ html.light-mode .nexus-loot-heading { text-shadow: none; }
     pointer-events: none;
     --nexus-summary-row-h: 10vh;
     --nexus-summary-list-h: 90vh;
+    --nexus-summary-row-gap: 2.5px;
+    gap: var(--nexus-summary-row-gap);
     overflow: hidden;
 }
 
@@ -610,7 +621,9 @@ html.light-mode .nexus-loot-heading { text-shadow: none; }
 
 .nexus-loot-summary-list {
     position: relative;
-    display: block;
+    display: flex;
+    flex-direction: column;
+    gap: var(--nexus-summary-row-gap);
     flex: 0 0 var(--nexus-summary-list-h);
     width: 100%;
     height: var(--nexus-summary-list-h);
@@ -638,6 +651,7 @@ html.light-mode .nexus-loot-heading { text-shadow: none; }
 
 .nexus-loot-summary-row {
     display: flex;
+    flex: 0 0 var(--nexus-summary-row-h);
     align-items: center;
     gap: clamp(6px, min(calc(var(--nexus-summary-row-h) * .16), 2vw), 24px);
     width: 100%;
@@ -647,8 +661,7 @@ html.light-mode .nexus-loot-heading { text-shadow: none; }
     padding: 0 clamp(10px, 2.5vw, 40px);
     box-sizing: border-box;
     overflow: hidden;
-    border-radius: 0;
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18);
+    border-radius: 999px 0 0 999px;
     opacity: 0;
     transform: translateX(-100%);
 }
@@ -713,7 +726,6 @@ html.light-mode .nexus-loot-heading { text-shadow: none; }
     padding: clamp(1px, calc(var(--nexus-summary-row-h) * .06), 12px) clamp(8px, 2.4vw, 42px);
     box-sizing: border-box;
     background: rgba(7, 6, 12, .92);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18);
     pointer-events: none;
 }
 
@@ -775,7 +787,7 @@ html.light-mode .nexus-loot-heading { text-shadow: none; }
     flex: 0 0 auto;
     min-width: clamp(56px, 10vw, 160px);
     padding: clamp(1px, calc(var(--nexus-summary-row-h) * .08), 12px) clamp(14px, 2.2vw, 34px);
-    border: clamp(1px, calc(var(--nexus-summary-row-h) * .02), 2.5px) solid var(--accent-btn-border, #fff);
+    border: 2.5px solid var(--accent-btn-border, #fff);
     border-radius: 999px;
     background: var(--glass-pill, rgba(24, 20, 36, .9));
     color: var(--accent-btn-text, #fff);
@@ -935,5 +947,6 @@ html.light-mode .nexus-loot-heading { text-shadow: none; }
     .nexus-loot-buy.is-shaking {
         animation: none !important;
     }
-    .nexus-loot-scene { transition: none; }
+    .nexus-loot-scene,
+    .nexus-loot-scene.is-leaving { transition: none; }
 }

@@ -1,5 +1,5 @@
-// nexus-version: 4.58.1
-const CACHE_NAME = 'nexus-cache-v161';
+// nexus-version: 4.59.4
+const CACHE_NAME = 'nexus-cache-v169';
 self.__NEXUS_BASE = new URL('./', self.location).pathname;
 
 // Proxy middleware & dual-engine (Scramjet + Ultraviolet) imports
