@@ -735,6 +735,7 @@
         global.clearTimeout(crateCloseTimer);
         crateCloseTimer = 0;
         cancelAnimations(scene);
+        resetCrateGlow(scene);
         scene.classList.remove('is-token', 'is-leaving', 'is-open-all', 'is-summary');
         scene.classList.add('is-preparing');
         scene.hidden = false;
@@ -1182,6 +1183,21 @@
         return crateScene;
     }
 
+    // A reveal leaves the rarity fill pinned at full opacity so the reward sits
+    // on it. Every teardown and shop handoff has to wipe that layer, otherwise
+    // the previous crate's color shows through the shop panel while it fades
+    // and slides away.
+    function resetCrateGlow(scene) {
+        const glow = scene && scene.querySelector('.nexus-loot-glow');
+        if (!glow) return;
+        cancelAnimations(glow);
+        glow.hidden = true;
+        glow.className = 'nexus-loot-glow';
+        glow.style.background = '';
+        glow.style.opacity = '';
+        glow.style.transform = '';
+    }
+
     function resetCrateScene() {
         const scene = buildCrateScene();
         global.clearTimeout(crateCloseTimer);
@@ -1208,12 +1224,7 @@
         scene.classList.remove('is-token', 'is-leaving', 'is-open-all', 'is-summary', 'is-preparing');
         scene.removeAttribute('aria-hidden');
         scene.hidden = true;
-        const glow = scene.querySelector('.nexus-loot-glow');
-        glow.hidden = true;
-        glow.className = 'nexus-loot-glow';
-        glow.style.background = '';
-        glow.style.opacity = '';
-        glow.style.transform = '';
+        resetCrateGlow(scene);
         const chest = scene.querySelector('.nexus-loot-chest');
         chest.src = CHEST_ART.closed;
         chest.hidden = false;
@@ -2140,6 +2151,7 @@
             crateScene.classList.remove('is-open-all');
             crateScene.style.opacity = '';
             cancelAnimations(crateScene);
+            resetCrateGlow(crateScene);
             if (crateSummaryUI) {
                 crateSummaryUI.summary.hidden = true;
                 crateSummaryUI.summary.style.removeProperty('--nexus-summary-row-h');

@@ -376,6 +376,9 @@ html.light-mode .nexus-loot-heading { text-shadow: none; }
 .nexus-loot-scene.is-preparing { cursor: default; }
 .nexus-loot-scene.is-preparing .nexus-loot-stage,
 .nexus-loot-scene.is-preparing .nexus-loot-summary { visibility: hidden; }
+/* The preparing scene is only the scrim under the shop handoff, so a reveal
+   fill left over from the last crate can never show through the leaving panel. */
+.nexus-loot-scene.is-preparing .nexus-loot-glow { display: none !important; }
 
 .nexus-loot-scene.is-token {
     background-color: #0b0a10;
