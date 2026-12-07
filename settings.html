@@ -1,12 +1,12 @@
-<!-- nexus-version: 4.59.4 -->
+<!-- nexus-version: 4.60.0 -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <title>Settings - Nexus</title>
     <script src="perf-boot.js?v=1"></script>
-    <link rel="stylesheet" href="style.css?v=100">
-    <link rel="stylesheet" href="nexus-ncoins.css?v=21">
+    <link rel="stylesheet" href="style.css?v=151">
+    <link rel="stylesheet" href="nexus-ncoins.css?v=27">
 <link rel="preload" href="Assets/GoogleSansFlex.woff2" as="font" type="font/woff2" crossorigin>
     <script src="bgm-manager.js?v=65"></script>
     <script src="nexus-transition.js?v=1"></script>
@@ -43,6 +43,8 @@
             } catch(e) {}
         })();
     </script>
+    <script src="nexus-theme.js?v=9"></script>
+<script src="nexus-icons.js?v=5" defer></script>
     <style>
         body {
             margin: 0; overflow: hidden; width: 100vw; height: 100vh;
@@ -59,7 +61,7 @@
 
         .modal-box h2 { color: var(--title-color); margin: 0 0 18px 0; font-size: 24px; }
         .settings-core-row {
-            display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+            display: grid; grid-template-columns: minmax(0, 1fr);
             gap: 14px; margin-bottom: 16px;
         }
         .settings-columns {
@@ -77,6 +79,7 @@
             margin-bottom: 10px; gap: 12px; text-align: left; flex-wrap: nowrap;
         }
         .setting-row:last-child { margin-bottom: 0; }
+        .setting-row[hidden] { display: none !important; }
         .setting-label { color: var(--settings-label-color); font-size: 16px; font-weight: bold; }
         .setting-section-title {
             color: var(--settings-label-color); font-size: 19px; font-weight: 800;
@@ -92,13 +95,13 @@
         .toggle-switch input { opacity: 0; width: 0; height: 0; }
         .slider {
             position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0;
-            background-color: #362854; transition: .3s; border-radius: 26px;
+            background-color: var(--border-color); transition: .3s; border-radius: 26px;
         }
         .slider:before {
             position: absolute; content: ""; height: 18px; width: 18px; left: 4px; bottom: 4px;
             background-color: white; transition: .3s; border-radius: 50%;
         }
-        input:checked + .slider { background-color: #9C27B0; }
+        input:checked + .slider { background-color: var(--splash-color); }
         input:checked + .slider:before { transform: translateX(24px); }
 
         .action-btn {
@@ -115,14 +118,50 @@
         }
         .custom-select:disabled { opacity: 0.65; cursor: not-allowed; }
 
+        /* Theme picker: one dropdown plus a Light/Dark pill. */
+        .theme-setting-row { align-items: flex-start; grid-column: 1 / -1; }
+        .theme-preview-card, #custom-backdrop-row { grid-column: 1 / -1; }
+        .theme-controls {
+            display: flex; flex: 1 1 auto; align-items: center; justify-content: flex-end;
+            flex-wrap: wrap; gap: 8px; min-width: 0;
+        }
+        .theme-controls .custom-select { min-width: 170px; max-width: 270px; }
+        .theme-mode-toggle {
+            display: inline-flex; flex: 0 0 auto; align-items: center; gap: 2px;
+            padding: 3px; border: 1px solid var(--border-color); border-radius: 999px;
+            background: var(--input-bg);
+        }
+        .theme-mode-btn {
+            border: 0; border-radius: 999px; padding: 6px 12px; cursor: pointer;
+            background: transparent; color: var(--muted-text); font: inherit;
+            font-size: 12px; font-weight: 800; line-height: 1; white-space: nowrap;
+            transition: background .15s ease, color .15s ease, box-shadow .15s ease;
+        }
+        .theme-mode-btn:hover { color: var(--text-color); }
+        .theme-mode-btn:disabled { opacity: .42; cursor: default; }
+        .theme-mode-btn:disabled:hover { color: var(--muted-text); }
+        .theme-mode-btn[aria-pressed="true"] {
+            background: var(--accent-btn-bg-hover); color: var(--accent-btn-text);
+            box-shadow: inset 0 0 0 1.5px var(--accent-btn-border);
+        }
+        .theme-mode-btn:focus-visible { outline: 2px solid var(--accent-btn-border-hover); outline-offset: 1px; }
+        .theme-preview-card {
+            display: flex; align-items: center; gap: 12px; margin: 0 0 14px;
+            padding: 10px 12px; border: 1px solid var(--border-color); border-radius: 12px;
+            background: var(--settings-row-bg); text-align: left;
+        }
+        .theme-preview-swatch {
+            flex: 0 0 92px; width: 92px; height: 52px; border-radius: 9px;
+            border: 1px solid var(--border-color); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08);
+            background: var(--panel-bg);
+        }
+        .theme-preview-copy { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+        .theme-preview-name { font-size: 15px; font-weight: 900; color: var(--theme-name-color, var(--title-color)); }
+        .theme-preview-desc { margin: 0; color: var(--muted-text); font-size: 12px; font-weight: 600; line-height: 1.4; }
         .settings-core-row .setting-row { margin: 0; padding: 10px 16px; }
         .settings-appearance-controls {
             display: flex; flex: 1 1 auto; align-items: center; justify-content: flex-end;
             flex-wrap: wrap; gap: 8px; min-width: 0;
-        }
-        .settings-inline-label {
-            color: var(--muted-text, #8f8f8f); font-size: 12px; font-weight: 800;
-            white-space: nowrap;
         }
         .settings-core-row .settings-appearance-controls .custom-select {
             min-width: 0; width: auto; flex: 0 1 auto;
@@ -133,7 +172,82 @@
         .settings-column .toggle-switch { flex: 0 0 50px; }
         .settings-column .material-nav-btn { flex: 0 0 auto; }
         .settings-core-row .custom-select { min-width: 160px; }
-        .settings-system-row { display:grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap:14px; margin:0 0 16px; }
+
+        /* Utilities / Customization panes */
+        .settings-viewport {
+            display: flex; flex: 1; overflow: hidden;
+            width: 100vw; position: relative;
+        }
+        .settings-slider-track {
+            display: flex; width: 200vw; height: 100%;
+            transition: transform 0.4s cubic-bezier(0.25, 1, 0.5, 1);
+        }
+        .settings-slider-track.group-active { transform: translateX(-100vw); }
+        .settings-pane {
+            flex: 0 0 100vw; width: 100vw; height: 100%;
+            display: flex; align-items: center; justify-content: center;
+            overflow-y: auto; padding: 16px 0; box-sizing: border-box;
+        }
+        .settings-pane .modal-box { flex: 0 0 auto; }
+        .settings-mode-switch-wrapper { z-index: 6; }
+        .settings-mode-switch { width: min(320px, 82vw); touch-action: pan-y; }
+        .settings-mode-switch .mode-switch-btn { gap: 7px; font-size: 13px; }
+        .settings-mode-switch .mode-switch-btn img {
+            width: 16px; height: 16px; flex: 0 0 auto;
+            filter: var(--icon-filter); opacity: .8;
+        }
+        .settings-mode-switch .mode-switch-btn.active img { opacity: 1; }
+        html.light-mode .settings-mode-switch .mode-switch-btn.active img {
+            filter: brightness(0) invert(1) !important;
+        }
+
+        /* Nameplate customization */
+        .nameplate-intro {
+            margin: 0 0 14px; text-align: left;
+            color: var(--muted-text, #8f8f8f); font-size: 12.5px; font-weight: 600; line-height: 1.45;
+        }
+        .nameplate-card {
+            display: flex; flex-direction: column; gap: 10px;
+            padding: 14px; border: 1px solid var(--border-color); border-radius: 14px;
+            background: var(--settings-row-bg); text-align: left;
+        }
+        .nameplate-card .custom-select { width: 100%; max-width: none; min-width: 0; }
+        .nameplate-preview {
+            display: flex; align-items: center; justify-content: center;
+            min-height: 68px; padding: 10px 14px; overflow: hidden;
+            border: 1px solid var(--border-color); border-radius: 10px;
+            background: var(--input-bg);
+        }
+        .nameplate-preview span {
+            max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+            color: #ffffff; font-size: clamp(20px, 2.4vw, 30px); font-weight: 900; line-height: 1.15;
+        }
+        .nameplate-desc {
+            margin: 0; min-height: 34px; color: #000;
+            background: #fff; border: 1px solid rgba(0, 0, 0, .08); border-radius: 8px;
+            padding: 8px 10px; box-sizing: border-box;
+            font-size: 12px; font-weight: 600; line-height: 1.45;
+        }
+        @media (max-width: 760px) {
+            header { height: auto; min-height: 70px; flex-wrap: wrap; row-gap: 8px; }
+            .settings-mode-switch-wrapper {
+                position: static; left: auto; transform: none; order: 3;
+                display: flex; justify-content: center; width: 100%;
+            }
+            .settings-mode-switch { width: min(320px, 92vw); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .settings-slider-track { transition: none; }
+        }
+        .settings-system-row { display:grid; grid-template-columns: minmax(0,1fr); gap:14px; margin:0 0 16px; }
+        .customization-section + .customization-section { margin-top: 20px; }
+        .customization-grid { display:grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap:14px; width:100%; }
+        .customization-grid .setting-row { margin: 0; }
+        .customization-section .setting-section-title { margin-top: 0; }
+        .nameplate-card-wide { width: 100%; box-sizing: border-box; }
+        @media (max-width: 760px) {
+            .customization-grid { grid-template-columns: minmax(0, 1fr); }
+        }
         .settings-profile-row { display:flex; gap:10px; align-items:center; width:min(520px,100%); }
         .settings-profile-row input { min-width:0; flex:1; padding:9px 12px; border:1px solid var(--border-color); border-radius:8px; background:var(--input-bg); color:var(--text-color); }
         .backup-confirm-actions { display:flex; justify-content:space-between; gap:12px; margin-top:22px; }
@@ -147,6 +261,11 @@
             .modal-box { padding: 16px; width: 94vw; max-width: 94vw; max-height: 80vh; }
             .settings-core-row, .settings-system-row, .settings-columns { grid-template-columns: minmax(0, 1fr); }
             .settings-core-row .custom-select { min-width: 0; width: min(180px, 48%); }
+            .theme-setting-row { flex-direction: column; align-items: stretch; }
+            .theme-setting-row .setting-label-group { min-width: 0; }
+            .theme-controls { justify-content: flex-start; width: 100%; }
+            .theme-controls .custom-select { max-width: none; flex: 1 1 100%; }
+            .theme-preview-swatch { flex-basis: 68px; width: 68px; height: 44px; }
         }
     </style>
     <link rel="prefetch" href="site-core.js?v=12">
@@ -172,13 +291,26 @@
     </script>
     <header>
         <h1 onclick="navigateWithFade('index.html')" style="cursor:pointer">Nexus Settings</h1>
+        <div class="chat-mode-switch-wrapper settings-mode-switch-wrapper">
+            <div class="chat-mode-switch settings-mode-switch" id="settings-mode-switch" role="tablist" aria-label="Settings sections">
+                <div class="mode-switch-slider" id="settings-mode-slider"></div>
+                <button type="button" class="mode-switch-btn active" id="settings-btn-utilities" role="tab" aria-selected="true" aria-controls="settings-pane-utilities">
+                    <img src="Assets/Util.svg" alt=""><span>Utilities</span>
+                </button>
+                <button type="button" class="mode-switch-btn" id="settings-btn-customization" role="tab" aria-selected="false" aria-controls="settings-pane-customization">
+                    <img src="Assets/Customization.svg" alt=""><span>Customization</span>
+                </button>
+            </div>
+        </div>
         <div class="controls">
             <button onclick="navigateWithFade('index.html')" class="material-nav-btn" style="--expanded-width: 125px;">
                 <img src="Assets/media-back-arrow.svg" alt=""><span>Home</span>
             </button>
         </div>
     </header>
-    <main style="display:flex; align-items:center; justify-content:center; flex:1; overflow:auto; width:100%; padding: 16px 0; box-sizing:border-box;">
+    <main class="settings-viewport">
+        <div class="settings-slider-track" id="settings-slider-track">
+        <section class="settings-pane" id="settings-pane-utilities" role="tabpanel" aria-label="Utilities" aria-hidden="false">
         <div class="modal-box">
             <h2><img src="Assets/Settings.svg" alt="" style="width: 24px; height: 24px; vertical-align: middle; margin-right: 8px; filter: var(--icon-filter);">Settings</h2>
             <div class="settings-core-row">
@@ -191,25 +323,10 @@
                         <option value="none">New Tab</option>
                     </select>
                 </div>
-                <div class="setting-row">
-                    <span class="setting-label">Theme</span>
-                    <div class="settings-appearance-controls">
-                        <select id="select-theme" class="custom-select" aria-label="Theme">
-                            <option value="system">System (browser)</option>
-                            <option value="dark">Dark</option>
-                            <option value="light">Light</option>
-                        </select>
-                        <span class="settings-inline-label">Background</span>
-                        <select id="select-background" class="custom-select" aria-label="Background"></select>
-                        <button id="background-upload" class="action-btn" style="background:#4a3b68;display:none;" type="button">Upload</button>
-                        <input id="background-file" type="file" accept="image/*" hidden>
-                    </div>
-                </div>
+
             </div>
 
             <div class="settings-system-row">
-                <div class="setting-row"><span class="setting-label">Nexus Profile</span><div class="settings-profile-row"><input id="profile-username" maxlength="24" placeholder="Guest"><button id="profile-save" class="action-btn" style="background:#4CAF50">Save</button><button id="profile-clear" class="action-btn" style="background:#4a3b68">Guest</button></div></div>
-                <div class="setting-row"><span class="setting-label">Display Name</span><div class="settings-profile-row"><input id="profile-display-name" maxlength="24" placeholder="Optional display name"><button id="profile-display-name-save" class="action-btn" style="background:#4CAF50">Save</button></div></div>
                 <div class="setting-row"><span class="setting-label">Backup &amp; Restore</span><div style="display:flex;gap:8px"><button id="backup-export" class="material-nav-btn" type="button"><img src="Assets/Backup.svg" alt=""><span>Backup</span></button><button id="backup-import-trigger" class="material-nav-btn" type="button"><span>Restore</span><img src="Assets/Restore.svg" alt=""></button><input id="backup-import-file" type="file" accept=".json,application/json" hidden></div></div>
             </div>
 
@@ -246,17 +363,6 @@
                     <div class="setting-section-title">Miscellaneous</div>
                     <div class="setting-row">
                         <div class="setting-label-group">
-                            <span class="setting-label">Font Family</span>
-                            <span class="setting-hint">Change the font across the entire website</span>
-                        </div>
-                        <select id="select-font-family" class="custom-select" style="min-width: 170px;">
-                            <option value="google-sans-flex">Google Sans Flex</option>
-                            <option value="space-grotesk">Space Grotesk</option>
-                            <option value="phikeqe">Phikeqe</option>
-                        </select>
-                    </div>
-                    <div class="setting-row">
-                        <div class="setting-label-group">
                             <span class="setting-label">Chat Notifications</span>
                             <span class="setting-hint">Show unread message badges on chat groups (default ON)</span>
                         </div>
@@ -288,6 +394,91 @@
                 </section>
             </div>
         </div>
+        </section>
+
+        <section class="settings-pane" id="settings-pane-customization" role="tabpanel" aria-label="Customization" aria-hidden="true" inert>
+            <div class="modal-box">
+                <h2><img src="Assets/Customization.svg" alt="" style="width: 24px; height: 24px; vertical-align: middle; margin-right: 8px; filter: var(--icon-filter);">Customization</h2>
+
+                <section class="customization-section">
+                    <div class="setting-section-title">Profile</div>
+                    <div class="customization-grid">
+                        <div class="setting-row">
+                            <div class="setting-label-group">
+                                <span class="setting-label">Username</span>
+                                <span class="setting-hint">Used in group chats and on your Home screen.</span>
+                            </div>
+                            <div class="settings-profile-row"><input id="profile-username" maxlength="24" placeholder="Guest"><button id="profile-save" class="action-btn" style="background:#4CAF50">Save</button><button id="profile-clear" class="action-btn" style="background:var(--panel-bg-alt);color:var(--text-color);">Guest</button></div>
+                        </div>
+                        <div class="setting-row">
+                            <div class="setting-label-group">
+                                <span class="setting-label">Display Name</span>
+                                <span class="setting-hint">Optional name shown next to your username.</span>
+                            </div>
+                            <div class="settings-profile-row"><input id="profile-display-name" maxlength="24" placeholder="Optional display name"><button id="profile-display-name-save" class="action-btn" style="background:#4CAF50">Save</button></div>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="customization-section">
+                    <div class="setting-section-title">Appearance</div>
+                    <div class="customization-grid">
+                        <div class="setting-row theme-setting-row">
+                            <div class="setting-label-group">
+                                <span class="setting-label">Theme</span>
+                                <span class="setting-hint">Colours every Nexus page. Unlock more in Loot Crates.</span>
+                            </div>
+                            <div class="theme-controls">
+                                <select id="select-theme" class="custom-select" aria-label="Theme"></select>
+                                <div class="theme-mode-toggle" role="group" aria-label="Light or dark appearance">
+                                    <button type="button" class="theme-mode-btn" id="theme-mode-light" data-theme-mode="light" aria-pressed="false">Light</button>
+                                    <button type="button" class="theme-mode-btn" id="theme-mode-dark" data-theme-mode="dark" aria-pressed="false">Dark</button>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="theme-preview-card" aria-live="polite">
+                            <div class="theme-preview-swatch" id="theme-preview-swatch" aria-hidden="true"></div>
+                            <div class="theme-preview-copy">
+                                <span class="theme-preview-name" id="theme-preview-name">Nexus</span>
+                                <p class="theme-preview-desc" id="theme-preview-desc"></p>
+                            </div>
+                        </div>
+                        <div class="setting-row" id="custom-backdrop-row" hidden>
+                            <div class="setting-label-group">
+                                <span class="setting-label">Custom backdrop</span>
+                                <span class="setting-hint">Used only by the Custom Backdrop theme.</span>
+                            </div>
+                            <div class="settings-appearance-controls">
+                                <button id="background-upload" class="action-btn" style="background:var(--panel-bg-alt);color:var(--text-color);" type="button">Upload</button>
+                                <input id="background-file" type="file" accept="image/*" hidden>
+                            </div>
+                        </div>
+                        <div class="setting-row">
+                            <div class="setting-label-group">
+                                <span class="setting-label">Font Family</span>
+                                <span class="setting-hint">Change the font across the entire website</span>
+                            </div>
+                            <select id="select-font-family" class="custom-select" style="min-width: 170px;">
+                                <option value="google-sans-flex">Google Sans Flex</option>
+                                <option value="space-grotesk">Space Grotesk</option>
+                                <option value="phikeqe">Phikeqe</option>
+                            </select>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="customization-section">
+                    <div class="setting-section-title">Nameplate</div>
+                    <p class="nameplate-intro">Nameplates style your name in chat and on your Home screen. Half of all Loot Crates contain a cosmetic — themes and nameplates split that half.</p>
+                    <div class="nameplate-card nameplate-card-wide">
+                        <select id="select-nameplate" class="custom-select" aria-label="Nameplate"></select>
+                        <div class="nameplate-preview"><span id="nameplate-preview">Your name</span></div>
+                        <p class="nameplate-desc" id="nameplate-desc"></p>
+                    </div>
+                </section>
+            </div>
+        </section>
+        </div>
     </main>
 
     <!-- Modal for Viewing "To Be Removed" Reported Games -->
@@ -316,65 +507,209 @@
         </div>
     </div>
 
-    <div id="backup-confirm-overlay" role="dialog" aria-modal="true" aria-labelledby="backup-confirm-title"><div class="modal-box"><h2 id="backup-confirm-title">Replace Nexus data?</h2><p id="backup-confirm-copy">This restore will replace the supported Nexus data currently stored in this browser. Continue?</p><div class="backup-confirm-actions"><button id="backup-confirm-yes" class="action-btn" style="background:#d84343">Confirm</button><button id="backup-confirm-no" class="action-btn" style="background:#4a3b68">Cancel</button></div></div></div>
-    <script src="nexus-profile.js?v=5"></script><script src="nexus-ncoins.js?v=21"></script><script src="nexus-backup.js?v=4"></script>
+    <div id="backup-confirm-overlay" role="dialog" aria-modal="true" aria-labelledby="backup-confirm-title"><div class="modal-box"><h2 id="backup-confirm-title">Replace Nexus data?</h2><p id="backup-confirm-copy">This restore will replace the supported Nexus data currently stored in this browser. Continue?</p><div class="backup-confirm-actions"><button id="backup-confirm-yes" class="action-btn" style="background:#d84343">Confirm</button><button id="backup-confirm-no" class="action-btn" style="background:var(--panel-bg-alt);color:var(--text-color);">Cancel</button></div></div></div>
+    <script src="nexus-profile.js?v=5"></script><script src="nexus-ncoins.js?v=30"></script><script src="nexus-backup.js?v=4"></script>
 
     <script>
         const localStorage = window.nexusStorage || window.localStorage;
-        // Theme
-        const selectTheme = document.getElementById('select-theme');
-        const savedTheme = localStorage.getItem('tb_theme');
-        // No stored choice means the browser decides, so show that instead of
-        // pretending the app is locked to dark.
-        selectTheme.value = savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : 'system';
-        
-        selectTheme.addEventListener('change', (e) => {
-            if (e.target.value === 'system') localStorage.removeItem('tb_theme');
-            else localStorage.setItem('tb_theme', e.target.value);
-            if (window.__nexusApplyTheme) window.__nexusApplyTheme();
-            else document.documentElement.classList.toggle('light-mode', e.target.value === 'light');
+
+        // =========================================
+        // UTILITIES / CUSTOMIZATION PANE SWITCH
+        // =========================================
+        const settingsSwitch = document.getElementById('settings-mode-switch');
+        const settingsModeSlider = document.getElementById('settings-mode-slider');
+        const settingsTrack = document.getElementById('settings-slider-track');
+        const settingsViewport = document.querySelector('.settings-viewport');
+        const settingsPaneUtilities = document.getElementById('settings-pane-utilities');
+        const settingsPaneCustomization = document.getElementById('settings-pane-customization');
+        const settingsBtnUtilities = document.getElementById('settings-btn-utilities');
+        const settingsBtnCustomization = document.getElementById('settings-btn-customization');
+        let settingsDragging = null;
+        let settingsSuppressClick = false;
+
+        function setSettingsView(view) {
+            const isCustomization = view === 'customization';
+            settingsBtnCustomization.classList.toggle('active', isCustomization);
+            settingsBtnUtilities.classList.toggle('active', !isCustomization);
+            settingsBtnCustomization.setAttribute('aria-selected', String(isCustomization));
+            settingsBtnUtilities.setAttribute('aria-selected', String(!isCustomization));
+            settingsSwitch.classList.toggle('group-active', isCustomization);
+            settingsTrack.classList.toggle('group-active', isCustomization);
+            settingsModeSlider.style.removeProperty('transition');
+            settingsModeSlider.style.removeProperty('transform');
+            // The offscreen pane must not be focusable: focusing one of its
+            // controls used to scroll the carousel under the visible pane while
+            // the switch still claimed the other side was active.
+            if (settingsPaneUtilities) {
+                settingsPaneUtilities.toggleAttribute('inert', isCustomization);
+                settingsPaneUtilities.setAttribute('aria-hidden', String(isCustomization));
+            }
+            if (settingsPaneCustomization) {
+                settingsPaneCustomization.toggleAttribute('inert', !isCustomization);
+                settingsPaneCustomization.setAttribute('aria-hidden', String(!isCustomization));
+            }
+            if (settingsViewport) settingsViewport.scrollLeft = 0;
+        }
+
+        settingsBtnUtilities.addEventListener('click', () => {
+            if (settingsSuppressClick) { settingsSuppressClick = false; return; }
+            setSettingsView('utilities');
+        });
+        settingsBtnCustomization.addEventListener('click', () => {
+            if (settingsSuppressClick) { settingsSuppressClick = false; return; }
+            setSettingsView('customization');
         });
 
-        // Backgrounds. Token, Mr. Moneybags and Custom are only offered once the N-Token unlocks them.
-        const backgroundSelect = document.getElementById('select-background');
+        // Drag the knob itself, matching the Chat header switch but following
+        // the pointer until it is released on one side. The listeners live on
+        // the window and no pointer capture is taken: capturing on the switch
+        // retargets the click there, so neither button would ever fire.
+        settingsSwitch.addEventListener('pointerdown', event => {
+            if (event.pointerType === 'mouse' && event.button !== 0) return;
+            const rect = settingsSwitch.getBoundingClientRect();
+            settingsDragging = { pointerId: event.pointerId, startX: event.clientX, rect, moved: false, ratio: 0 };
+        });
+        window.addEventListener('pointermove', event => {
+            if (!settingsDragging || event.pointerId !== settingsDragging.pointerId) return;
+            const rect = settingsDragging.rect;
+            const pad = 3;
+            const knob = rect.width / 2 - pad;
+            const max = rect.width - pad * 2 - knob;
+            const centre = event.clientX - rect.left - pad - knob / 2;
+            const ratio = max > 0 ? Math.min(1, Math.max(0, centre / max)) : 0;
+            if (Math.abs(event.clientX - settingsDragging.startX) > 4) settingsDragging.moved = true;
+            settingsDragging.ratio = ratio;
+            settingsModeSlider.style.transition = 'none';
+            settingsModeSlider.style.transform = `translateX(${ratio * 100}%)`;
+            // A mouse released outside the window sends no pointerup here. Its
+            // next move reports no buttons, so settle the drag then instead of
+            // leaving it stuck on the knob.
+            if (event.pointerType === 'mouse' && event.buttons === 0) finishSettingsDrag(event);
+        }, { passive: true });
+        function finishSettingsDrag(event) {
+            if (!settingsDragging || (event && event.pointerId !== settingsDragging.pointerId)) return;
+            const { moved, ratio } = settingsDragging;
+            settingsDragging = null;
+            settingsModeSlider.style.removeProperty('transition');
+            settingsModeSlider.style.removeProperty('transform');
+            if (!moved) return;
+            settingsSuppressClick = true;
+            // A drag that ends off the buttons produces no click to consume the
+            // flag, so clear it on the next tick as well.
+            setTimeout(() => { settingsSuppressClick = false; }, 0);
+            setSettingsView(ratio >= 0.5 ? 'customization' : 'utilities');
+        }
+        window.addEventListener('pointerup', finishSettingsDrag);
+        window.addEventListener('pointercancel', finishSettingsDrag);
+        setSettingsView('utilities');
+
+        // Theme + Light/Dark. The theme picker lists the whole collection,
+        // grouped by rarity, and keeps locked looks visible (disabled) so a
+        // player can see what the crates are still holding.
+        const themeSelect = document.getElementById('select-theme');
+        const themeLightBtn = document.getElementById('theme-mode-light');
+        const themeDarkBtn = document.getElementById('theme-mode-dark');
+        const themePreviewSwatch = document.getElementById('theme-preview-swatch');
+        const themePreviewName = document.getElementById('theme-preview-name');
+        const themePreviewDesc = document.getElementById('theme-preview-desc');
+        const customBackdropRow = document.getElementById('custom-backdrop-row');
         const backgroundUpload = document.getElementById('background-upload');
         const backgroundFile = document.getElementById('background-file');
-        function renderBackgroundSettings() {
-            if (!backgroundSelect || !window.NexusWallet) return;
-            const unlocked = NexusWallet.hasToken();
-            const current = NexusWallet.getBackground();
-            const options = [{ value: 'default', label: 'Default (changes with theme)' }];
-            if (unlocked) {
-                options.push(
-                    { value: 'token', label: 'Token' },
-                    { value: 'money', label: 'Mr. Moneybags' },
-                    { value: 'custom', label: 'Custom' }
-                );
-            }
-            backgroundSelect.replaceChildren(...options.map(item => {
-                const option = document.createElement('option');
-                option.value = item.value;
-                option.textContent = item.label;
-                return option;
-            }));
-            backgroundSelect.value = options.some(item => item.value === current) ? current : 'default';
-            backgroundUpload.style.display = unlocked && backgroundSelect.value === 'custom' ? '' : 'none';
+        const THEME_GROUP_ORDER = [
+            { key: 'default', label: 'Default' },
+            { key: 'uncommon', label: 'Uncommon' },
+            { key: 'rare', label: 'Rare' },
+            { key: 'epic', label: 'Epic' },
+            { key: 'legendary', label: 'Legendary' },
+            { key: 'special', label: 'Special' }
+        ];
+
+        function renderThemeMode() {
+            if (!window.NexusTheme) return;
+            const mode = typeof NexusTheme.getEffectiveMode === 'function'
+                ? NexusTheme.getEffectiveMode()
+                : NexusTheme.getMode();
+            if (themeLightBtn) themeLightBtn.setAttribute('aria-pressed', String(mode === 'light'));
+            if (themeDarkBtn) themeDarkBtn.setAttribute('aria-pressed', String(mode === 'dark'));
         }
-        if (backgroundSelect) {
-            renderBackgroundSettings();
-            backgroundSelect.addEventListener('change', () => {
-                NexusWallet.setBackground(backgroundSelect.value);
-                renderBackgroundSettings();
+
+        function renderThemes() {
+            if (!window.NexusTheme || !themeSelect) return;
+            const current = NexusTheme.getEquipped();
+            const mode = typeof NexusTheme.getEffectiveMode === 'function'
+                ? NexusTheme.getEffectiveMode()
+                : NexusTheme.getMode();
+            themeSelect.replaceChildren();
+            THEME_GROUP_ORDER.forEach(groupInfo => {
+                const group = NexusTheme.catalog.filter(theme => {
+                    if (groupInfo.key === 'default') return theme.kind === 'default';
+                    if (groupInfo.key === 'special') return theme.id === 'theme-custom';
+                    return theme.rarity === groupInfo.key && theme.id !== 'theme-custom';
+                });
+                if (!group.length) return;
+                const optgroup = document.createElement('optgroup');
+                optgroup.label = groupInfo.label;
+                group.forEach(theme => {
+                    const owned = NexusTheme.isUnlocked(theme.id);
+                    const option = document.createElement('option');
+                    option.value = theme.id;
+                    option.textContent = owned ? theme.name : theme.name + ' — Locked';
+                    option.title = theme.description;
+                    option.disabled = !owned;
+                    optgroup.appendChild(option);
+                });
+                themeSelect.appendChild(optgroup);
             });
+            themeSelect.value = current;
+
+            const theme = NexusTheme.byId(current) || NexusTheme.byId(NexusTheme.DEFAULT_THEME);
+            if (themePreviewSwatch) themePreviewSwatch.style.background = NexusTheme.previewFor(theme, mode);
+            if (themePreviewName) {
+                themePreviewName.textContent = theme.name;
+                themePreviewName.style.color = NexusTheme.nameColorFor(theme, mode);
+            }
+            if (themePreviewDesc) themePreviewDesc.textContent = theme.description;
+            if (customBackdropRow) customBackdropRow.hidden = current !== 'theme-custom';
+            if (themeLightBtn) {
+                // Midnight and N-Token have permanently dark backdrops, so their
+                // Light button has nothing to switch to; keep that from looking
+                // like a broken toggle and keep the pressed state consistent.
+                const alwaysDark = typeof NexusTheme.isAlwaysDark === 'function'
+                    ? NexusTheme.isAlwaysDark(theme)
+                    : current === 'theme-midnight' || current === 'theme-ntoken';
+                themeLightBtn.disabled = alwaysDark;
+                themeLightBtn.title = alwaysDark ? `${theme.name} is always dark` : '';
+                if (!alwaysDark) themeLightBtn.removeAttribute('title');
+            }
+            renderThemeMode();
+        }
+
+        if (themeSelect) {
+            themeSelect.addEventListener('change', () => {
+                if (!NexusTheme.setEquipped(themeSelect.value)) renderThemes();
+                else renderThemes();
+            });
+            if (themeLightBtn) themeLightBtn.addEventListener('click', () => { NexusTheme.setMode('light'); renderThemes(); });
+            if (themeDarkBtn) themeDarkBtn.addEventListener('click', () => { NexusTheme.setMode('dark'); renderThemes(); });
+            window.addEventListener('nexus:themechange', renderThemes);
+            window.addEventListener('nexus-item-unlocked', renderThemes);
+            window.addEventListener('nexus-ntoken-change', renderThemes);
+            window.addEventListener('storage', event => {
+                if (!event.key || ['tb_theme', 'tb_nexus_theme_v1', 'tb_ncoins_unlocked_items_v1', 'tb_ncoins_token_v1'].includes(event.key)) renderThemes();
+            });
+            renderThemes();
+        }
+
+        if (backgroundUpload && backgroundFile) {
             backgroundUpload.addEventListener('click', () => backgroundFile.click());
             backgroundFile.addEventListener('change', async () => {
                 const file = backgroundFile.files && backgroundFile.files[0];
-                if (!file) return;
+                if (!file || !window.NexusWallet) return;
                 backgroundUpload.disabled = true;
                 try {
                     await NexusWallet.saveCustomBackground(file);
-                    NexusWallet.setBackground('custom');
-                    renderBackgroundSettings();
+                    NexusTheme.setEquipped('theme-custom');
+                    renderThemes();
                 } catch (error) {
                     if (typeof nexusAlert === 'function') await nexusAlert(error.message);
                     else alert(error.message);
@@ -383,8 +718,6 @@
                     backgroundFile.value = '';
                 }
             });
-            window.addEventListener('nexus-ntoken-change', renderBackgroundSettings);
-            window.addEventListener('nexus-background-change', renderBackgroundSettings);
         }
 
         // Media Settings
@@ -500,7 +833,7 @@
             } catch (error) { await nexusAlert(error.message); }
         };
         document.getElementById('profile-save').onclick = async () => {
-            try { NexusProfile.save(profileInput.value); await nexusAlert('Your local username has been saved.'); }
+            try { NexusProfile.save(profileInput.value); renderNameplates(); await nexusAlert('Your local username has been saved.'); }
             catch (error) {
                 await nexusAlert(error.message);
                 const current = window.NexusProfile && NexusProfile.get();
@@ -510,6 +843,7 @@
         document.getElementById('profile-clear').onclick = async () => {
             try {
                 NexusProfile.clear(); profileInput.value = ''; if (displayNameInput) displayNameInput.value = '';
+                renderNameplates();
                 await nexusAlert('Your local profile was removed. You can still join anonymous rooms as a guest.');
             } catch (error) {
                 await nexusAlert(error.message);
@@ -586,6 +920,79 @@
             storage.removeItem('tb_tutorial_step');
             navigateWithFade('index.html');
         };
+
+        // =========================================
+        // NAMEPLATES
+        // =========================================
+        const NAMEPLATE_RARITY_GROUPS = ['legendary', 'epic', 'rare', 'uncommon'];
+        const NAMEPLATE_RARITY_ORDER = Object.fromEntries(NAMEPLATE_RARITY_GROUPS.map((key, index) => [key, index]));
+
+        function renderNameplates() {
+            if (!window.NexusWallet) return;
+            const select = document.getElementById('select-nameplate');
+            const desc = document.getElementById('nameplate-desc');
+            const preview = document.getElementById('nameplate-preview');
+            if (!select || !desc || !preview) return;
+            const owned = new Set(NexusWallet.unlockedItems());
+            // Source order keeps each family together (all Neon variants in a
+            // row), then the groups themselves are separated by rarity. Locked
+            // plates are listed too, so the groups and the full collection are
+            // visible before anything is pulled.
+            const sourceOrder = new Map(NexusWallet.nameplates.map((item, index) => [item.id, index]));
+            const plates = NexusWallet.nameplates
+                .slice()
+                .sort((a, b) => ((NAMEPLATE_RARITY_ORDER[a.rarity] ?? 9) - (NAMEPLATE_RARITY_ORDER[b.rarity] ?? 9))
+                    || ((sourceOrder.get(a.id) ?? 0) - (sourceOrder.get(b.id) ?? 0)));
+            const profile = window.NexusProfile && NexusProfile.get();
+            const previewName = profile ? profile.username : 'Your name';
+            const current = NexusWallet.getNameplate();
+            select.replaceChildren();
+            const none = document.createElement('option');
+            none.value = 'none';
+            none.textContent = owned.size ? 'None' : 'None — unlock nameplates in Loot Crates';
+            select.appendChild(none);
+            NAMEPLATE_RARITY_GROUPS.forEach(rarityKey => {
+                const group = plates.filter(item => item.rarity === rarityKey);
+                if (!group.length) return;
+                const rarity = window.NexusLoot && NexusLoot.RARITIES[rarityKey];
+                const optgroup = document.createElement('optgroup');
+                optgroup.label = rarity ? rarity.label : rarityKey;
+                group.forEach(item => {
+                    const isOwned = owned.has(item.id);
+                    const option = document.createElement('option');
+                    option.value = item.id;
+                    option.textContent = isOwned ? item.name : item.name + ' — Locked';
+                    option.title = item.description;
+                    option.disabled = !isOwned;
+                    optgroup.appendChild(option);
+                });
+                select.appendChild(optgroup);
+            });
+            select.value = plates.some(item => item.id === current && owned.has(item.id)) ? current : 'none';
+            const item = NexusWallet.nameplateById(select.value);
+            desc.textContent = item
+                ? item.description
+                : (owned.size
+                    ? 'No nameplate equipped. Your name keeps its usual colour.'
+                    : 'No nameplates unlocked yet. Open Loot Crates to find one.');
+            preview.textContent = previewName;
+            NexusWallet.applyNameplate(preview);
+        }
+
+        const nameplateSelect = document.getElementById('select-nameplate');
+        if (nameplateSelect) {
+            nameplateSelect.addEventListener('change', () => {
+                // setNameplate emits nexus-nameplate-change, which redraws the
+                // list; calling renderNameplates here would rebuild it twice.
+                NexusWallet.setNameplate(nameplateSelect.value);
+            });
+        }
+
+        if (window.NexusWallet) {
+            renderNameplates();
+            window.addEventListener('nexus-item-unlocked', renderNameplates);
+            window.addEventListener('nexus-nameplate-change', renderNameplates);
+        }
 
         // =========================================
         // DEVELOPER MODE & "TO BE REMOVED" SYSTEM

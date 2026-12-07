@@ -5,7 +5,7 @@
 <head>
     <title>Nexus Files</title>
     <script src="perf-boot.js?v=1"></script>
-    <link rel="stylesheet" href="style.css?v=96"><link rel="preload" href="Assets/GoogleSansFlex.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="style.css?v=151"><link rel="preload" href="Assets/GoogleSansFlex.woff2" as="font" type="font/woff2" crossorigin>
     <script>
         (function() {
             // An explicit Dark/Light choice wins; otherwise follow the
@@ -34,6 +34,8 @@
             if (localStorage.getItem('tb_dev_mode') === 'true') document.documentElement.classList.add('dev-mode');
         })();
     </script>
+<script src="nexus-theme.js?v=9"></script>
+<script src="nexus-icons.js?v=5" defer></script>
     <style>
         @font-face { font-family: 'Space Grotesk'; src: url('Assets/SpaceGrotesk-Regular.ttf') format('truetype'); font-weight: 400; font-display: swap; }
         @font-face { font-family: 'Space Grotesk'; src: url('Assets/SpaceGrotesk-Medium.ttf') format('truetype'); font-weight: 500; font-display: swap; }
@@ -45,8 +47,8 @@
             --text-color: #ffffff;
             --panel-bg: rgba(26, 16, 43, 0.3);
             --panel-bg-alt: #1c1430;
-            --btn-bg: #2b1f45;
-            --btn-bg-hover: #3d2c61;
+            --btn-bg: var(--accent-btn-bg);
+            --btn-bg-hover: var(--accent-btn-bg-hover);
             --border-color: rgba(220, 210, 240, 0.3);
         }
 
@@ -55,8 +57,8 @@
             --text-color: #120c1f;
             --panel-bg: rgba(220, 214, 232, 0.3);
             --panel-bg-alt: #dcd6e8;
-            --btn-bg: #dcd6e8;
-            --btn-bg-hover: #ffffff;
+            --btn-bg: var(--accent-btn-bg);
+            --btn-bg-hover: var(--accent-btn-bg-hover);
             --border-color: rgba(18, 12, 31, 0.2);
         }
 
@@ -138,7 +140,7 @@
 
         .sidebar-btn.empty:hover {
             transform: none;
-            background: #2c2c2c;
+            background: var(--panel-bg-alt);
         }
 
         .main-content {

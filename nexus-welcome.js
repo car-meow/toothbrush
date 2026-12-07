@@ -3,7 +3,7 @@
     const storage = window.nexusStorage || window.localStorage;
     const KEY = 'tb_welcome_v2_complete';
     const style = document.createElement('style');
-    style.textContent = `#nexus-welcome-overlay{position:fixed;inset:0;z-index:50000;background:rgba(5,3,12,.78);backdrop-filter: none;display:none;align-items:center;justify-content:center;padding:18px}.nw-wrap{width:min(620px,94vw);color:var(--text-color);text-align:center;animation:nw-in .55s ease both}.nw-title{font-size:clamp(30px,6vw,52px);font-weight:900;color:var(--title-color);filter:blur(12px);animation:nw-title-in .8s ease forwards}.nw-card{margin:24px auto 0;padding:clamp(22px,5vw,38px);border-radius:22px;border:1px solid var(--border-color);background:var(--modal-bg);box-shadow:0 25px 90px #0009;animation:nw-card-in .5s .2s ease both}.nw-card.nw-enter-right{animation:nw-enter-right .42s ease both}.nw-card.nw-fly-left{animation:nw-fly-left .2s ease forwards}.nw-card h2{margin:0 0 22px;color:var(--title-color)}.nw-field{width:100%;box-sizing:border-box;padding:13px 16px;border-radius:10px;background:var(--input-bg);border:1px solid var(--border-color);color:var(--text-color);font-size:17px;margin-bottom:14px}.nw-actions{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}.nw-button{border:0;border-radius:999px;padding:12px 22px;font-weight:800;font-size:15px;cursor:pointer;color:#fff;background:#6840ad}.nw-guest-link{display:block;margin:12px 0 0 auto;padding:0;border:0;background:transparent;color:#786b8f;font:inherit;font-size:12px;cursor:pointer}#nexus-welcome-overlay button.nw-guest-link,#nexus-welcome-overlay button.nw-guest-link:hover{padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;color:#786b8f!important;box-shadow:none!important;text-shadow:none!important;transform:none!important;filter:none!important}#nexus-welcome-overlay button.nw-guest-link:hover{text-decoration:underline}.nw-guest-link:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:2px}.nw-note{font-size:13px;color:var(--muted-text,#aaa);margin:20px 0 14px}.nw-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:left}.nw-setting{display:flex;justify-content:space-between;align-items:center;background:var(--settings-row-bg);padding:12px;border-radius:10px;gap:8px}.nw-select{background:var(--input-bg);color:var(--text-color);border:1px solid var(--border-color);border-radius:8px;padding:8px;max-width:55%}@keyframes nw-in{from{opacity:0}to{opacity:1}}@keyframes nw-title-in{to{filter:blur(0);transform:translateY(0)}}@keyframes nw-card-in{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:scale(1)}}@keyframes nw-enter-right{from{opacity:0;transform:translateX(50vw)}to{opacity:1;transform:translateX(0)}}@keyframes nw-fly-left{to{opacity:0;transform:translateX(-50vw)}}@media(max-width:520px){.nw-grid{grid-template-columns:1fr}}`;
+    style.textContent = `#nexus-welcome-overlay{position:fixed;inset:0;z-index:50000;background:rgba(5,3,12,.78);backdrop-filter: none;display:none;align-items:center;justify-content:center;padding:18px}.nw-wrap{width:min(620px,94vw);color:var(--text-color);text-align:center;animation:nw-in .55s ease both}.nw-title{font-size:clamp(30px,6vw,52px);font-weight:900;color:var(--title-color);filter:blur(12px);animation:nw-title-in .8s ease forwards}.nw-card{margin:24px auto 0;padding:clamp(22px,5vw,38px);border-radius:22px;border:1px solid var(--border-color);background:var(--modal-bg);box-shadow:0 25px 90px #0009;animation:nw-card-in .5s .2s ease both}.nw-card.nw-enter-right{animation:nw-enter-right .42s ease both}.nw-card.nw-fly-left{animation:nw-fly-left .2s ease forwards}.nw-card h2{margin:0 0 22px;color:var(--title-color)}.nw-field{width:100%;box-sizing:border-box;padding:13px 16px;border-radius:10px;background:var(--input-bg);border:1px solid var(--border-color);color:var(--text-color);font-size:17px;margin-bottom:14px}.nw-actions{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}.nw-button{border:0;border-radius:999px;padding:12px 22px;font-weight:800;font-size:15px;cursor:pointer;color:var(--bg-color);background:var(--accent-btn-border)}.nw-guest-link{display:block;margin:12px 0 0 auto;padding:0;border:0;background:transparent;color:var(--muted-text);font:inherit;font-size:12px;cursor:pointer}#nexus-welcome-overlay button.nw-guest-link,#nexus-welcome-overlay button.nw-guest-link:hover{padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;color:var(--muted-text)!important;box-shadow:none!important;text-shadow:none!important;transform:none!important;filter:none!important}#nexus-welcome-overlay button.nw-guest-link:hover{text-decoration:underline}.nw-guest-link:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:2px}.nw-note{font-size:13px;color:var(--muted-text,#aaa);margin:20px 0 14px}.nw-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:left}.nw-setting{display:flex;justify-content:space-between;align-items:center;background:var(--settings-row-bg);padding:12px;border-radius:10px;gap:8px}.nw-select{background:var(--input-bg);color:var(--text-color);border:1px solid var(--border-color);border-radius:8px;padding:8px;max-width:55%}@keyframes nw-in{from{opacity:0}to{opacity:1}}@keyframes nw-title-in{to{filter:blur(0);transform:translateY(0)}}@keyframes nw-card-in{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:scale(1)}}@keyframes nw-enter-right{from{opacity:0;transform:translateX(50vw)}to{opacity:1;transform:translateX(0)}}@keyframes nw-fly-left{to{opacity:0;transform:translateX(-50vw)}}@media(max-width:520px){.nw-grid{grid-template-columns:1fr}}`;
     style.textContent += `
         #nexus-welcome-overlay .nw-card { position:relative; isolation:isolate; background:transparent; }
         #nexus-welcome-overlay .nw-setting { background:var(--settings-row-bg); width:100%; box-sizing:border-box; }
@@ -32,14 +32,14 @@
         #nexus-welcome-overlay .nw-tooltip-wrap { position:relative; min-width:0; }
         #nexus-welcome-overlay .nw-setting { min-height:48px; cursor:help; }
         #nexus-welcome-overlay .nw-setting.nw-control-setting { cursor:default; }
-        #nexus-welcome-overlay .nw-tooltip { position:absolute; top:50%; width:230px; box-sizing:border-box; padding:12px 14px; border:1px solid #a28db9; border-radius:12px; background:#ded4eb; color:#35234c; box-shadow:0 8px 24px #0005; font-size:13px; line-height:1.4; text-align:left; opacity:0; visibility:hidden; pointer-events:none; transform:translateY(-50%) scale(.97); transition:opacity .16s ease,transform .16s ease,visibility .16s; z-index:20; }
+        #nexus-welcome-overlay .nw-tooltip { position:absolute; top:50%; width:230px; box-sizing:border-box; padding:12px 14px; border:1px solid var(--border-color); border-radius:12px; background:var(--panel-bg-alt); color:var(--text-color); box-shadow:0 8px 24px #0005; font-size:13px; line-height:1.4; text-align:left; opacity:0; visibility:hidden; pointer-events:none; transform:translateY(-50%) scale(.97); transition:opacity .16s ease,transform .16s ease,visibility .16s; z-index:20; }
         #nexus-welcome-overlay .nw-tooltip-side-left { right:calc(100% + 12px); }
         #nexus-welcome-overlay .nw-tooltip-side-right { left:calc(100% + 12px); }
         #nexus-welcome-overlay .nw-tooltip-wrap:hover .nw-tooltip,
         #nexus-welcome-overlay .nw-tooltip-wrap:focus-within:not(.nw-pointer-focused) .nw-tooltip { opacity:1; visibility:visible; transform:translateY(-50%) scale(1); }
-        #nexus-welcome-overlay .nw-tooltip-title { display:block; font-weight:800; color:#35234c; }
-        #nexus-welcome-overlay .nw-tooltip-description { display:block; margin-top:5px; font-size:11px; color:#35234c; }
-        #nexus-welcome-overlay .nw-tooltip-simple { color:#35234c; }
+        #nexus-welcome-overlay .nw-tooltip-title { display:block; font-weight:800; color:var(--text-color); }
+        #nexus-welcome-overlay .nw-tooltip-description { display:block; margin-top:5px; font-size:11px; color:var(--muted-text); }
+        #nexus-welcome-overlay .nw-tooltip-simple { color:var(--text-color); }
         @media(max-width:700px) {
             #nexus-welcome-overlay .nw-tooltip-side-left,
             #nexus-welcome-overlay .nw-tooltip-side-right { left:0; right:auto; top:calc(100% + 8px); transform:translateY(-4px); }
@@ -147,7 +147,9 @@
         if (key === 'tb_theme' && value === 'system') storage.removeItem('tb_theme');
         else storage.setItem(key, value);
         if (key === 'tb_theme') {
-            if (window.__nexusApplyTheme) window.__nexusApplyTheme();
+            if (window.NexusTheme && typeof window.NexusTheme.setMode === 'function') {
+                window.NexusTheme.setMode(value === 'system' ? null : value);
+            } else if (window.__nexusApplyTheme) window.__nexusApplyTheme();
             else document.documentElement.classList.toggle('light-mode', value === 'light');
         }
         if (key === 'tb_cloak_preset') { if (window.setCloakPreset) window.setCloakPreset(value); else { storage.setItem(key, value); if (window.applyTabCloak) window.applyTabCloak(); } }
@@ -301,6 +303,9 @@
         opening.textContent = message;
         name.textContent = `${profile.username}!`;
         name.classList.toggle('nexus-rainbow-text', !!(window.NexusProfile && NexusProfile.hasRainbowEffectFor(profile.username)));
+        if (window.NexusWallet && typeof NexusWallet.applyNameplates === 'function') {
+            NexusWallet.applyNameplates(greeting);
+        }
         logo.style.display = '';
         logo.textContent = 'Nexus,';
         logoRow.insertBefore(logo, logoRow.firstChild);
@@ -323,6 +328,9 @@
         logo._greetingMeasure();
     }
     window.addEventListener('nexus-legolooper-rainbow-change', updateGreeting);
+    window.addEventListener('nexus-nameplate-change', () => {
+        if (window.NexusWallet && typeof NexusWallet.applyNameplates === 'function') NexusWallet.applyNameplates();
+    });
     function goTo(nextStep) {
         const oldCard = overlay && overlay.querySelector('.nw-card');
         const goingBack = nextStep < step;

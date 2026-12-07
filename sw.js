@@ -1,5 +1,5 @@
 // nexus-version: 4.59.4
-const CACHE_NAME = 'nexus-cache-v170';
+const CACHE_NAME = 'nexus-cache-v189';
 self.__NEXUS_BASE = new URL('./', self.location).pathname;
 
 // Proxy middleware & dual-engine (Scramjet + Ultraviolet) imports
@@ -126,7 +126,7 @@ self.addEventListener('message', event => {
 // Repeat navigations used to go through the network-first handler at the bottom
 // of this file: every sidebar click re-requested the stylesheet, every script
 // and the 3.8 MB font, and how fast that felt depended entirely on how fresh the
-// browser's HTTP cache happened to be. The pages below, plus /Assets/ and the
+// browser's HTTP cache happened to be. The pages below, plus /Assets/, /Backdrops/ and the
 // CSS/JS they pull in, are now answered from CacheStorage first and refreshed in
 // the background.
 //
@@ -151,6 +151,7 @@ function isShellAsset(url) {
     const path = url.pathname;
 
     if (path.startsWith(base + 'Assets/')) return true;
+    if (path.startsWith(base + 'Backdrops/')) return true;
 
     if (path.startsWith(base + 'app/')) {
         return /\.(css|js|mjs)$/.test(path);
@@ -180,11 +181,16 @@ const ASSETS_TO_CACHE = [
     './media.html',
     './settings.html',
     './prox.html',
-    './prox.html?v=139',
+    './prox.html?v=140',
     './nexus-storage.js?v=1',
+    './nexus-theme.js',
+    './nexus-theme.js?v=9',
+    './nexus-icons.js?v=5',
+    './app/proxy-icon-mask.js',
+    './app/proxy-icon-mask.js?v=6',
     './app/proxy-engine.mjs',
     './app/proxy-engine.mjs?v=134',
-    './app/proxy-chrome.css?v=137',
+    './app/proxy-chrome.css?v=145',
     './app/search-autocomplete.mjs?v=134',
     './app/ascii-effect.mjs',
     './app/ascii-effect.mjs?v=140',
@@ -195,7 +201,7 @@ const ASSETS_TO_CACHE = [
     './app/proxy-loading-ascii.css',
     './app/proxy-loading-ascii.css?v=4',
     './app/proxy-theme.js',
-    './app/proxy-theme.js?v=1',
+    './app/proxy-theme.js?v=2',
     './testa.html',
     './clSINGLEFILE.html',
     './stash-manifest.json',
@@ -211,9 +217,15 @@ const ASSETS_TO_CACHE = [
     './SpaceflightSimulator/TemplateData/favicon.ico',
     './style.css',
     './style.css?v=96',
+    './style.css?v=103',
+    './style.css?v=108',
+    './style.css?v=141',
+    './style.css?v=151',
     './style.css?v=134',
     './home-widgets.css?v=11',
-    './home-widgets.js?v=10',
+    './home-widgets.js?v=16',
+    './nexus-ncoins.css?v=27',
+    './nexus-ncoins.js?v=30',
     './perf-boot.js?v=1',
     './online-presence.js?v=9',
     './app.js',
@@ -287,8 +299,8 @@ const ASSETS_TO_CACHE = [
     './Assets/pop.gif',
     './Assets/yesAdded.png',
     './Assets/tutorial.pdf',
-    './Assets/performanceBG.jpg',
-    './Assets/performanceBGlight.jpg',
+    './Backdrops/performanceBG.jpg',
+    './Backdrops/performanceBGlight.jpg',
     './Assets/GoogleSansFlex.woff2'
 ];
 
@@ -337,8 +349,12 @@ function fetchWithDeadline(request, ms) {
 
 const PROXY_CORE_ASSETS = [
     './prox.html',
-    './prox.html?v=139',
+    './prox.html?v=140',
     './nexus-storage.js?v=1',
+    './nexus-theme.js',
+    './nexus-theme.js?v=9',
+    './app/proxy-icon-mask.js',
+    './app/proxy-icon-mask.js?v=6',
     './app/proxy-engine.mjs',
     './app/proxy-engine.mjs?v=134',
     './app/proxy-inspect.js?v=134',
@@ -347,7 +363,7 @@ const PROXY_CORE_ASSETS = [
     './app/proxy-loader.mjs?v=137',
     './app/proxy-loader.css?v=135',
     './app/search-autocomplete.mjs?v=134',
-    './app/proxy-chrome.css?v=137',
+    './app/proxy-chrome.css?v=145',
     './app/diag.js?v=134',
     './app/diag.css?v=136',
     './app/ascii-effect.mjs',
@@ -359,7 +375,7 @@ const PROXY_CORE_ASSETS = [
     './app/proxy-loading-ascii.css',
     './app/proxy-loading-ascii.css?v=4',
     './app/proxy-theme.js',
-    './app/proxy-theme.js?v=1',
+    './app/proxy-theme.js?v=2',
     './testa.html',
     './Assets/Error.svg',
     './Assets/Diag.svg',
@@ -707,12 +723,16 @@ self.addEventListener('fetch', event => {
     // Cache-first for the app shell, with a background refresh so the next
     // visit picks up a deploy without ever waiting on one.
     if (url.origin === self.location.origin && isShellAsset(url)) {
+        // Backdrop art changes only with a cache bump, so serve it from cache
+        // without re-downloading hundreds of KB in the background on every
+        // Home visit. CSS/JS still refresh in the background below.
+        const isBackdrop = url.pathname.startsWith((self.__NEXUS_BASE || '/') + 'Backdrops/');
         event.respondWith((async () => {
             const cache = await caches.open(CACHE_NAME);
             const cached = await cache.match(event.request).catch(() => null);
 
             if (cached) {
-                event.waitUntil((async () => {
+                if (!isBackdrop) event.waitUntil((async () => {
                     try {
                         const fresh = await fetch(event.request);
                         if (fresh && fresh.status === 200) {

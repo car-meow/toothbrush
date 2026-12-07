@@ -1,4 +1,4 @@
-<!-- nexus-version: 4.59.4 -->
+<!-- nexus-version: 4.60.0 -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -6,11 +6,11 @@
 <meta name="color-scheme" content="light dark">
 <title>New Tab</title>
 <script src="perf-boot.js?v=1"></script>
-<link rel="stylesheet" href="style.css?v=141">
+<link rel="stylesheet" href="style.css?v=151">
 <link rel="preload" href="Assets/GoogleSansFlex.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="home-widgets.css?v=12">
-<link rel="stylesheet" href="nexus-ncoins.css?v=21">
-<link rel="stylesheet" href="app/proxy-chrome.css?v=137">
+    <link rel="stylesheet" href="nexus-ncoins.css?v=27">
+<link rel="stylesheet" href="app/proxy-chrome.css?v=145">
     <script src="bgm-manager.js?v=66"></script>
     <script src="nexus-transition.js?v=1"></script>
     <script>
@@ -44,11 +44,14 @@
                 });
                 window.__nexusApplyTheme = applyTheme;
                 if (document.documentElement.classList.contains('light-mode')) {
-                    document.write('<style>body { background-color: #bbbbbb; }</style>');
+                    document.write('<style>body { background-color: var(--bg-color, #bbbbbb); }</style>');
                 }
             } catch(e) {}
         })();
     </script>
+<script src="nexus-theme.js?v=9"></script>
+<script src="nexus-icons.js?v=5" defer></script>
+<script src="app/proxy-icon-mask.js?v=6" defer></script>
 <style>
 /* ============================================
    BODY & BACKGROUND
@@ -86,8 +89,8 @@ body {
     pointer-events: auto !important;
 }
 .home-splash {
-    font-size: 18px; font-style: italic; color: #ffffff; font-weight: bold;
-    text-shadow: 2px 2px 5px rgba(0,0,0,0.8); margin-top: 10px;
+    font-size: 18px; font-style: italic; color: var(--splash-color); font-weight: bold;
+    text-shadow: 0 2px 9px rgba(var(--theme-accent-rgb), 0.35); margin-top: 10px;
     text-align: center; max-width: 500px; transition: opacity 0.15s;
 }
 .button-row { display: flex; justify-content: center; gap: 18px; flex-wrap: wrap; }
@@ -116,10 +119,10 @@ body {
     justify-content: center;
     min-width: 5.5em;
     padding: clamp(7px, 0.8vw, 11px) clamp(12px, 1.25vw, 18px);
-    border: 2px solid #3c393d;
+    border: 2px solid var(--border-color);
     border-radius: 999px;
-    background: rgba(18, 18, 18, 0.58);
-    color: #fff;
+    background: var(--glass-panel);
+    color: var(--text-color);
     font-size: clamp(12px, 1.15vw, 16px);
     font-weight: 700;
     line-height: 1;
@@ -130,10 +133,10 @@ body {
     pointer-events: none;
 }
 html.light-mode .online-users-bubble {
-    border-color: #3c393d;
-    background: #fff;
-    color: #171717;
-    box-shadow: 0 4px 18px rgba(0,0,0,0.12);
+    border-color: var(--border-color);
+    background: var(--glass-panel);
+    color: var(--text-color);
+    box-shadow: 0 4px 18px rgba(var(--theme-accent-rgb), 0.12);
 }
 @media (max-width: 480px) {
     .online-users-bubble { top: 10px; left: 10px; right: auto; }
@@ -635,10 +638,10 @@ body.chrome-autohide .online-users-bubble {
 <script src="tutorial-engine.js?v=4"></script>
 <script src="nexus-profile.js?v=5"></script>
 <script src="nexus-loot-phrases.js?v=2"></script>
-<script src="nexus-ncoins.js?v=21"></script>
-<script src="nexus-welcome.js?v=27"></script>
+    <script src="nexus-ncoins.js?v=30"></script>
+    <script src="nexus-welcome.js?v=30"></script>
 <script src="online-presence.js?v=9" defer></script>
-<script src="home-widgets.js?v=15" defer></script>
+<script src="home-widgets.js?v=16" defer></script>
 <script type="module">
     import { initAsciiEffect } from './app/ascii-effect.mjs?v=140';
     import { initSearchAutocomplete } from './app/search-autocomplete.mjs?v=134';
@@ -692,7 +695,7 @@ body.chrome-autohide .online-users-bubble {
         const base = window.location.href.substring(0, window.location.href.lastIndexOf('/') + 1);
         // Version the proxy entry so a device cannot keep an old prox.html
         // that still points at the pre-light-mode chrome stylesheet.
-        iframe.src = `${base}prox.html?v=139${query ? `&url=${encodeURIComponent(query)}` : ''}`;
+        iframe.src = `${base}prox.html?v=140${query ? `&url=${encodeURIComponent(query)}` : ''}`;
         win.document.body.appendChild(iframe);
 
         // If prox.html's module graph never runs (blocked or stalled before it
@@ -713,7 +716,7 @@ body.chrome-autohide .online-users-bubble {
                 // this fallback is not a second error surface.
                 const css = doc.createElement('link');
                 css.rel = 'stylesheet';
-                css.href = new URL('app/proxy-chrome.css?v=137', window.location.href).href;
+                css.href = new URL('app/proxy-chrome.css?v=145', window.location.href).href;
                 doc.head.appendChild(css);
                 const page = doc.createElement('div');
                 page.className = 'nexus-error-page';

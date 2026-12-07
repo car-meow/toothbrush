@@ -1,4 +1,4 @@
-// nexus-version: 4.59.4
+// nexus-version: 4.60.1
 // N-Coins wallet, Loot Crates, N-Token unlocks, and the legolooper cheat menu.
 // The loot table is intentionally data-driven: add an entry with
 // NexusLoot.addItem({...}) or append to LOOT_ITEMS below and it becomes a drop.
@@ -60,6 +60,76 @@
         epic: 1000,
         legendary: 2500
     });
+    const DUPLICATE_LABEL = 'DUPLICATE';
+
+    // ── Nameplates ────────────────────────────────────────────────────
+    // Cosmetic styles for the name shown above chat messages and on the Home
+    // screen. A normal roll is split three ways: coins 50%, themes 25% and
+    // nameplates 25%. Inside each cosmetic group the rarity weights still
+    // follow 50 / 32 / 14 / 4, so a legendary theme is a little rarer than a
+    // legendary coin and a legendary plate is a little rarer than a legendary
+    // theme. Adding another theme or plate dilutes only its own group.
+    // One nameplate applies everywhere the name is shown. The two old slot
+    // keys are read once so an existing selection survives this change.
+    const NAMEPLATE_KEY = 'tb_nexus_nameplate_v1';
+    const LEGACY_NAMEPLATE_KEYS = Object.freeze(['tb_nexus_nameplate_chat_v1', 'tb_nexus_nameplate_home_v1']);
+    const PALETTE_VARIANTS = Object.freeze(['red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'purple', 'pink']);
+    const NEON_VARIANTS = Object.freeze(['pink', 'blue', 'green', 'orange', 'purple']);
+
+    function capitaliseVariant(variant) {
+        return variant.charAt(0).toUpperCase() + variant.slice(1);
+    }
+
+    function palettePlate(variant) {
+        return {
+            id: 'nameplate-' + variant,
+            name: capitaliseVariant(variant),
+            rarity: 'uncommon',
+            weight: 200,
+            className: 'nexus-np-' + variant,
+            description: `Could be worse. At least it's cheerful... right? It's so ${variant}.`
+        };
+    }
+
+    function neonPlate(variant) {
+        return {
+            id: 'nameplate-neon-' + variant,
+            name: 'Neon ' + capitaliseVariant(variant),
+            rarity: 'epic',
+            weight: 63,
+            className: 'nexus-np-neon nexus-np-neon-' + variant,
+            description: `This one really shines compared to the rest. No, really. Now in ${variant}!`
+        };
+    }
+
+    // Source order is the display order: each family stays together (all Neon
+    // variants sit next to each other) and the families follow the rarities.
+    const NAMEPLATES = [
+        { id: 'nameplate-wood', name: 'Wood', rarity: 'uncommon', weight: 200, className: 'nexus-np-wood',
+            description: 'Down to earth. Not bad... okay who am I kidding, this sucks.' },
+        ...PALETTE_VARIANTS.map(palettePlate),
+        { id: 'nameplate-fire', name: 'Fire', rarity: 'rare', weight: 384, className: 'nexus-np-fire',
+            description: 'Wow, this is fire. (ba dum tsss)' },
+        { id: 'nameplate-industrial', name: 'Industrial', rarity: 'rare', weight: 384, className: 'nexus-np-industrial',
+            description: 'This one has quite a sharp look to it.' },
+        { id: 'nameplate-carbon-fiber', name: 'Carbon Fiber', rarity: 'rare', weight: 384, className: 'nexus-np-carbon-fiber',
+            description: 'Vrooooooom!!!' },
+        { id: 'nameplate-ocean', name: 'Ocean', rarity: 'epic', weight: 63, className: 'nexus-np-ocean',
+            description: "Now we're getting somewhere! This is pretty pretty!" },
+        { id: 'nameplate-marble', name: 'Marble', rarity: 'epic', weight: 63, className: 'nexus-np-marble',
+            description: 'Timeless and elegant. Nice pull.' },
+        ...NEON_VARIANTS.map(neonPlate),
+        { id: 'nameplate-gemstone', name: 'Gemstone', rarity: 'epic', weight: 63, className: 'nexus-np-gemstone',
+            description: 'Put a ring on it! No, wait, other way. Put IT on a ring.' },
+        { id: 'nameplate-royal', name: 'Royal', rarity: 'legendary', weight: 72, className: 'nexus-np-royal',
+            description: 'Regal beauty.' },
+        { id: 'nameplate-hydrodip', name: 'Hydrodip', rarity: 'legendary', weight: 72, className: 'nexus-np-hydrodip',
+            description: "Everyone's gonna be so jealous!!!" }
+    ];
+    const NAMEPLATE_TYPE = 'nameplate';
+    // Dynamic plates add their classes here, so switching away from one can
+    // strip them again.
+    const NAMEPLATE_CLASSES = Array.from(new Set(NAMEPLATES.flatMap(plate => plate.className.split(' '))));
 
     const COMPACT_UNITS = Object.freeze([
         [1e15, 'Q'],
@@ -82,14 +152,41 @@
         return `${number > 0 ? '+' : number < 0 ? '-' : ''}${formatNumber(Math.abs(number))}`;
     }
 
-    // Weights are relative. Coins currently own the whole table, so the four
-    // rarity tiers split it 50 / 30 / 15 / 5. Future themes, backgrounds or
-    // cosmetics can be appended with any weight and they will be rolled too.
+    // Weights are relative within each group. A normal roll first picks one of
+    // three groups: coins 50%, themes 25%, nameplates 25%. Inside each group
+    // the item weights decide the exact drop. Coins keep their 50 / 30 / 15 / 5
+    // split; theme and plate rarities split 50 / 32 / 14 / 4.
+    const COIN_DROP_CHANCE = 0.5;
+    const THEME_DROP_CHANCE = 0.25;
+    const NAMEPLATE_DROP_CHANCE = 0.25;
+    const THEME_TYPE = 'theme';
+    const THEME_ITEMS = (global.NexusTheme && Array.isArray(global.NexusTheme.droppable)
+        ? global.NexusTheme.droppable
+        : []).map(theme => ({
+            id: theme.id,
+            type: THEME_TYPE,
+            themeId: theme.id,
+            rarity: theme.rarity,
+            weight: theme.weight,
+            name: theme.name,
+            description: theme.description,
+            image: 'Assets/newFeature.svg'
+        }));
     const LOOT_ITEMS = [
-        { id: 'coins-uncommon', type: 'coins', rarity: 'uncommon', weight: 50, min: 150, max: 299 },
-        { id: 'coins-rare', type: 'coins', rarity: 'rare', weight: 30, min: 300, max: 400 },
-        { id: 'coins-epic', type: 'coins', rarity: 'epic', weight: 15, min: 700, max: 1250 },
-        { id: 'coins-legendary', type: 'coins', rarity: 'legendary', weight: 5, min: 1250, max: 4000 }
+        { id: 'coins-uncommon', type: 'coins', rarity: 'uncommon', weight: 1800, min: 150, max: 299 },
+        { id: 'coins-rare', type: 'coins', rarity: 'rare', weight: 1080, min: 300, max: 400 },
+        { id: 'coins-epic', type: 'coins', rarity: 'epic', weight: 540, min: 700, max: 1250 },
+        { id: 'coins-legendary', type: 'coins', rarity: 'legendary', weight: 180, min: 1250, max: 4000 },
+        ...NAMEPLATES.map(plate => ({
+            id: plate.id,
+            type: NAMEPLATE_TYPE,
+            rarity: plate.rarity,
+            weight: plate.weight,
+            name: plate.name,
+            className: plate.className,
+            description: plate.description
+        })),
+        ...THEME_ITEMS
     ];
 
     let wallet = null;
@@ -256,66 +353,169 @@
         return true;
     }
 
+    // ── Nameplate selection + application ─────────────────────────────
+    function nameplateById(id) {
+        const key = String(id || '');
+        return NAMEPLATES.find(plate => plate.id === key) || null;
+    }
+
+    function getNameplate() {
+        let stored = null;
+        try { stored = storage.getItem(NAMEPLATE_KEY); } catch (_) {}
+        if (stored && stored !== 'none' && nameplateById(stored) && unlockedItems().includes(stored)) return stored;
+        if (stored === null) {
+            // First run after the two-slot version: chat wins when it holds any
+            // explicit value (including None); otherwise adopt a valid home
+            // selection.
+            for (const legacyKey of LEGACY_NAMEPLATE_KEYS) {
+                let legacy = null;
+                try { legacy = storage.getItem(legacyKey); } catch (_) {}
+                if (legacy === null) continue;
+                if (legacy === 'none') {
+                    try { storage.setItem(NAMEPLATE_KEY, 'none'); } catch (_) {}
+                    return 'none';
+                }
+                if (nameplateById(legacy) && unlockedItems().includes(legacy)) {
+                    try { storage.setItem(NAMEPLATE_KEY, legacy); } catch (_) {}
+                    return legacy;
+                }
+            }
+        }
+        return 'none';
+    }
+
+    function setNameplate(id) {
+        const next = id && id !== 'none' && nameplateById(id) && unlockedItems().includes(id) ? id : 'none';
+        try { storage.setItem(NAMEPLATE_KEY, next); } catch (_) {}
+        applyNameplates();
+        emit('nexus-nameplate-change', { id: next });
+        return next;
+    }
+
+    function paintNameplate(element, plate) {
+        if (!element || !element.classList) return;
+        const wanted = plate && plate.className ? plate.className.split(/\s+/).filter(Boolean) : [];
+        element.classList.toggle('nexus-np', !!plate);
+        // Remove only plate classes that are not part of the new plate, so a
+        // multi-class plate (neon shares a base class with its variants) is
+        // never stripped by the next plate in the list.
+        NAMEPLATE_CLASSES.forEach(name => element.classList.toggle(name, wanted.includes(name)));
+    }
+
+    function applyNameplate(element) {
+        paintNameplate(element, nameplateById(getNameplate()));
+    }
+
+    function applyNameplates(root) {
+        const scope = root && typeof root.querySelectorAll === 'function' ? root : doc;
+        if (!scope || typeof scope.querySelectorAll !== 'function') return;
+        const collect = selector => [
+            ...(scope.matches && scope.matches(selector) ? [scope] : []),
+            ...scope.querySelectorAll(selector)
+        ];
+        const equippedPlate = nameplateById(getNameplate());
+        collect('.nexus-greeting-name').forEach(element => paintNameplate(element, equippedPlate));
+
+        const profile = global.NexusProfile && global.NexusProfile.get();
+        const username = profile ? String(profile.username || '').trim().toLowerCase() : '';
+        collect('.name-tag[data-username], .user-pill[data-username]').forEach(element => {
+            // Anonymous rooms assign their own temporary name, so the message
+            // container's self marker is the reliable signal there.
+            const mine = (!!username && String(element.dataset.username || '').trim().toLowerCase() === username)
+                || !!element.closest('.chat-msg-container.is-self');
+            const plate = mine ? equippedPlate : null;
+            paintNameplate(element, plate);
+            if (!element.classList.contains('user-pill')) return;
+            // The pill's inline background is the name colour, which would sit
+            // behind a nameplate gradient. Keep it for later and let the plate
+            // style the text on its own.
+            if (plate) {
+                if (element.dataset.npPlate !== '1') {
+                    element.dataset.npPlate = '1';
+                    element.dataset.npBackground = element.style.background || '';
+                    element.style.removeProperty('background');
+                }
+            } else if (element.dataset.npPlate === '1') {
+                element.style.background = element.dataset.npBackground || '';
+                delete element.dataset.npPlate;
+                delete element.dataset.npBackground;
+            }
+        });
+    }
+
+    function pickStandardLoot() {
+        const coinPool = LOOT_ITEMS.filter(item => item.type === 'coins');
+        const themePool = LOOT_ITEMS.filter(item => item.type === THEME_TYPE);
+        const platePool = LOOT_ITEMS.filter(item => item.type === NAMEPLATE_TYPE);
+        const groups = [
+            { items: coinPool, weight: COIN_DROP_CHANCE },
+            { items: themePool, weight: THEME_DROP_CHANCE },
+            { items: platePool, weight: NAMEPLATE_DROP_CHANCE }
+        ].filter(group => group.items.length);
+        if (!groups.length) return null;
+        const group = pickWeighted(groups);
+        return pickWeighted(group.items);
+    }
+
     function grantToken() {
         const firstUnlock = !hasToken();
         try { storage.setItem(KEYS.token, 'true'); } catch (_) {}
         addCoins(TOKEN_REWARD_COINS, 'token');
-        unlockItem('ntoken-background');
-        unlockItem('moneybags-background');
+        unlockItem('theme-ntoken');
+        unlockItem('theme-moneybags');
         if (firstUnlock) setBackground('token');
         emit('nexus-ntoken-change', { hasToken: true, firstUnlock });
         return firstUnlock;
     }
 
-    // ── Backgrounds ───────────────────────────────────────────────────
+    // ── Themes / legacy background compatibility ──────────────────────
+    // The Theme picker is the one place a backdrop is chosen now. These
+    // wrappers keep old callers (and the first N-Token grant) working by
+    // translating the three legacy background values into theme ids.
+    const LEGACY_BACKGROUND_THEMES = Object.freeze({
+        default: 'nexus',
+        token: 'theme-ntoken',
+        money: 'theme-moneybags',
+        custom: 'theme-custom'
+    });
+
     function customBackground() {
         try { return storage.getItem(KEYS.customBackground) || ''; } catch (_) { return ''; }
     }
 
     function getBackground() {
-        let mode = 'default';
-        try { mode = storage.getItem(KEYS.background) || 'default'; } catch (_) {}
-        if (mode !== 'token' && mode !== 'money' && mode !== 'custom') return 'default';
-        if (!hasToken()) return 'default';
-        return mode;
+        const themeId = global.NexusTheme ? global.NexusTheme.getEquipped() : 'nexus';
+        if (themeId === 'theme-ntoken') return 'token';
+        if (themeId === 'theme-moneybags') return 'money';
+        if (themeId === 'theme-custom') return 'custom';
+        return 'default';
     }
 
     function setBackground(mode) {
+        const themeId = LEGACY_BACKGROUND_THEMES[mode] || 'nexus';
+        if (global.NexusTheme) {
+            const changed = global.NexusTheme.setEquipped(themeId);
+            if (changed) {
+                try { storage.setItem(KEYS.background, mode === 'default' ? 'default' : mode); } catch (_) {}
+                emit('nexus-background-change', { background: mode || 'default', themeId });
+                return mode || 'default';
+            }
+            return getBackground();
+        }
         let next = mode === 'token' || mode === 'money' || mode === 'custom' ? mode : 'default';
         if (next !== 'default' && !hasToken()) next = 'default';
         try { storage.setItem(KEYS.background, next); } catch (_) {}
-        applyBackground();
         emit('nexus-background-change', { background: next });
         return next;
     }
 
     function applyBackground() {
-        if (!doc.body) return;
-        const mode = getBackground();
-        let layer = doc.getElementById('nexus-background-layer');
-        if (!doc.body.classList.contains('home-screen') || mode === 'default') {
-            if (layer) layer.remove();
-            doc.documentElement.removeAttribute('data-nexus-background');
+        if (global.NexusTheme) {
+            global.NexusTheme.apply();
             return;
         }
-        if (!layer) {
-            layer = doc.createElement('div');
-            layer.id = 'nexus-background-layer';
-            layer.setAttribute('aria-hidden', 'true');
-            doc.body.insertBefore(layer, doc.body.firstChild);
-        }
-        layer.classList.toggle('nexus-token-rainbow', mode === 'token');
-        if (mode === 'token') {
-            // A tiled HSL-style gradient has matching edge colors, so the
-            // animated N-Token backdrop has no visible image seam.
-            layer.style.backgroundImage = '';
-        } else if (mode === 'money') {
-            layer.style.backgroundImage = 'url("Assets/moneyBG.png")';
-        } else {
-            const data = customBackground();
-            layer.style.backgroundImage = data ? `url("${data}")` : 'none';
-        }
-        doc.documentElement.setAttribute('data-nexus-background', mode);
+        const layer = doc.getElementById('nexus-background-layer');
+        if (layer) layer.remove();
     }
 
     function saveCustomBackground(file) {
@@ -391,14 +591,34 @@
     }
 
     // ── Loot table ────────────────────────────────────────────────────
+    function registerNameplate(item) {
+        if (!item || !item.id || NAMEPLATES.some(plate => plate.id === item.id)) return;
+        NAMEPLATES.push({
+            id: item.id,
+            name: String(item.name || 'Nameplate'),
+            rarity: item.rarity,
+            weight: Math.max(0, Number(item.weight) || 0),
+            className: String(item.className || ''),
+            description: String(item.description || '')
+        });
+        String(item.className || '').split(/\s+/).filter(Boolean).forEach(className => {
+            if (!NAMEPLATE_CLASSES.includes(className)) NAMEPLATE_CLASSES.push(className);
+        });
+    }
+
     function addItem(definition) {
         if (!definition || typeof definition !== 'object') throw new Error('A loot item needs a definition.');
         if (!RARITIES[definition.rarity]) throw new Error('Unknown loot rarity: ' + definition.rarity);
         const item = Object.assign({}, definition);
         item.id = String(item.id || '').trim();
         if (!item.id) item.id = 'item-' + Math.random().toString(36).slice(2, 9);
-        if (!['coins', 'theme', 'background', 'cosmetic', 'token'].includes(item.type)) item.type = 'cosmetic';
+        if (!['coins', 'theme', 'background', 'cosmetic', 'token', NAMEPLATE_TYPE].includes(item.type)) item.type = 'cosmetic';
         item.weight = Math.max(0, Number(item.weight) || 0);
+        if (item.type === NAMEPLATE_TYPE) {
+            if (NAMEPLATES.some(plate => plate.id === item.id)) return item.id;
+            if (!String(item.className || '').trim()) throw new Error('A nameplate needs a className.');
+            registerNameplate(item);
+        }
         LOOT_ITEMS.push(item);
         return item.id;
     }
@@ -454,10 +674,20 @@
     function applyDuplicateCompensation(drop) {
         if (!drop || drop.type === 'coins' || drop.type === 'token') return drop;
         if (!drop.itemId || !unlockedItems().includes(drop.itemId)) return drop;
-        const configured = drop.item && Number(drop.item.duplicateCoins);
-        const amount = Number.isFinite(configured) && configured > 0
-            ? Math.floor(configured)
-            : (DUPLICATE_COINS[drop.rarity] || DUPLICATE_COINS.uncommon);
+        // A duplicate cosmetic pays half of a coin roll of its rarity,
+        // rounded to the nearest whole N-coin (a 3000-coin legendary roll
+        // becomes 1500 for a Hydrodip or Midnight).
+        let amount = 0;
+        if (drop.item && (drop.item.type === NAMEPLATE_TYPE || drop.item.type === THEME_TYPE)) {
+            const band = LOOT_ITEMS.find(entry => entry.type === 'coins' && entry.rarity === drop.rarity);
+            if (band) amount = Math.round(randomCoinAmount(band.min, band.max) / 2);
+        }
+        if (!amount) {
+            const configured = drop.item && Number(drop.item.duplicateCoins);
+            amount = Number.isFinite(configured) && configured > 0
+                ? Math.floor(configured)
+                : (DUPLICATE_COINS[drop.rarity] || DUPLICATE_COINS.uncommon);
+        }
         return {
             type: 'coins',
             rarity: drop.rarity,
@@ -481,7 +711,7 @@
             return applyDuplicateCompensation(resolveItem(pickWeighted(pool)));
         }
         if (!hasToken() && Math.random() < TOKEN_CHANCE) return tokenDrop();
-        return applyDuplicateCompensation(resolveItem(pickWeighted(LOOT_ITEMS)));
+        return applyDuplicateCompensation(resolveItem(pickStandardLoot()));
     }
 
     function grantDrop(drop) {
@@ -903,7 +1133,7 @@
             if (!drop || typeof drop !== 'object' || !Object.prototype.hasOwnProperty.call(RARITIES, drop.rarity)) return false;
             if (drop.type === 'token') return true;
             if (drop.type === 'coins') return Number.isFinite(Number(drop.amount)) && Number(drop.amount) > 0;
-            if (drop.type !== 'theme' && drop.type !== 'background' && drop.type !== 'cosmetic') return false;
+            if (drop.type !== 'theme' && drop.type !== 'background' && drop.type !== 'cosmetic' && drop.type !== NAMEPLATE_TYPE) return false;
             return typeof drop.name === 'string' && drop.name.trim().length > 0;
         });
         if (!drops.length) {
@@ -1246,7 +1476,7 @@
         const reward = scene.querySelector('.nexus-loot-reward');
         reward.hidden = true;
         reward.innerHTML = '';
-        reward.classList.remove('is-animating');
+        reward.classList.remove('is-animating', 'is-theme');
         reward.style.opacity = '';
         reward.style.transform = '';
         const proceed = scene.querySelector('.nexus-loot-continue');
@@ -1548,10 +1778,32 @@
         }
         if (drop.type === 'coins') {
             const coinImage = COIN_IMAGES[rarity.key] || COIN_IMAGES.uncommon;
+            const note = drop.duplicateOf ? DUPLICATE_LABEL : phraseFor(rarity.key);
             return `
                 <img class="nexus-loot-reward-image" src="${coinImage}" alt="${rarity.label} N-coins">
                 <div class="nexus-loot-reward-name">+${formatNumber(drop.amount)} N-coins</div>
-                <div class="nexus-loot-reward-note">${phraseFor(rarity.key)}</div>`;
+                <div class="nexus-loot-reward-note">${note}</div>`;
+        }
+        if (drop.type === NAMEPLATE_TYPE) {
+            const plate = drop.item || nameplateById(drop.itemId) || {};
+            const plateClasses = plate.className ? ' ' + plate.className : '';
+            return `
+                <img class="nexus-loot-reward-image is-nameplate" src="Assets/Name.svg?v=2" alt="">
+                <div class="nexus-loot-reward-name nexus-np${plateClasses}">${String(drop.name || 'Nameplate')}</div>
+                <div class="nexus-loot-reward-note is-nameplate-desc">${String(plate.description || phraseFor(rarity.key))}</div>`;
+        }
+        if (drop.type === THEME_TYPE) {
+            const theme = (drop.item && drop.item.themeId && global.NexusTheme)
+                ? global.NexusTheme.byId(drop.item.themeId)
+                : (drop.itemId && global.NexusTheme ? global.NexusTheme.byId(drop.itemId) : null);
+            const nameColor = theme && global.NexusTheme
+                ? global.NexusTheme.nameColorFor(theme, 'light')
+                : '#7a4a21';
+            const description = (theme && theme.description) || (drop.item && drop.item.description) || phraseFor(rarity.key);
+            return `
+                <span class="nexus-loot-reward-theme-icon" role="img" aria-label="New theme"></span>
+                <div class="nexus-loot-reward-name" style="color:${nameColor}">${String(drop.name || 'Theme')}</div>
+                <div class="nexus-loot-reward-note is-theme-desc">${String(description)}</div>`;
         }
         const image = drop.item && drop.item.image ? drop.item.image : 'Assets/closed.png?v=2';
         return `
@@ -1635,6 +1887,7 @@
             crateRevealTimer = 0;
             if (generation !== crateGeneration) return;
             reward.innerHTML = rewardMarkup(drop, rarity);
+            reward.classList.toggle('is-theme', drop.type === THEME_TYPE);
             reward.hidden = false;
             animateRewardIn(reward, generation);
             proceed.textContent = hasNext
@@ -1687,24 +1940,54 @@
             imageSrc = COIN_IMAGES[rarity.key] || COIN_IMAGES.uncommon;
             label = `+${formatNumber(drop.amount)} N-coins`;
             alt = `${rarity.label} N-coins`;
+            row.classList.add('is-coins');
             row.style.backgroundColor = rarity.color;
         } else {
             imageSrc = drop.item && drop.item.image ? drop.item.image : imageSrc;
             row.style.backgroundColor = rarity.color;
+            if (drop.type === NAMEPLATE_TYPE) {
+                // The row keeps the rarity colour; the inset black outline and
+                // black icon in CSS separate it from every other row.
+                row.classList.add('is-nameplate');
+                imageSrc = 'Assets/Name.svg?v=2';
+            } else if (drop.type === THEME_TYPE) {
+                // Theme rows use a parchment plate so the brown outline, brown
+                // icon and each theme's own colour stay readable. The card in
+                // CSS owns those colours; nothing here depends on the rarity
+                // fill that other rows use.
+                row.classList.add('is-theme');
+                row.style.backgroundColor = 'var(--theme-row-paper, #f7f0e3)';
+                const theme = (drop.item && drop.item.themeId && global.NexusTheme)
+                    ? global.NexusTheme.byId(drop.item.themeId)
+                    : (drop.itemId && global.NexusTheme ? global.NexusTheme.byId(drop.itemId) : null);
+                if (theme) {
+                    row.style.setProperty('--theme-row-name', global.NexusTheme.nameColorFor(theme, 'light'));
+                }
+            }
         }
-        if (drop.rarity !== 'token') {
+        const isTheme = row.classList.contains('is-theme');
+        if (drop.rarity !== 'token' && !isTheme) {
             row.style.color = rarity.key === 'uncommon' || rarity.key === 'legendary' ? '#10131a' : '#ffffff';
         }
-        const image = doc.createElement('img');
-        image.src = imageSrc;
-        image.alt = alt;
-        image.draggable = false;
+        const plate = drop.type === NAMEPLATE_TYPE ? (drop.item || nameplateById(drop.itemId)) : null;
+        const image = doc.createElement(isTheme ? 'span' : 'img');
+        if (isTheme) {
+            image.className = 'nexus-loot-summary-theme-icon';
+            image.setAttribute('role', 'img');
+            image.setAttribute('aria-label', 'New theme');
+        } else {
+            image.src = imageSrc;
+            image.alt = alt;
+            image.draggable = false;
+        }
         const name = doc.createElement('span');
         name.className = 'nexus-loot-summary-name';
+        if (plate) paintNameplate(name, plate);
         name.textContent = label;
+        name.title = label;
         const phrase = doc.createElement('span');
         phrase.className = 'nexus-loot-summary-phrase';
-        phrase.textContent = phraseFor(rarity.key);
+        phrase.textContent = plate ? plate.description : (drop.duplicateOf ? DUPLICATE_LABEL : (isTheme && drop.item && drop.item.description ? drop.item.description : phraseFor(rarity.key)));
         phrase.title = phrase.textContent;
         row.append(image, name, phrase);
         row.setAttribute('aria-label', `${label}, ${rarity.label}: ${phrase.textContent}`);
@@ -2276,6 +2559,9 @@
             }
         } else if (event.key === KEYS.background || event.key === KEYS.customBackground) {
             applyBackground();
+        } else if (event.key === NAMEPLATE_KEY || LEGACY_NAMEPLATE_KEYS.includes(event.key)) {
+            applyNameplates();
+            emit('nexus-nameplate-change', { id: getNameplate() });
         } else if (event.key === KEYS.token) {
             emit('nexus-ntoken-change', { hasToken: hasToken() });
         }
@@ -2389,6 +2675,7 @@
     function init() {
         ensureWallet();
         applyBackground();
+        applyNameplates();
         startOnlineClock();
         if (global.requestIdleCallback) global.requestIdleCallback(preloadCrateArt, { timeout: 2500 });
         else global.setTimeout(preloadCrateArt, 1200);
@@ -2444,6 +2731,12 @@
         grantToken,
         unlockedItems,
         unlockItem,
+        nameplates: NAMEPLATES,
+        nameplateById,
+        getNameplate,
+        setNameplate,
+        applyNameplate,
+        applyNameplates,
         getBackground,
         setBackground,
         applyBackground,

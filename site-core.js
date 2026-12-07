@@ -160,7 +160,7 @@
                     iframe.style.width = '100%';
                     iframe.style.height = '100%';
                     iframe.style.border = 'none';
-                    iframe.src = window.location.href.substring(0, window.location.href.lastIndexOf('/') + 1) + 'prox.html?v=139';
+                    iframe.src = window.location.href.substring(0, window.location.href.lastIndexOf('/') + 1) + 'prox.html?v=140';
                     win.document.body.appendChild(iframe);
                 } else {
                     if (window.nexusAlert) window.nexusAlert('Pop-up blocked! Please allow pop-ups to open the proxy.');

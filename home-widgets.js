@@ -417,8 +417,12 @@
     }
 
     function applyTheme(theme) {
-        try { storage.setItem('tb_theme', theme); } catch (_) {}
-        document.documentElement.classList.toggle('light-mode', theme === 'light');
+        if (window.NexusTheme && typeof window.NexusTheme.setMode === 'function') {
+            window.NexusTheme.setMode(theme);
+        } else {
+            try { storage.setItem('tb_theme', theme); } catch (_) {}
+            document.documentElement.classList.toggle('light-mode', theme === 'light');
+        }
         const button = content.get('theme');
         if (button) updateThemeWidget(button);
         window.dispatchEvent(new CustomEvent('nexus-theme-change', { detail: { theme } }));

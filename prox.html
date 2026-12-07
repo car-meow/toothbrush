@@ -8,11 +8,13 @@
 <link rel="icon" id="dynamic-favicon" type="image/png" href="Assets/newtab.png">
 <link rel="shortcut icon" id="shortcut-favicon" type="image/png" href="Assets/newtab.png">
 <script src="nexus-storage.js?v=1"></script>
-<link rel="stylesheet" href="app/proxy-chrome.css?v=137">
+<script src="nexus-theme.js?v=9"></script>
+<link rel="stylesheet" href="app/proxy-chrome.css?v=145">
 <link rel="stylesheet" href="app/diag.css?v=136">
 <link rel="stylesheet" href="app/proxy-loader.css?v=135">
 <link rel="stylesheet" href="app/proxy-loading-ascii.css?v=4">
-<script src="app/proxy-theme.js?v=1"></script>
+<script src="app/proxy-theme.js?v=2"></script>
+<script src="app/proxy-icon-mask.js?v=6" defer></script>
 <script src="app/probe.js"></script>
 <script src="app/proxy-errors.js?v=134"></script>
 <script src="app/proxy-inspect.js?v=134"></script>
@@ -71,7 +73,7 @@
 
   :root {
     --app-font: 'Google Sans Flex', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    --newtab-bg: url('Assets/performanceBG.jpg');
+    --newtab-bg: url('Backdrops/performanceBG.jpg');
     --title-color: #ffffff;
   }
 
@@ -79,7 +81,7 @@
   html[data-font="phikeqe"] { --app-font: 'Phikeqe', sans-serif; }
 
   html.light-mode {
-    --newtab-bg: url('Assets/performanceBGlight.jpg');
+    --newtab-bg: url('Backdrops/performanceBGlight.jpg');
     --title-color: #140d24;
   }
 
@@ -106,7 +108,7 @@
     inset: 0;
     z-index: 30;
     display: none;
-    background: #050505;
+    background: var(--bg-color, #050505);
     opacity: 1;
     pointer-events: none;
     transition: opacity .35s ease;
@@ -119,7 +121,7 @@
     display: block;
     opacity: 0;
   }
-  html.light-mode #page-fade-overlay { background: #ede8f5; }
+  html.light-mode #page-fade-overlay { background: var(--bg-color, #ede8f5); }
 
   /* ---- Viewport ---- */
   #proxy-viewport {
@@ -158,7 +160,7 @@
        display:none iframe has a 0x0 viewport, and heavy sites (YouTube,
        TikTok) can initialize their layout against it and never recover. */
     z-index: 3;
-    background-color: var(--bg-color);
+    background-color: var(--theme-backdrop-color, var(--bg-color));
     background-image: var(--newtab-bg);
     background-size: cover;
     background-position: center;
@@ -205,7 +207,7 @@
     font-synthesis: weight;
     font-size: clamp(6rem, 14vw, 10.5rem);
     letter-spacing: 0.03em;
-    color: var(--title-color);
+    color: var(--theme-heading-color, var(--title-color));
     margin: 0;
     user-select: none;
     text-align: center;
@@ -217,7 +219,7 @@
     margin: 10px 0 0;
     font-size: clamp(1.35rem, 2.8vw, 2.1rem);
     font-weight: 700;
-    color: var(--title-color);
+    color: var(--theme-heading-color, var(--title-color));
     letter-spacing: 0.04em;
     user-select: none;
     text-align: center;

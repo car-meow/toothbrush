@@ -5,8 +5,8 @@
     <meta charset="UTF-8">
     <title>Nexus Chat</title>
     <script src="perf-boot.js?v=1"></script>
-    <link rel="stylesheet" href="style.css?v=100">
-    <link rel="stylesheet" href="nexus-ncoins.css?v=21">
+    <link rel="stylesheet" href="style.css?v=151">
+    <link rel="stylesheet" href="nexus-ncoins.css?v=27">
 <link rel="preload" href="Assets/GoogleSansFlex.woff2" as="font" type="font/woff2" crossorigin>
     <script src="bgm-manager.js?v=66"></script>
     <script src="nexus-transition.js?v=1"></script>
@@ -40,6 +40,8 @@
             } catch(e) {}
         })();
     </script>
+<script src="nexus-theme.js?v=9"></script>
+<script src="nexus-icons.js?v=5" defer></script>
     <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
     <script>
         if (typeof mqtt === 'undefined') {
@@ -67,11 +69,11 @@
         })();
     </script>
     <style>
-        .status-header { display: flex; align-items: center; gap: 8px; background: rgba(0,0,0,0.3); padding: 5px 15px; border-radius: 20px; font-size: 11px; }
+        .status-header { display: flex; align-items: center; gap: 8px; background: var(--glass-panel); border: 1px solid var(--border-color); padding: 5px 15px; border-radius: 20px; font-size: 11px; }
         .status-dot { width: 10px; height: 10px; border-radius: 50%; background: #555; }
         .online-stats { display: flex; align-items: center; gap: 10px; margin-left: 15px; }
-        .online-count { color: white; font-weight: bold; font-size: 16px; }
-        .online-hint { color: #777; font-weight: bold; font-size: 10px; }
+        .online-count { color: var(--text-color); font-weight: bold; font-size: 16px; }
+        .online-hint { color: var(--muted-text); font-weight: bold; font-size: 10px; }
 
         .list-modal {
             display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
@@ -309,7 +311,7 @@
                 <span id="admin-modal-code" style="font-family:monospace; font-size:12px; color:#4CAF50; font-weight:bold;"></span>
             </div>
 
-            <h4 style="margin:5px 0 8px 0; color:#fff; font-size:14px;">Group Details</h4>
+            <h4 style="margin:5px 0 8px 0; color:var(--title-color); font-size:14px;">Group Details</h4>
             <div style="display:flex; align-items:center; gap:10px; margin-bottom:16px; width:100%;">
                 <button type="button" id="admin-group-emoji-btn" class="group-emoji-btn" title="Change Emoji">💬</button>
                 <input type="text" id="admin-group-name-input" placeholder="Group Name" class="pin-input-large" style="flex:1; font-size:15px; letter-spacing:0; margin:0;" maxlength="30">
@@ -317,12 +319,12 @@
             </div>
             
             <h4 style="margin:15px 0 8px 0; color:#4CAF50; font-size:14px;">Pending Join Requests</h4>
-            <div id="admin-pending-list" style="max-height:140px; overflow-y:auto; border:1px solid var(--border-color); border-radius:10px; padding:8px; margin-bottom:15px; background:rgba(0,0,0,0.2);">
-                <div style="color:#777; font-size:12px; text-align:center; padding:10px;">No pending requests.</div>
+            <div id="admin-pending-list" style="max-height:140px; overflow-y:auto; border:1px solid var(--border-color); border-radius:10px; padding:8px; margin-bottom:15px; background:var(--panel-bg-alt);">
+                <div style="color:var(--muted-text); font-size:12px; text-align:center; padding:10px;">No pending requests.</div>
             </div>
 
-            <h4 style="margin:15px 0 8px 0; color:#fff; font-size:14px;">Active Members</h4>
-            <div id="admin-members-list" style="max-height:160px; overflow-y:auto; border:1px solid var(--border-color); border-radius:10px; padding:8px; background:rgba(0,0,0,0.2);"></div>
+            <h4 style="margin:15px 0 8px 0; color:var(--title-color); font-size:14px;">Active Members</h4>
+            <div id="admin-members-list" style="max-height:160px; overflow-y:auto; border:1px solid var(--border-color); border-radius:10px; padding:8px; background:var(--panel-bg-alt);"></div>
 
             <button onclick="document.getElementById('admin-manage-modal').style.display='none'" class="save-btn" style="width:100%; margin-top:20px; background:#444;">Close</button>
         </div>
@@ -382,7 +384,7 @@
     </div>
 
     <script src="nexus-profile.js?v=5"></script>
-    <script src="nexus-ncoins.js?v=21"></script>
+    <script src="nexus-ncoins.js?v=30"></script>
     <script>
         const localStorage = window.nexusStorage || window.localStorage;
         document.addEventListener('DOMContentLoaded', async () => {
@@ -512,12 +514,12 @@
                             font-size: 14px !important;
                             height: 40px !important;
                             box-sizing: border-box !important;
-                            background: rgba(0, 0, 0, 0.28) !important;
+                            background: var(--input-bg) !important;
                             color: var(--text-color, #ffffff) !important;
                             width: 100% !important;
                         }
                         .search-input:focus {
-                            border-color: var(--search-input-border-color-hover, #4CAF50) !important;
+                            border-color: var(--search-input-border-color-hover, var(--accent-btn-border)) !important;
                         }
                         .title { display: none !important; }
                     `;
@@ -1585,6 +1587,9 @@
                     label.replaceWith(document.createTextNode(label.textContent));
                 }
             });
+            if (window.NexusWallet && typeof NexusWallet.applyNameplates === 'function') {
+                NexusWallet.applyNameplates(root);
+            }
             const htmlRoot = document.documentElement;
             const active = !!document.querySelector('.chat-msg.nexus-rainbow-outline, .user-pill.nexus-rainbow-pill');
             htmlRoot.classList.toggle('nexus-rainbow-active', active);
@@ -4243,7 +4248,7 @@
                     pendingList.appendChild(row);
                 });
             } else {
-                pendingList.innerHTML = '<div style="color:#777; font-size:12px; text-align:center; padding:10px;">No pending requests.</div>';
+                pendingList.innerHTML = '<div style="color:var(--muted-text); font-size:12px; text-align:center; padding:10px;">No pending requests.</div>';
             }
 
             // 2. Active Members
@@ -4390,7 +4395,7 @@
                     membersList.appendChild(row);
                 });
             } else {
-                membersList.innerHTML = '<div style="color:#777; font-size:12px; text-align:center; padding:10px;">No members found.</div>';
+                membersList.innerHTML = '<div style="color:var(--muted-text); font-size:12px; text-align:center; padding:10px;">No members found.</div>';
             }
         }
 

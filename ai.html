@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <title>New Tab</title>
     <script src="perf-boot.js?v=1"></script>
-    <link rel="stylesheet" href="style.css?v=96">
+    <link rel="stylesheet" href="style.css?v=151">
 <link rel="preload" href="Assets/GoogleSansFlex.woff2" as="font" type="font/woff2" crossorigin>
     <script src="bgm-manager.js?v=65"></script>
     <script src="nexus-transition.js?v=1"></script>
@@ -39,6 +39,8 @@
             } catch(e) {}
         })();
     </script>
+<script src="nexus-theme.js?v=9"></script>
+<script src="nexus-icons.js?v=5" defer></script>
     
     <!-- Markdown Parser -->
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
@@ -61,30 +63,30 @@
         .chat-layout { display: flex; flex: 1; overflow: hidden; height: calc(100vh - 44px); }
         .chat-sidebar { width: 250px; background: var(--panel-bg); border-right: 1px solid var(--border-color); display: flex; flex-direction: column; padding: 15px; }
         .chat-list { flex: 1; overflow-y: auto; list-style: none; margin-top: 15px; }
-        .chat-list li { padding: 12px; background: var(--zigzag-line); margin-bottom: 8px; border-radius: 10px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; font-size: 13px; transition: all 0.2s; color: var(--text-color); border: 2.5px solid #1c1430; }
-        .chat-list li:hover { background: var(--panel-bg-alt); border-color: #ffffff; }
-        .chat-list li.active { border: 2.5px solid #ffffff; background: rgba(37, 22, 43, 0.9); }
+        .chat-list li { padding: 12px; background: var(--zigzag-line); margin-bottom: 8px; border-radius: 10px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; font-size: 13px; transition: all 0.2s; color: var(--text-color); border: 2.5px solid var(--border-color); }
+        .chat-list li:hover { background: var(--panel-bg-alt); border-color: var(--accent-btn-border); }
+        .chat-list li.active { border: 2.5px solid var(--accent-btn-border); background: var(--panel-bg-alt); }
         .chat-list li span.chat-title-text { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; pointer-events: none; }
         .chat-main { flex: 1; display: flex; flex-direction: column; background: transparent; min-width: 0; }
         #chat-output { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 15px; max-width: 100%; }
         
-        .message { padding: 12px; border-radius: 12px; max-width: 80%; line-height: 1.5; white-space: pre-wrap; box-shadow: 2px 2px 5px rgba(0,0,0,0.2); word-break: break-word; overflow-wrap: break-word; word-wrap: break-word; min-width: 0; border: 2.5px solid #ffffff; }
+        .message { padding: 12px; border-radius: 12px; max-width: 80%; line-height: 1.5; white-space: pre-wrap; box-shadow: 2px 2px 5px rgba(0,0,0,0.2); word-break: break-word; overflow-wrap: break-word; word-wrap: break-word; min-width: 0; border: 2px solid var(--border-color); }
         .message p { margin-bottom: 10px; }
         .message p:last-child { margin-bottom: 0; }
-        .message strong { font-weight: 900; color: #FFEB3B; }
-        .message em { font-style: italic; color: #ccc; }
+        .message strong { font-weight: 900; color: var(--splash-color); }
+        .message em { font-style: italic; color: var(--muted-text); }
         .message del { text-decoration: line-through; opacity: 0.7; }
-        .message code { background: rgba(0,0,0,0.3); padding: 2px 5px; border-radius: 4px; font-family: monospace; word-break: break-word; white-space: pre-wrap; }
-        .message pre { background: rgba(0,0,0,0.5); padding: 10px; border-radius: 8px; overflow-x: auto; margin-top: 5px; max-width: 100%; }
+        .message code { background: rgba(var(--theme-accent-rgb), 0.14); padding: 2px 5px; border-radius: 4px; font-family: monospace; word-break: break-word; white-space: pre-wrap; }
+        .message pre { background: rgba(var(--theme-accent-rgb), 0.20); padding: 10px; border-radius: 8px; overflow-x: auto; margin-top: 5px; max-width: 100%; }
         .message ul, .message ol { padding-left: 24px; margin: 8px 0; }
         .message li { margin-bottom: 4px; }
         
-        .user-msg { align-self: flex-end; background: rgba(156, 39, 176, 0.9); color: white; }
+        .user-msg { align-self: flex-end; background: rgba(var(--theme-accent-rgb), 0.9); color: var(--bg-color); }
         .ai-msg { align-self: flex-start; background: var(--panel-bg-alt); color: var(--text-color); border: 1px solid var(--border-color); -webkit-backdrop-filter: none; backdrop-filter: none; }
         
         /* AI Loading phrases styling */
         #loading-phrase {
-            color: #ffffff;
+            color: var(--muted-text);
             font-style: italic;
             font-size: 14px;
             opacity: 0;
@@ -116,9 +118,9 @@
 
         /* Settings Modal Specificity overrides */
         #settings-modal .modal-box button {
-            background: rgba(156, 39, 176, 0.2) !important;
-            border: 2.5px solid #9C27B0 !important;
-            color: #ffffff !important;
+            background: rgba(var(--theme-accent-rgb), 0.2) !important;
+            border: 2.5px solid var(--splash-color) !important;
+            color: var(--accent-btn-text) !important;
             text-shadow: none !important;
             box-shadow: 0 4px 10px rgba(0,0,0,0.3) !important;
             border-radius: 999px !important;
@@ -130,18 +132,18 @@
             margin-top: 5px;
         }
         #settings-modal .modal-box button:hover {
-            background: rgba(156, 39, 176, 0.4) !important;
-            border: 2.5px solid #D083DE !important;
+            background: rgba(var(--theme-accent-rgb), 0.4) !important;
+            border: 2.5px solid var(--splash-color) !important;
             transform: translateY(-2px);
         }
         #settings-modal .modal-box button.cancel-modal-btn {
-            background: rgba(54, 40, 84, 0.3) !important;
-            border: 2.5px solid #362854 !important;
+            background: var(--panel-bg-alt) !important;
+            border: 2.5px solid var(--border-color) !important;
             margin-top: 10px !important;
         }
         #settings-modal .modal-box button.cancel-modal-btn:hover {
-            background: rgba(54, 40, 84, 0.6) !important;
-            border: 2.5px solid #503d7c !important;
+            background: var(--accent-btn-bg-hover) !important;
+            border: 2.5px solid var(--accent-btn-border) !important;
         }
 
         #groq-key-input {
@@ -149,15 +151,15 @@
             padding: 12px 16px;
             background: var(--input-bg);
             border: 1.5px solid var(--border-color);
-            color: white;
+            color: var(--text-color);
             border-radius: 999px;
             margin-bottom: 20px;
             outline: none;
             transition: border-color 0.2s, box-shadow 0.2s;
         }
         #groq-key-input:focus {
-            border-color: #9C27B0;
-            box-shadow: 0 0 8px rgba(156, 39, 176, 0.4);
+            border-color: var(--splash-color);
+            box-shadow: 0 0 8px rgba(var(--theme-accent-rgb), 0.4);
         }
 
         .sidebar-new-chat-btn {
@@ -167,9 +169,9 @@
             gap: 10px;
             width: 100%;
             padding: 12px;
-            background: rgba(255, 255, 255, 0.15) !important;
-            border: 2.5px solid #ffffff !important;
-            color: #ffffff !important;
+            background: var(--accent-btn-bg) !important;
+            border: 2.5px solid var(--accent-btn-border) !important;
+            color: var(--accent-btn-text) !important;
             border-radius: 10px !important;
             font-weight: bold;
             font-size: 14px;
@@ -180,19 +182,19 @@
             box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
         }
         .sidebar-new-chat-btn:hover {
-            background: rgba(255, 255, 255, 0.25) !important;
+            background: var(--accent-btn-bg-hover) !important;
             transform: translateY(-2px);
             box-shadow: 0 6px 15px rgba(0, 0, 0, 0.3);
         }
         .sidebar-new-chat-btn.active {
-            background: rgba(156, 39, 176, 0.4) !important;
-            border-color: #ffffff !important;
-            box-shadow: 0 0 10px rgba(156, 39, 176, 0.6) !important;
+            background: rgba(var(--theme-accent-rgb), 0.4) !important;
+            border-color: var(--accent-btn-border-hover) !important;
+            box-shadow: 0 0 10px rgba(var(--theme-accent-rgb), 0.6) !important;
         }
         .sidebar-new-chat-btn img {
             width: 18px;
             height: 18px;
-            filter: brightness(0) invert(1);
+            filter: var(--icon-filter);
         }
 
         @media (max-width: 768px) {
@@ -226,10 +228,10 @@
     </header>
     
     <div id="settings-modal" class="overlay">
-        <div class="modal-box" style="background: var(--modal-bg); padding:35px; border-radius:24px; width:380px; border:2.5px solid #9C27B0; color:white; box-shadow:0 0 40px rgba(0,0,0,0.6);">
-            <h3 style="margin-bottom:20px; color:#D083DE;">AI API Settings</h3>
-            <p style="font-size:12px; color:#aaa; margin-bottom:15px; line-height:1.4;">By default, we use free fallback servers. If they are overloaded, you can provide your own free Groq API key for instant, ultra-fast responses.</p>
-            <input type="text" id="groq-key-input" placeholder="gsk_..." style="width:100%; padding:12px 16px; background:var(--input-bg); border:1.5px solid var(--border-color); color:white; border-radius:999px; margin-bottom:20px; outline:none;">
+        <div class="modal-box" style="background: var(--modal-bg); padding:35px; border-radius:24px; width:380px; border:2.5px solid var(--splash-color); color:var(--text-color); box-shadow:0 0 40px rgba(0,0,0,0.6);">
+            <h3 style="margin-bottom:20px; color:var(--splash-color);">AI API Settings</h3>
+            <p style="font-size:12px; color:var(--muted-text); margin-bottom:15px; line-height:1.4;">By default, we use free fallback servers. If they are overloaded, you can provide your own free Groq API key for instant, ultra-fast responses.</p>
+            <input type="text" id="groq-key-input" placeholder="gsk_..." style="width:100%; padding:12px 16px; background:var(--input-bg); border:1.5px solid var(--border-color); color:var(--text-color); border-radius:999px; margin-bottom:20px; outline:none;">
             <button id="save-settings-btn" class="save-btn">Save & Close</button>
             <button id="cancel-settings-btn" class="save-btn cancel-modal-btn">Cancel</button>
         </div>

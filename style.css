@@ -1,4 +1,4 @@
-/* nexus-version: 4.58.1 */
+/* nexus-version: 4.60.0 */
 @font-face {
     font-family: 'Google Sans Flex';
     src: url('Assets/GoogleSansFlex.woff2') format('woff2'),
@@ -65,6 +65,7 @@ html[data-font="phikeqe"] {
     --modal-bg: #18102b;
     --title-color: #ffffff;
     --splash-color: #D083DE;
+    --theme-heading-color: #D083DE;
     --settings-row-bg: #22163b;
     --settings-label-color: #ffffff;
 
@@ -100,6 +101,7 @@ html.light-mode {
     --modal-bg: #f9f7fd;
     --title-color: #140d24;
     --splash-color: #7b1fa2;
+    --theme-heading-color: #7b1fa2;
     --settings-row-bg: #ded4eb;
     --settings-label-color: #140d24;
 
@@ -374,7 +376,7 @@ body.home-screen .nexus-version-container {
     justify-content: center;
     gap: 0;
     max-width: calc(100vw - 32px);
-    color: var(--title-color);
+    color: var(--theme-heading-color, var(--splash-color));
     text-shadow: none;
     text-align: center;
     margin: 0 auto;
@@ -385,14 +387,14 @@ body.home-screen .nexus-version-container {
     width: 100%;
     overflow-wrap: anywhere;
     line-height: 1.15;
-    color: var(--title-color);
+    color: var(--theme-heading-color, var(--splash-color));
 }
 .nexus-greeting-opening { font-size: clamp(18px, 2.6vw, 34px); font-weight: 500; margin-bottom: 18px; }
 .nexus-greeting-name { font-size: clamp(19px, 2.8vw, 36px); font-weight: 700; margin-top: 28px; }
 .nexus-greeting-logo-row { position: relative; display: flex; align-items: flex-end; justify-content: center; width: 100%; }
 .nexus-greeting-logo-row img { display: block; width: auto; max-width: 100%; height: auto; max-height: 140px; object-fit: contain; }
 .nexus-greeting-logo-row .home-title-text { display: block; max-width: 100%; }
-.nexus-greeting-comma { position: absolute; left: calc(100% + 2px); bottom: 1px; color: var(--title-color); font-family: var(--app-font); font-size: clamp(30px, 4vw, 54px); font-weight: 500; line-height: 1; }
+.nexus-greeting-comma { position: absolute; left: calc(100% + 2px); bottom: 1px; color: var(--theme-heading-color, var(--splash-color)); font-family: var(--app-font); font-size: clamp(30px, 4vw, 54px); font-weight: 500; line-height: 1; }
 .nexus-home-clock {
     position: fixed;
     z-index: 20;
@@ -427,12 +429,12 @@ body.home-screen .nexus-version-container {
     line-height: 1;
 }
 #nexus-local-date { font-size: clamp(11px, 1.2vw, 15px); line-height: 1; }
-html.light-mode .nexus-home-clock { color: #171717; }
+html.light-mode .nexus-home-clock { color: var(--text-color); }
 html.light-mode #nexus-local-time,
 html.light-mode #nexus-local-date {
-    border-color: #3c393d;
-    background: #fff;
-    box-shadow: 0 4px 18px rgba(0, 0, 0, .12);
+    border-color: var(--border-color);
+    background: var(--glass-panel);
+    box-shadow: 0 4px 18px rgba(var(--theme-accent-rgb), .12);
 }
 /* On narrower screens the greeting is the largest block on the page. Trim its
    type and vertical rhythm so it leaves room for the top bar and for widget
@@ -602,7 +604,7 @@ html.light-mode #nexus-local-date {
     font-size: clamp(72px, 20vw, 196px);
     font-weight: 700;
     line-height: 0.78;
-    color: var(--title-color);
+    color: var(--theme-heading-color, var(--splash-color));
     text-shadow: 4px 4px 15px rgba(0, 0, 0, 0.8);
     margin: 6px 0 0;
     cursor: pointer;
@@ -2020,8 +2022,8 @@ iframe {
 }
 
 #saves-storage-warning-not-now {
-    background: #4a3b68;
-    color: #ffffff;
+    background: var(--panel-bg-alt);
+    color: var(--text-color);
 }
 
 .saves-storage-warning-actions [hidden] {
@@ -2108,13 +2110,16 @@ iframe {
 }
 
 .saves-btn-all {
-    background: #ffffff;
-    color: #0b0713;
+    --accent-btn-bg: var(--accent-btn-border);
+    --accent-btn-bg-hover: var(--accent-btn-border-hover);
+    --accent-btn-text: var(--bg-color);
+    background: var(--accent-btn-border);
+    color: var(--bg-color);
 }
 
 .saves-btn-none {
-    background: #4a3b68;
-    color: #ffffff;
+    background: var(--panel-bg-alt);
+    color: var(--text-color);
 }
 
 .saves-item-label {
@@ -2210,13 +2215,17 @@ iframe {
 }
 
 .saves-cancel-btn {
-    background: #4a3b68 !important;
-    border: 1px solid rgba(255, 255, 255, 0.2) !important;
-    color: #ffffff !important;
+    --accent-btn-bg: var(--panel-bg-alt);
+    --accent-btn-bg-hover: var(--settings-row-bg);
+    --accent-btn-text: var(--text-color);
+    --accent-btn-border: var(--border-color);
+    background: var(--panel-bg-alt) !important;
+    border: 1px solid var(--border-color) !important;
+    color: var(--text-color) !important;
 }
 
 .saves-cancel-btn:hover {
-    background: #5d4a82 !important;
+    background: var(--settings-row-bg) !important;
 }
 
 @media (max-width: 700px) {
@@ -2258,11 +2267,12 @@ html.light-mode .saves-list-error {
 
 html.light-mode .saves-btn-all {
     background: var(--accent-btn-border, #140d24) !important;
-    color: #ffffff !important;
+    color: var(--bg-color) !important;
 }
 
 html.light-mode .saves-btn-all:hover {
-    background: #2a1b4e !important;
+    background: var(--accent-btn-border-hover) !important;
+    color: var(--bg-color) !important;
 }
 
 html.light-mode .saves-item-label {
@@ -2298,13 +2308,13 @@ html.light-mode .saves-clear-btn:hover {
 }
 
 html.light-mode .saves-cancel-btn {
-    background: #ded4eb !important;
-    color: #140d24 !important;
+    background: var(--panel-bg-alt) !important;
+    color: var(--text-color) !important;
     border: 1px solid var(--border-color, #4a366e) !important;
 }
 
 html.light-mode .saves-cancel-btn:hover {
-    background: #cfc1e3 !important;
+    background: var(--accent-btn-bg-hover) !important;
 }
 
 /* =========================================
@@ -2417,6 +2427,10 @@ html.light-mode .red-dialog-ok-btn:hover {
 }
 
 .red-dialog-cancel-btn {
+    --accent-btn-bg: var(--panel-bg-alt);
+    --accent-btn-bg-hover: var(--settings-row-bg);
+    --accent-btn-text: var(--text-color);
+    --accent-btn-border: var(--border-color);
     padding: 10px 24px;
     border-radius: 999px;
     font-weight: bold;
@@ -2440,14 +2454,14 @@ html.light-mode .red-dialog-ok-btn:hover {
 }
 
 html.light-mode .red-dialog-cancel-btn {
-    background: #ded4eb !important;
-    border: 2px solid #140d24 !important;
-    color: #140d24 !important;
+    background: var(--panel-bg-alt) !important;
+    border: 2px solid var(--border-color) !important;
+    color: var(--text-color) !important;
 }
 
 html.light-mode .red-dialog-cancel-btn:hover {
-    background: #cfc1e3 !important;
-    border-color: #000000 !important;
+    background: var(--accent-btn-bg-hover) !important;
+    border-color: var(--accent-btn-border) !important;
 }
 
 #nexus-red-confirm-overlay .red-dialog-cancel-btn.green-game-cancel-btn {
@@ -2601,35 +2615,35 @@ html.light-mode #nexus-inapp-dialog-overlay {
 
 html.light-mode #nexus-inapp-dialog-overlay > div {
     background: var(--modal-bg, #f9f7fd) !important;
-    border: 2.5px solid #1976D2 !important;
+    border: 2.5px solid var(--accent-btn-border) !important;
     color: var(--text-color, #140d24) !important;
-    box-shadow: 0 10px 40px rgba(20, 13, 36, 0.22) !important;
+    box-shadow: 0 10px 40px rgba(var(--theme-accent-rgb), 0.22) !important;
 }
 
 html.light-mode #nexus-dialog-title {
-    color: #1565C0 !important;
+    color: var(--accent-btn-text) !important;
 }
 
 html.light-mode #nexus-dialog-msg {
-    color: #140d24 !important;
+    color: var(--text-color) !important;
 }
 
 html.light-mode #nexus-dialog-input {
-    background: #ffffff !important;
-    color: #140d24 !important;
+    background: var(--input-bg) !important;
+    color: var(--text-color) !important;
     border-color: var(--border-color, #4a366e) !important;
 }
 
 html.light-mode #nexus-dialog-ok {
-    background: #1976D2 !important;
-    border: 2.5px solid #140d24 !important;
-    color: #ffffff !important;
+    background: var(--accent-btn-border) !important;
+    border: 2.5px solid var(--accent-btn-border-hover) !important;
+    color: var(--bg-color) !important;
 }
 
 html.light-mode #nexus-dialog-cancel {
-    background: #ded4eb !important;
-    border: 2.5px solid #140d24 !important;
-    color: #140d24 !important;
+    background: var(--panel-bg-alt) !important;
+    border: 2.5px solid var(--border-color) !important;
+    color: var(--text-color) !important;
 }
 
 /* Cancel / Close buttons across popup dialogs & modals */
@@ -2666,7 +2680,7 @@ html.light-mode .list-modal .save-btn {
 #splash-text {
     font-size: 18px;
     font-style: italic;
-    color: #ffffff;
+    color: var(--splash-color);
     font-weight: bold;
     animation: splash-pulse 2s infinite ease-in-out;
     display: inline-block;
@@ -2916,26 +2930,26 @@ html.performance-mode #bg-video {
 
     .material-nav-btn,
 .tutorial-popup {
-        background: rgba(24, 16, 43, 0.94) !important;
+        background: var(--panel-bg) !important;
     }
 
-    .material-nav-btn::before { background: rgba(24, 16, 43, 0.94) !important; }
+    .material-nav-btn::before { background: var(--panel-bg) !important; }
 
     #nexus-red-confirm-overlay,
     #nexus-dev-mode-widget {
-        background: rgba(18, 6, 6, 0.94) !important;
+        background: var(--panel-bg-alt) !important;
     }
 
     html.light-mode .material-nav-btn,
 html.light-mode .tutorial-popup {
-        background: rgba(249, 247, 253, 0.96) !important;
+        background: var(--glass-pill) !important;
     }
 
-    html.light-mode .home-screen .material-nav-btn::before { background: rgba(249, 247, 253, 0.96) !important; }
+    html.light-mode .home-screen .material-nav-btn::before { background: var(--glass-pill) !important; }
 
     html.light-mode #nexus-red-confirm-overlay,
     html.light-mode #nexus-dev-mode-widget {
-        background: rgba(249, 247, 253, 0.96) !important;
+        background: var(--glass-pill) !important;
     }
 }
 
@@ -2970,7 +2984,7 @@ html.performance-mode body.home-screen {
        repaint on every scroll tick elsewhere. One image per theme is downloaded
        (418 KB dark / 382 KB light); the service worker keeps it after the first
        visit. */
-    background-image: url('Assets/performanceBG.jpg') !important;
+    background-image: url('Backdrops/performanceBG.jpg') !important;
     background-size: cover !important;
     background-position: center !important;
     background-repeat: no-repeat !important;
@@ -2979,7 +2993,7 @@ html.performance-mode body.home-screen {
 }
 
 html.light-mode.performance-mode body.home-screen {
-    background-image: url('Assets/performanceBGlight.jpg') !important;
+    background-image: url('Backdrops/performanceBGlight.jpg') !important;
     background-size: cover !important;
     background-position: center !important;
     background-repeat: no-repeat !important;
@@ -3074,7 +3088,7 @@ html.light-mode .home-title-img {
 }
 
 html.light-mode .home-title-text {
-    color: var(--title-color) !important;
+    color: var(--theme-heading-color, var(--splash-color)) !important;
     text-shadow: 2px 2px 8px rgba(20, 13, 36, 0.25) !important;
     filter: none !important;
 }
@@ -3237,8 +3251,11 @@ html.light-mode .nexus-read-more-btn {
 }
 
 html.light-mode .nexus-request-btn {
-    background: #6a1b9a !important;
-    color: #ffffff !important;
+    --accent-btn-bg: var(--accent-btn-border);
+    --accent-btn-bg-hover: var(--accent-btn-border-hover);
+    --accent-btn-text: var(--bg-color);
+    background: var(--accent-btn-border) !important;
+    color: var(--bg-color) !important;
 }
 
 html.light-mode .modal-box {
@@ -3254,7 +3271,7 @@ html.light-mode #backup-select-title {
 
 html.light-mode #backup-select-all {
     background: var(--accent-btn-border) !important;
-    color: #ffffff !important;
+    color: var(--bg-color) !important;
 }
 
 
@@ -3291,11 +3308,11 @@ html.light-mode .custom-select {
 }
 
 html.light-mode .slider {
-    background-color: #baa8d4 !important;
+    background-color: var(--accent-btn-bg-hover) !important;
 }
 
 html.light-mode input:checked + .slider {
-    background-color: #6a1b9a !important;
+    background-color: var(--accent-btn-border) !important;
 }
 
 html.light-mode .app-action-btn {
@@ -3366,9 +3383,9 @@ html.light-mode .message {
 html.light-mode .material-nav-btn,
 html.light-mode .home-btn.material-nav-btn {
     background: transparent !important;
-    border: 2.5px solid #140d24 !important;
-    color: #140d24 !important;
-    box-shadow: 0 4px 14px rgba(20, 13, 36, 0.15) !important;
+    border: 2.5px solid var(--accent-btn-border) !important;
+    color: var(--accent-btn-text) !important;
+    box-shadow: 0 4px 14px rgba(var(--theme-accent-rgb), 0.15) !important;
 }
 
 html.light-mode .material-nav-btn::before,
@@ -3379,9 +3396,9 @@ html.light-mode .material-nav-btn:focus-visible,
 html.light-mode .home-btn.material-nav-btn:hover,
 html.light-mode .home-btn.material-nav-btn:focus-visible {
     background: transparent !important;
-    border: 2.5px solid #000000 !important;
-    color: #000000 !important;
-    box-shadow: 0 6px 20px rgba(20, 13, 36, 0.22) !important;
+    border: 2.5px solid var(--accent-btn-border-hover) !important;
+    color: var(--accent-btn-text) !important;
+    box-shadow: 0 6px 20px rgba(var(--theme-accent-rgb), 0.22) !important;
 }
 
 html.light-mode .material-nav-btn:hover::before,
@@ -3397,7 +3414,7 @@ html.light-mode .button-row img {
 
 html.light-mode .material-nav-btn span,
 html.light-mode .home-btn span {
-    color: #140d24 !important;
+    color: var(--accent-btn-text) !important;
 }
 
 /* =========================================
@@ -3774,7 +3791,7 @@ header {
     left: 3px;
     width: calc(50% - 3px);
     height: calc(100% - 6px);
-    background: var(--accent-color, #2E7D32);
+    background: var(--mode-switch-bg, var(--accent-color, #2E7D32));
     border-radius: 999px;
     transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
@@ -3823,12 +3840,12 @@ html.light-mode .chat-mode-switch {
 }
 
 html.light-mode .mode-switch-btn {
-    color: #555555;
+    color: var(--muted-text, #555555);
 }
 
 html.light-mode .mode-switch-slider {
-    background: #60a5fa !important;
-    box-shadow: 0 2px 10px rgba(96, 165, 250, 0.45);
+    background: var(--mode-switch-bg, var(--accent-color, #7b1fa2)) !important;
+    box-shadow: 0 2px 10px rgba(var(--theme-accent-rgb), 0.45);
 }
 
 /* Viewport and Carousel Slide Transition */
@@ -3926,8 +3943,8 @@ html.light-mode .mode-switch-slider {
 }
 
 html.light-mode .group-sidebar {
-    background: #eaeaf0;
-    border-right-color: #d8d8e0;
+    background: var(--panel-bg);
+    border-right-color: var(--border-color);
 }
 
 .sidebar-new-chat-btn {
@@ -4451,10 +4468,10 @@ html.light-mode unicode-emoji-picker::part(search-input) {
 }
 
 html.light-mode .chat-msg {
-    background: #ffffff !important;
-    color: #140d24 !important;
+    background: var(--panel-bg) !important;
+    color: var(--text-color) !important;
     text-shadow: none !important;
-    box-shadow: 0 2px 10px rgba(20, 13, 36, 0.08);
+    box-shadow: 0 2px 10px rgba(var(--theme-accent-rgb), 0.10);
 }
 
 .chat-msg-actions {
@@ -5734,8 +5751,8 @@ html.performance-mode .nexus-updates-overlay {
 
 html.light-mode .nexus-updates-modal {
     border-color: var(--white-outline, #140d24);
-    background: rgba(249, 247, 253, .82);
-    color: #211a2b;
+    background: var(--modal-bg);
+    color: var(--text-color);
 }
 
 html.light-mode .nexus-updates-tabbar {
@@ -6001,10 +6018,95 @@ html.light-mode .home-widget-toolbar {
    without depending on variable resolution through a pseudo-element. */
 html:not(.light-mode) body .material-nav-btn::before,
 html:not(.light-mode) body .home-btn.material-nav-btn::before {
-    background-color: rgba(24, 20, 36, 0.90) !important;
+    background-color: var(--glass-pill, rgba(24, 20, 36, 0.90)) !important;
 }
 
 html.light-mode body .material-nav-btn::before,
 html.light-mode body .home-btn.material-nav-btn::before {
-    background-color: rgba(255, 255, 255, 0.92) !important;
+    background-color: var(--glass-pill, rgba(255, 255, 255, 0.92)) !important;
+}
+
+/* Shared SVG icon masks (nexus-icons.js) -------------------------------
+   ChromeOS does not repaint filters on SVG images reliably. Masked icons
+   inherit the surrounding button text colour through currentColor, so they
+   match labels in every theme instead of being forced black or white. */
+img.nexus-icon-source {
+    display: none !important;
+}
+
+.nexus-icon-mask {
+    display: inline-block !important;
+    flex: 0 0 auto;
+    /* Main-menu labels use a generic `button span` rule that collapses and
+       fades labels. A mask is a span too, so override that treatment. */
+    opacity: 1 !important;
+    max-width: none !important;
+    width: 18px;
+    height: 18px;
+    background-color: currentColor;
+    -webkit-mask-image: var(--nexus-icon-src);
+    -webkit-mask-position: center;
+    -webkit-mask-repeat: no-repeat;
+    -webkit-mask-size: contain;
+    mask-image: var(--nexus-icon-src);
+    mask-position: center;
+    mask-repeat: no-repeat;
+    mask-size: contain;
+    pointer-events: none;
+    vertical-align: middle;
+    forced-color-adjust: none;
+    -webkit-forced-color-adjust: none;
+}
+
+/* ============================================================
+   THEMES (nexus-theme.js)
+   The runtime writes these variables inline on <html> for every
+   non-default theme. The defaults here keep the original lavender /
+   deep-purple Nexus look when no theme is equipped.
+============================================================ */
+:root {
+    --theme-accent-rgb: 208, 131, 222;
+    --mode-switch-bg: #7b1fa2;
+    --theme-name-color: #D083DE;
+    --theme-heading-color: #D083DE;
+    --theme-row-name: #7a4a21;
+    --theme-row-brown: #7a4a21;
+    --theme-row-paper: #f7f0e3;
+    --theme-backdrop-color: var(--bg-color);
+    --theme-backdrop-image: none;
+    --theme-backdrop-overlay: rgba(0, 0, 0, 0.28);
+}
+
+html.light-mode {
+    --theme-accent-rgb: 123, 31, 162;
+    --mode-switch-bg: #7b1fa2;
+    --theme-name-color: #7b1fa2;
+    --theme-heading-color: #7b1fa2;
+}
+
+/* Image / gradient / solid theme backdrops belong to the Home screen. The
+   selector intentionally outranks the Performance Mode still image so a theme
+   is never silently replaced by the lavender performance photo. */
+html[data-nexus-theme]:not([data-nexus-theme="nexus"]) body.home-screen {
+    background-color: var(--theme-backdrop-color, var(--bg-color)) !important;
+    background-image: var(--theme-backdrop-image, none) !important;
+    background-size: cover !important;
+    background-position: center !important;
+    background-repeat: no-repeat !important;
+    background-attachment: scroll !important;
+}
+
+html[data-nexus-theme]:not([data-nexus-theme="nexus"]) body.home-screen::before {
+    background: var(--theme-backdrop-overlay, rgba(0, 0, 0, 0.28));
+}
+
+/* A picture theme can make the Home greeting hard to read; keep the soft
+   text shadow only over image backdrops, never over flat theme colours. */
+html[data-nexus-theme-kind="picture"] .nexus-greeting {
+    text-shadow: 0 3px 22px rgba(0, 0, 0, 0.55);
+}
+
+html[data-nexus-theme-kind="picture"] .nexus-greeting-opening,
+html[data-nexus-theme-kind="picture"] .nexus-greeting-name {
+    text-shadow: 0 3px 22px rgba(0, 0, 0, 0.45);
 }

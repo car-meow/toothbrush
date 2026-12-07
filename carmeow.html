@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <title>New Tab</title>
     <script src="perf-boot.js?v=1"></script>
-    <link rel="stylesheet" href="style.css?v=134">
+    <link rel="stylesheet" href="style.css?v=151">
 <link rel="preload" href="Assets/GoogleSansFlex.woff2" as="font" type="font/woff2" crossorigin>
     <script src="bgm-manager.js?v=65"></script>
     <script src="nexus-transition.js?v=1"></script>
@@ -37,6 +37,8 @@
             window.__nexusApplyTheme = applyTheme;
         })();
     </script>
+<script src="nexus-theme.js?v=9"></script>
+<script src="nexus-icons.js?v=5" defer></script>
     <link rel="prefetch" href="site-core.js?v=12">
 </head>
 <body>
@@ -96,15 +98,15 @@
     </main>
     <!-- Custom App Overlay -->
     <div id="custom-app-overlay" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.88); z-index: 30000; align-items: center; justify-content: center;">
-        <div style="background: var(--modal-bg); padding: 28px; border-radius: 24px; width: 460px; max-width: 90vw; border: 2px solid #2196F3; text-align: center; box-shadow: 0 0 40px rgba(0,0,0,0.9);">
-            <h2 style="color: #2196F3; margin-top: 0; margin-bottom: 16px; font-size: 24px;">Add Custom App</h2>
+        <div style="background: var(--modal-bg); padding: 28px; border-radius: 24px; width: 460px; max-width: 90vw; border: 2px solid var(--splash-color); text-align: center; box-shadow: 0 0 40px rgba(0,0,0,0.9);">
+            <h2 style="color: var(--splash-color); margin-top: 0; margin-bottom: 16px; font-size: 24px;">Add Custom App</h2>
 
             <!-- Tab switcher -->
             <div id="custom-tab-row" style="display: flex; border-radius: 10px; overflow: hidden; margin-bottom: 20px; gap: 6px;">
-                <button id="tab-file-btn" onclick="switchCustomTab('file')" style="flex:1; padding: 9px 0; background: #2196F3; color: #fff; border: none; border-radius: 8px; font-size: 14px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;">
+                <button id="tab-file-btn" onclick="switchCustomTab('file')" style="flex:1; padding: 9px 0; background: var(--splash-color); color: var(--bg-color); border: none; border-radius: 8px; font-size: 14px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;">
                     <img src="Assets/uploadFile.svg" alt="" style="width:16px;height:16px;filter:invert(68%) sepia(33%) saturate(748%) hue-rotate(81deg) brightness(98%) contrast(91%);pointer-events:none;"> File
                 </button>
-                <button id="tab-url-btn" onclick="switchCustomTab('url')" style="flex:1; padding: 9px 0; background: transparent; color: #2196F3; border: none; border-radius: 8px; font-size: 14px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;">
+                <button id="tab-url-btn" onclick="switchCustomTab('url')" style="flex:1; padding: 9px 0; background: transparent; color: var(--splash-color); border: none; border-radius: 8px; font-size: 14px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;">
                     <img id="tab-url-icon" src="Assets/addLink.svg" alt="" style="width:16px;height:16px;filter:var(--icon-filter);pointer-events:none;"> URL
                 </button>
             </div>
@@ -120,9 +122,9 @@
             <div id="custom-url-panel" style="display:none; margin-bottom: 18px;">
                 <div style="display: flex; gap: 8px; align-items: center;">
                     <input type="url" id="new-game-url" placeholder="https://example.com" style="flex:1; padding: 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--input-bg); color: var(--text-color); font-size: 15px; box-sizing: border-box;">
-                    <button id="url-okay-btn" style="padding: 12px 18px; background: #2196F3; color: #fff; border: none; border-radius: 8px; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap; transition: filter 0.15s;" onmouseenter="this.style.filter='brightness(1.2)'" onmouseleave="this.style.filter=''">Okay</button>
+                    <button id="url-okay-btn" style="padding: 12px 18px; background: var(--splash-color); color: var(--bg-color); border: none; border-radius: 8px; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap; transition: filter 0.15s;" onmouseenter="this.style.filter='brightness(1.2)'" onmouseleave="this.style.filter=''">Okay</button>
                 </div>
-                <div id="url-preview-badge" style="display:none; margin-top: 10px; padding: 8px 14px; background: rgba(33,150,243,0.12); border: 1px solid #2196F3; border-radius: 8px; font-size: 13px; color: #64b5f6; word-break: break-all; text-align: left;"></div>
+                <div id="url-preview-badge" style="display:none; margin-top: 10px; padding: 8px 14px; background: rgba(var(--theme-accent-rgb), 0.12); border: 1px solid var(--splash-color); border-radius: 8px; font-size: 13px; color: var(--splash-color); word-break: break-all; text-align: left;"></div>
             </div>
 
             <div style="display:flex; gap:10px; margin-top:12px;">
@@ -217,19 +219,19 @@
             if (mode === 'file') {
                 filePanel.style.display = 'block';
                 urlPanel.style.display  = 'none';
-                fileBtn.style.background = '#2196F3';
-                fileBtn.style.color = '#fff';
+                fileBtn.style.background = 'var(--splash-color)';
+                fileBtn.style.color = 'var(--bg-color)';
                 urlBtn.style.background = 'transparent';
-                urlBtn.style.color = '#2196F3';
+                urlBtn.style.color = 'var(--splash-color)';
                 if (fileIcon) fileIcon.style.filter = 'invert(68%) sepia(33%) saturate(748%) hue-rotate(81deg) brightness(98%) contrast(91%)';
                 if (urlIcon)  urlIcon.style.filter  = 'brightness(0) invert(1)';
             } else {
                 filePanel.style.display = 'none';
                 urlPanel.style.display  = 'block';
-                urlBtn.style.background = '#2196F3';
-                urlBtn.style.color = '#fff';
+                urlBtn.style.background = 'var(--splash-color)';
+                urlBtn.style.color = 'var(--bg-color)';
                 fileBtn.style.background = 'transparent';
-                fileBtn.style.color = '#2196F3';
+                fileBtn.style.color = 'var(--splash-color)';
                 if (urlIcon)  urlIcon.style.filter  = 'invert(68%) sepia(33%) saturate(748%) hue-rotate(81deg) brightness(98%) contrast(91%)';
                 if (fileIcon) fileIcon.style.filter = 'brightness(0) invert(1)';
                 setTimeout(() => document.getElementById('new-game-url').focus(), 0);

@@ -1,6 +1,20 @@
 /* Shared Proxy Top Chrome (Tab Bar + URL Bar + Adblock + Auto-hide)
    Used identically by both prox.html and index.html. */
 
+@keyframes nexus-token-background {
+  from { background-position: 0% 50%; }
+  to { background-position: 300% 50%; }
+}
+
+html[data-nexus-theme="theme-ntoken"] #proxy-home {
+  background-size: 300% 100% !important;
+  animation: nexus-token-background 18s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-nexus-theme="theme-ntoken"] #proxy-home { animation: none; }
+}
+
 :root {
   /* Native scrollbars, form controls, and the canvas follow the app's dark
      theme instead of the OS preference. */
@@ -14,6 +28,7 @@
   --proxy-tab-hover: rgba(255, 255, 255, 0.14);
   --proxy-tab-active-outline: #D083DE;
   --proxy-icon-filter: brightness(0) invert(1);
+  --proxy-icon-ink: var(--proxy-text);
   /* Warm orange pulse on the dark chrome; a darker orange stays visible on
      the light chrome instead of disappearing into the pale background. */
   --proxy-error-ink: #ffffff;
@@ -39,6 +54,7 @@ html.light-mode {
   --proxy-tab-hover: rgba(20, 13, 36, 0.14);
   --proxy-tab-active-outline: #7b1fa2;
   --proxy-icon-filter: brightness(0) invert(0.08);
+  --proxy-icon-ink: var(--proxy-text);
   --proxy-adblock-on: #2e9e4f;
   --proxy-adblock-off: #d94444;
 }
@@ -384,9 +400,47 @@ body.chrome-autohide #top-hover-zone {
   filter: var(--proxy-icon-filter);
 }
 
+/* ChromeOS does not reliably repaint a CSS filter on an SVG <img> inside the
+   proxy toolbar, so the HUD icons are painted as masks instead. The original
+   <img> keeps its src/alt for the accessibility tree and is hidden by
+   app/proxy-icon-mask.js, which inserts a sibling span using the same file as
+   a mask and fills it with --proxy-icon-ink. A mask uses the browser's normal
+   paint path and therefore follows the theme on ChromeOS as well. */
+img.proxy-icon-source {
+  display: none !important;
+}
+
+.proxy-icon-mask {
+  display: inline-block;
+  flex: 0 0 auto;
+  background-color: var(--proxy-icon-ink, var(--proxy-text));
+  -webkit-mask-image: var(--proxy-icon-src);
+  -webkit-mask-position: center;
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-size: contain;
+  mask-image: var(--proxy-icon-src);
+  mask-position: center;
+  mask-repeat: no-repeat;
+  mask-size: contain;
+  pointer-events: none;
+  forced-color-adjust: none;
+  -webkit-forced-color-adjust: none;
+}
+
+#proxy-chrome .floating-icon-btn,
+#proxy-chrome .floating-icon-btn *,
+#proxy-chrome .tab-favicon.mono,
+#proxy-chrome .bookmark-edit,
+#proxy-home .bookmark-edit,
+#proxy-home .bookmark-edit * {
+  forced-color-adjust: none;
+  -webkit-forced-color-adjust: none;
+}
+
 /* Refresh keeps its button perfectly still and spins only the icon while the
    frame reloads; removing .is-reloading restores the upright rest pose. */
-#proxy-chrome #btn-reload.is-reloading img {
+#proxy-chrome #btn-reload.is-reloading img,
+#proxy-chrome #btn-reload.is-reloading .proxy-icon-mask {
   animation: proxyReloadSpin 0.9s linear infinite;
   transform-origin: 50% 50%;
 }
@@ -395,7 +449,8 @@ body.chrome-autohide #top-hover-zone {
 }
 @media (prefers-reduced-motion: reduce) {
   /* No rotation, but keep a quiet static cue that a reload is still running. */
-  #proxy-chrome #btn-reload.is-reloading img {
+  #proxy-chrome #btn-reload.is-reloading img,
+  #proxy-chrome #btn-reload.is-reloading .proxy-icon-mask {
     animation: none;
     opacity: 0.55;
   }
@@ -1004,6 +1059,13 @@ html.light-mode .proxy-fatal-popup {
 html.light-mode #proxy-chrome #btn-back.nav-disabled img,
 html.light-mode #proxy-chrome #btn-forward.nav-disabled img {
   filter: brightness(0) invert(0.52);
+}
+/* A disabled history button has no visible label, so use its own faded ink
+   rather than the normal toolbar ink; this matches how the disabled text would
+   have looked. The img rules above remain for the no-mask fallback. */
+#proxy-chrome #btn-back.nav-disabled .proxy-icon-mask,
+#proxy-chrome #btn-forward.nav-disabled .proxy-icon-mask {
+  background-color: currentColor;
 }
 
 /* Shared error page -------------------------------------------------------
