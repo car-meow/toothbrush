@@ -29,6 +29,41 @@ export function inkBase(light) {
   return light ? TINT_LIGHT : TINT_DARK;
 }
 
+// Normalizes any CSS colour (hex, rgb(), named, color()) to an "r, g, b"
+// triplet so callers can build canvas rgba() strings. Returns '' when the value
+// cannot be resolved, so callers fall back to their own ink.
+let probeCtx = null;
+function parseTriplet(text) {
+  const parts = text.split(/[\s,/]+/).filter(Boolean).slice(0, 3).map(Number);
+  if (parts.length !== 3 || !parts.every(n => Number.isFinite(n))) return '';
+  return parts.map(n => Math.max(0, Math.min(255, Math.round(n)))).join(', ');
+}
+
+export function rgbTriplet(color) {
+  if (!color) return '';
+  const value = String(color).trim();
+  if (!value) return '';
+  const direct = value.match(/^rgba?\(([^)]*)\)$/i);
+  if (direct) {
+    const triplet = parseTriplet(direct[1]);
+    if (triplet) return triplet;
+  }
+  if (!probeCtx) {
+    try { probeCtx = document.createElement('canvas').getContext('2d'); } catch { probeCtx = null; }
+  }
+  if (!probeCtx) return '';
+  probeCtx.fillStyle = '#000000';
+  probeCtx.fillStyle = value;
+  const normalized = String(probeCtx.fillStyle);
+  const hex = normalized.match(/^#([0-9a-f]{6})$/i);
+  if (hex) {
+    const n = parseInt(hex[1], 16);
+    return `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
+  }
+  const rgb = normalized.match(/^rgba?\(([^)]*)\)$/i);
+  return rgb ? parseTriplet(rgb[1]) : '';
+}
+
 // @ (innermost) -> B -> O -> o (outermost).
 export function glyphFor(intensity) {
   if (intensity > GLYPH_STRONG) return '@';

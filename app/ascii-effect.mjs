@@ -16,8 +16,9 @@ import {
   ALPHA_MIN,
   glyphFor,
   inkBase,
+  rgbTriplet,
   alphaFor
-} from './ascii-field.mjs?v=1';
+} from './ascii-field.mjs?v=2';
 
 export function initAsciiEffect({
   canvas,
@@ -25,6 +26,9 @@ export function initAsciiEffect({
   targetEl,
   headerEl,
   excludeEls = () => [],
+  // Element whose font colour the glyphs inherit. Defaults to the target
+  // (the Nexus wordmark), so the ASCII field is painted in the title's colour.
+  inkEl = null,
   isHidden = () => false,
   // Element whose class/style changes when the effect becomes visible. The
   // loop stops entirely while hidden, so this is how it is woken again.
@@ -34,6 +38,24 @@ export function initAsciiEffect({
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
+
+  const inkSource = inkEl || targetEl;
+
+  // The wordmark paints itself with --theme-heading-color, falling back to
+  // --splash-color, then its inherited colour. Read the same chain so the
+  // glyphs always match the big Nexus text, including while the theme changes.
+  function resolveInk(light) {
+    try {
+      const style = getComputedStyle(inkSource);
+      for (const name of ['--theme-heading-color', '--splash-color']) {
+        const triplet = rgbTriplet(style.getPropertyValue(name));
+        if (triplet) return triplet;
+      }
+      const own = rgbTriplet(style.color);
+      if (own) return own;
+    } catch {}
+    return inkBase(light);
+  }
 
   let inArea = false;
   let cursorX = 0;
@@ -282,7 +304,7 @@ export function initAsciiEffect({
     const breathe = 1 + 0.09 * Math.sin(t * 1.5);
 
     const isLight = document.documentElement.classList.contains('light-mode');
-    const baseRgb = inkBase(isLight);
+    const baseRgb = resolveInk(isLight);
 
     // Oval radii around targetEl
     const ovalRx = (wmW * 0.5 + 110) * breathe;

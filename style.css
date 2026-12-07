@@ -65,7 +65,9 @@ html[data-font="phikeqe"] {
     --modal-bg: #18102b;
     --title-color: #ffffff;
     --splash-color: #D083DE;
-    --theme-heading-color: #D083DE;
+    /* The default Nexus theme keeps the plain white (dark) / near-black
+       (light) headings; equipped themes set their own accent here. */
+    --theme-heading-color: var(--title-color);
     --settings-row-bg: #22163b;
     --settings-label-color: #ffffff;
 
@@ -101,7 +103,7 @@ html.light-mode {
     --modal-bg: #f9f7fd;
     --title-color: #140d24;
     --splash-color: #7b1fa2;
-    --theme-heading-color: #7b1fa2;
+    --theme-heading-color: var(--title-color);
     --settings-row-bg: #ded4eb;
     --settings-label-color: #140d24;
 
@@ -6068,7 +6070,9 @@ img.nexus-icon-source {
     --theme-accent-rgb: 208, 131, 222;
     --mode-switch-bg: #7b1fa2;
     --theme-name-color: #D083DE;
-    --theme-heading-color: #D083DE;
+    /* The default Nexus theme keeps the plain white (dark) / near-black
+       (light) headings; equipped themes set their own accent here. */
+    --theme-heading-color: var(--title-color);
     --theme-row-name: #7a4a21;
     --theme-row-brown: #7a4a21;
     --theme-row-paper: #f7f0e3;
@@ -6081,7 +6085,7 @@ html.light-mode {
     --theme-accent-rgb: 123, 31, 162;
     --mode-switch-bg: #7b1fa2;
     --theme-name-color: #7b1fa2;
-    --theme-heading-color: #7b1fa2;
+    --theme-heading-color: var(--title-color);
 }
 
 /* Image / gradient / solid theme backdrops belong to the Home screen. The

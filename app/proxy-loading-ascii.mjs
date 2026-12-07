@@ -43,7 +43,7 @@ import {
   glyphFor,
   inkBase,
   alphaFor
-} from './ascii-field.mjs?v=1';
+} from './ascii-field.mjs?v=2';
 
 const TAU = Math.PI * 2;
 const IDLE_RESUME_MS = 2000;

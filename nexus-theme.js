@@ -162,7 +162,7 @@
             weight: 63,
             droppable: true,
             images: {
-                light: 'Backdrops/moneyBG.png',
+                light: 'Backdrops/moneyBGlight.png',
                 dark: 'Backdrops/moneyBG.png'
             },
             description: 'Money, money, money! A lavish green theme to show off to the world just how rich you really are.'

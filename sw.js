@@ -1,5 +1,5 @@
 // nexus-version: 4.59.4
-const CACHE_NAME = 'nexus-cache-v189';
+const CACHE_NAME = 'nexus-cache-v192';
 self.__NEXUS_BASE = new URL('./', self.location).pathname;
 
 // Proxy middleware & dual-engine (Scramjet + Ultraviolet) imports
@@ -184,7 +184,7 @@ const ASSETS_TO_CACHE = [
     './prox.html?v=140',
     './nexus-storage.js?v=1',
     './nexus-theme.js',
-    './nexus-theme.js?v=9',
+    './nexus-theme.js?v=10',
     './nexus-icons.js?v=5',
     './app/proxy-icon-mask.js',
     './app/proxy-icon-mask.js?v=6',
@@ -193,9 +193,9 @@ const ASSETS_TO_CACHE = [
     './app/proxy-chrome.css?v=145',
     './app/search-autocomplete.mjs?v=134',
     './app/ascii-effect.mjs',
-    './app/ascii-effect.mjs?v=140',
+    './app/ascii-effect.mjs?v=141',
     './app/ascii-field.mjs',
-    './app/ascii-field.mjs?v=1',
+    './app/ascii-field.mjs?v=2',
     './app/proxy-loading-ascii.mjs',
     './app/proxy-loading-ascii.mjs?v=12',
     './app/proxy-loading-ascii.css',
@@ -220,7 +220,7 @@ const ASSETS_TO_CACHE = [
     './style.css?v=103',
     './style.css?v=108',
     './style.css?v=141',
-    './style.css?v=151',
+    './style.css?v=152',
     './style.css?v=134',
     './home-widgets.css?v=11',
     './home-widgets.js?v=16',
@@ -352,7 +352,7 @@ const PROXY_CORE_ASSETS = [
     './prox.html?v=140',
     './nexus-storage.js?v=1',
     './nexus-theme.js',
-    './nexus-theme.js?v=9',
+    './nexus-theme.js?v=10',
     './app/proxy-icon-mask.js',
     './app/proxy-icon-mask.js?v=6',
     './app/proxy-engine.mjs',
@@ -367,9 +367,9 @@ const PROXY_CORE_ASSETS = [
     './app/diag.js?v=134',
     './app/diag.css?v=136',
     './app/ascii-effect.mjs',
-    './app/ascii-effect.mjs?v=140',
+    './app/ascii-effect.mjs?v=141',
     './app/ascii-field.mjs',
-    './app/ascii-field.mjs?v=1',
+    './app/ascii-field.mjs?v=2',
     './app/proxy-loading-ascii.mjs',
     './app/proxy-loading-ascii.mjs?v=12',
     './app/proxy-loading-ascii.css',
