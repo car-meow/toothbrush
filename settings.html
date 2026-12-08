@@ -6,7 +6,7 @@
     <title>Settings - Nexus</title>
     <script src="perf-boot.js?v=1"></script>
     <link rel="stylesheet" href="style.css?v=152">
-    <link rel="stylesheet" href="nexus-ncoins.css?v=27">
+    <link rel="stylesheet" href="nexus-ncoins.css?v=32">
 <link rel="preload" href="Assets/GoogleSansFlex.woff2" as="font" type="font/woff2" crossorigin>
     <script src="bgm-manager.js?v=65"></script>
     <script src="nexus-transition.js?v=1"></script>
@@ -118,46 +118,45 @@
         }
         .custom-select:disabled { opacity: 0.65; cursor: not-allowed; }
 
-        /* Theme picker: one dropdown plus a Light/Dark pill. */
-        .theme-setting-row { align-items: flex-start; grid-column: 1 / -1; }
-        .theme-preview-card, #custom-backdrop-row { grid-column: 1 / -1; }
+        /* Theme picker: the live preview thumbnail sits at the left of the
+           row, then the label, then the dropdown and Light/Dark pill. */
+        .theme-setting-row { align-items: center; grid-column: 1 / -1; }
+        #custom-backdrop-row { grid-column: 1 / -1; }
         .theme-controls {
             display: flex; flex: 1 1 auto; align-items: center; justify-content: flex-end;
             flex-wrap: wrap; gap: 8px; min-width: 0;
         }
         .theme-controls .custom-select { min-width: 170px; max-width: 270px; }
+        /* Same sun/moon animation as the Home screen's Theme widget: the icon
+           turns a half circle and the label names the mode that is on. */
         .theme-mode-toggle {
-            display: inline-flex; flex: 0 0 auto; align-items: center; gap: 2px;
-            padding: 3px; border: 1px solid var(--border-color); border-radius: 999px;
-            background: var(--input-bg);
+            display: inline-flex; flex: 0 0 auto; align-items: center; gap: 8px;
+            padding: 6px 12px; border: 1px solid var(--border-color); border-radius: 999px;
+            background: var(--input-bg); color: var(--text-color);
+            font: inherit; font-size: 12px; font-weight: 800; line-height: 1;
+            white-space: nowrap; cursor: pointer;
+            transition: background .15s ease, border-color .15s ease, color .15s ease, opacity .15s ease;
         }
-        .theme-mode-btn {
-            border: 0; border-radius: 999px; padding: 6px 12px; cursor: pointer;
-            background: transparent; color: var(--muted-text); font: inherit;
-            font-size: 12px; font-weight: 800; line-height: 1; white-space: nowrap;
-            transition: background .15s ease, color .15s ease, box-shadow .15s ease;
-        }
-        .theme-mode-btn:hover { color: var(--text-color); }
-        .theme-mode-btn:disabled { opacity: .42; cursor: default; }
-        .theme-mode-btn:disabled:hover { color: var(--muted-text); }
-        .theme-mode-btn[aria-pressed="true"] {
+        .theme-mode-toggle:hover:not(:disabled) {
+            border-color: var(--accent-btn-border-hover);
             background: var(--accent-btn-bg-hover); color: var(--accent-btn-text);
-            box-shadow: inset 0 0 0 1.5px var(--accent-btn-border);
         }
-        .theme-mode-btn:focus-visible { outline: 2px solid var(--accent-btn-border-hover); outline-offset: 1px; }
-        .theme-preview-card {
-            display: flex; align-items: center; gap: 12px; margin: 0 0 14px;
-            padding: 10px 12px; border: 1px solid var(--border-color); border-radius: 12px;
-            background: var(--settings-row-bg); text-align: left;
+        .theme-mode-toggle:disabled { opacity: .42; cursor: default; }
+        .theme-mode-toggle:focus-visible { outline: 2px solid var(--accent-btn-border-hover); outline-offset: 1px; }
+        .theme-mode-icon {
+            display: inline-grid; place-items: center;
+            width: 20px; height: 20px; font: 700 19px/1 sans-serif;
+            color: #d7ddff; transform: rotate(0deg) scale(1);
+            transition: transform .55s cubic-bezier(.2, .8, .2, 1), color .35s ease;
         }
+        .theme-mode-icon.is-light { color: #e5a900; transform: rotate(180deg) scale(1.08); }
+        .theme-mode-icon.is-dark { color: #d7ddff; transform: rotate(0deg) scale(1); }
+        .theme-mode-label { line-height: 1; }
         .theme-preview-swatch {
-            flex: 0 0 92px; width: 92px; height: 52px; border-radius: 9px;
+            flex: 0 0 auto; width: 92px; height: 52px; border-radius: 9px;
             border: 1px solid var(--border-color); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08);
             background: var(--panel-bg);
         }
-        .theme-preview-copy { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-        .theme-preview-name { font-size: 15px; font-weight: 900; color: var(--theme-name-color, var(--title-color)); }
-        .theme-preview-desc { margin: 0; color: var(--muted-text); font-size: 12px; font-weight: 600; line-height: 1.4; }
         .settings-core-row .setting-row { margin: 0; padding: 10px 16px; }
         .settings-appearance-controls {
             display: flex; flex: 1 1 auto; align-items: center; justify-content: flex-end;
@@ -201,32 +200,22 @@
             filter: brightness(0) invert(1) !important;
         }
 
-        /* Nameplate customization */
-        .nameplate-intro {
-            margin: 0 0 14px; text-align: left;
-            color: var(--muted-text, #8f8f8f); font-size: 12.5px; font-weight: 600; line-height: 1.45;
+        /* Nameplate customization: a compact row beside Font Family. */
+        .nameplate-setting-row .setting-label-group { min-width: 150px; }
+        .nameplate-controls {
+            display: flex; flex: 0 1 260px; flex-direction: column; gap: 8px;
+            width: auto; min-width: 140px; max-width: 260px;
         }
-        .nameplate-card {
-            display: flex; flex-direction: column; gap: 10px;
-            padding: 14px; border: 1px solid var(--border-color); border-radius: 14px;
-            background: var(--settings-row-bg); text-align: left;
-        }
-        .nameplate-card .custom-select { width: 100%; max-width: none; min-width: 0; }
+        .nameplate-controls .custom-select { width: 100%; min-width: 0; max-width: none; }
         .nameplate-preview {
             display: flex; align-items: center; justify-content: center;
-            min-height: 68px; padding: 10px 14px; overflow: hidden;
-            border: 1px solid var(--border-color); border-radius: 10px;
+            min-height: 36px; padding: 4px 10px; overflow: hidden;
+            border: 1px solid var(--border-color); border-radius: 8px;
             background: var(--input-bg);
         }
         .nameplate-preview span {
             max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
-            color: #ffffff; font-size: clamp(20px, 2.4vw, 30px); font-weight: 900; line-height: 1.15;
-        }
-        .nameplate-desc {
-            margin: 0; min-height: 34px; color: #000;
-            background: #fff; border: 1px solid rgba(0, 0, 0, .08); border-radius: 8px;
-            padding: 8px 10px; box-sizing: border-box;
-            font-size: 12px; font-weight: 600; line-height: 1.45;
+            color: #ffffff; font-size: 18px; font-weight: 900; line-height: 1.15;
         }
         @media (max-width: 760px) {
             header { height: auto; min-height: 70px; flex-wrap: wrap; row-gap: 8px; }
@@ -238,13 +227,16 @@
         }
         @media (prefers-reduced-motion: reduce) {
             .settings-slider-track { transition: none; }
+            /* Match the Home widget, which snaps its sun/moon instead of
+               animating when reduced motion is requested. */
+            .theme-mode-toggle,
+            .theme-mode-icon { transition-duration: .01ms; }
         }
         .settings-system-row { display:grid; grid-template-columns: minmax(0,1fr); gap:14px; margin:0 0 16px; }
         .customization-section + .customization-section { margin-top: 20px; }
         .customization-grid { display:grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap:14px; width:100%; }
         .customization-grid .setting-row { margin: 0; }
         .customization-section .setting-section-title { margin-top: 0; }
-        .nameplate-card-wide { width: 100%; box-sizing: border-box; }
         @media (max-width: 760px) {
             .customization-grid { grid-template-columns: minmax(0, 1fr); }
         }
@@ -265,7 +257,15 @@
             .theme-setting-row .setting-label-group { min-width: 0; }
             .theme-controls { justify-content: flex-start; width: 100%; }
             .theme-controls .custom-select { max-width: none; flex: 1 1 100%; }
-            .theme-preview-swatch { flex-basis: 68px; width: 68px; height: 44px; }
+            .theme-preview-swatch { flex: 0 0 auto; width: 68px; height: 44px; }
+        }
+        /* Below this the label and the Nameplate control column cannot share
+           a row; stack them rather than squeezing the hint. */
+        @media (max-width: 460px) {
+            .nameplate-setting-row { flex-direction: column; align-items: stretch; }
+            /* Column direction turns a flex-basis into a fixed height, so the
+               stacked controls must size to their content instead. */
+            .nameplate-controls { flex: 0 0 auto; width: 100%; max-width: none; }
         }
     </style>
     <link rel="prefetch" href="site-core.js?v=12">
@@ -424,23 +424,17 @@
                     <div class="setting-section-title">Appearance</div>
                     <div class="customization-grid">
                         <div class="setting-row theme-setting-row">
+                            <div class="theme-preview-swatch" id="theme-preview-swatch" aria-hidden="true"></div>
                             <div class="setting-label-group">
                                 <span class="setting-label">Theme</span>
                                 <span class="setting-hint">Colours every Nexus page. Unlock more in Loot Crates.</span>
                             </div>
                             <div class="theme-controls">
                                 <select id="select-theme" class="custom-select" aria-label="Theme"></select>
-                                <div class="theme-mode-toggle" role="group" aria-label="Light or dark appearance">
-                                    <button type="button" class="theme-mode-btn" id="theme-mode-light" data-theme-mode="light" aria-pressed="false">Light</button>
-                                    <button type="button" class="theme-mode-btn" id="theme-mode-dark" data-theme-mode="dark" aria-pressed="false">Dark</button>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="theme-preview-card" aria-live="polite">
-                            <div class="theme-preview-swatch" id="theme-preview-swatch" aria-hidden="true"></div>
-                            <div class="theme-preview-copy">
-                                <span class="theme-preview-name" id="theme-preview-name">Nexus</span>
-                                <p class="theme-preview-desc" id="theme-preview-desc"></p>
+                                <button type="button" class="theme-mode-toggle" id="theme-mode-toggle" aria-label="Dark mode. Switch to light mode.">
+                                    <span class="theme-mode-icon is-dark" aria-hidden="true">☾</span>
+                                    <span class="theme-mode-label">Dark</span>
+                                </button>
                             </div>
                         </div>
                         <div class="setting-row" id="custom-backdrop-row" hidden>
@@ -464,16 +458,16 @@
                                 <option value="phikeqe">Phikeqe</option>
                             </select>
                         </div>
-                    </div>
-                </section>
-
-                <section class="customization-section">
-                    <div class="setting-section-title">Nameplate</div>
-                    <p class="nameplate-intro">Nameplates style your name in chat and on your Home screen. Half of all Loot Crates contain a cosmetic — themes and nameplates split that half.</p>
-                    <div class="nameplate-card nameplate-card-wide">
-                        <select id="select-nameplate" class="custom-select" aria-label="Nameplate"></select>
-                        <div class="nameplate-preview"><span id="nameplate-preview">Your name</span></div>
-                        <p class="nameplate-desc" id="nameplate-desc"></p>
+                        <div class="setting-row nameplate-setting-row">
+                            <div class="setting-label-group">
+                                <span class="setting-label">Nameplate</span>
+                                <span class="setting-hint">Styles your name in chat and on your Home screen. Unlock more in Loot Crates.</span>
+                            </div>
+                            <div class="nameplate-controls">
+                                <select id="select-nameplate" class="custom-select" aria-label="Nameplate"></select>
+                                <div class="nameplate-preview"><span id="nameplate-preview">Your name</span></div>
+                            </div>
+                        </div>
                     </div>
                 </section>
             </div>
@@ -508,7 +502,7 @@
     </div>
 
     <div id="backup-confirm-overlay" role="dialog" aria-modal="true" aria-labelledby="backup-confirm-title"><div class="modal-box"><h2 id="backup-confirm-title">Replace Nexus data?</h2><p id="backup-confirm-copy">This restore will replace the supported Nexus data currently stored in this browser. Continue?</p><div class="backup-confirm-actions"><button id="backup-confirm-yes" class="action-btn" style="background:#d84343">Confirm</button><button id="backup-confirm-no" class="action-btn" style="background:var(--panel-bg-alt);color:var(--text-color);">Cancel</button></div></div></div>
-    <script src="nexus-profile.js?v=5"></script><script src="nexus-ncoins.js?v=30"></script><script src="nexus-backup.js?v=4"></script>
+    <script src="nexus-profile.js?v=5"></script><script src="nexus-ncoins.js?v=31"></script><script src="nexus-backup.js?v=4"></script>
 
     <script>
         const localStorage = window.nexusStorage || window.localStorage;
@@ -607,11 +601,10 @@
         // grouped by rarity, and keeps locked looks visible (disabled) so a
         // player can see what the crates are still holding.
         const themeSelect = document.getElementById('select-theme');
-        const themeLightBtn = document.getElementById('theme-mode-light');
-        const themeDarkBtn = document.getElementById('theme-mode-dark');
+        const themeToggle = document.getElementById('theme-mode-toggle');
+        const themeToggleIcon = themeToggle ? themeToggle.querySelector('.theme-mode-icon') : null;
+        const themeToggleLabel = themeToggle ? themeToggle.querySelector('.theme-mode-label') : null;
         const themePreviewSwatch = document.getElementById('theme-preview-swatch');
-        const themePreviewName = document.getElementById('theme-preview-name');
-        const themePreviewDesc = document.getElementById('theme-preview-desc');
         const customBackdropRow = document.getElementById('custom-backdrop-row');
         const backgroundUpload = document.getElementById('background-upload');
         const backgroundFile = document.getElementById('background-file');
@@ -624,13 +617,27 @@
             { key: 'special', label: 'Special' }
         ];
 
-        function renderThemeMode() {
+        function renderThemeMode(alwaysDarkName) {
             if (!window.NexusTheme) return;
             const mode = typeof NexusTheme.getEffectiveMode === 'function'
                 ? NexusTheme.getEffectiveMode()
                 : NexusTheme.getMode();
-            if (themeLightBtn) themeLightBtn.setAttribute('aria-pressed', String(mode === 'light'));
-            if (themeDarkBtn) themeDarkBtn.setAttribute('aria-pressed', String(mode === 'dark'));
+            const light = mode === 'light';
+            if (themeToggleIcon) {
+                themeToggleIcon.textContent = light ? '☀' : '☾';
+                themeToggleIcon.classList.toggle('is-light', light);
+                themeToggleIcon.classList.toggle('is-dark', !light);
+            }
+            if (themeToggleLabel) themeToggleLabel.textContent = light ? 'Light' : 'Dark';
+            if (themeToggle) {
+                // Keep the visible mode in the accessible name (WCAG 2.5.3) and
+                // describe what activating it will do. A changing label plus
+                // aria-pressed reads as a contradiction, so this is a plain
+                // action button rather than a toggle button.
+                themeToggle.setAttribute('aria-label', alwaysDarkName
+                    ? `${alwaysDarkName} is always dark. ${light ? 'Light' : 'Dark'} mode.`
+                    : `${light ? 'Light' : 'Dark'} mode. Switch to ${light ? 'dark' : 'light'} mode.`);
+            }
         }
 
         function renderThemes() {
@@ -654,7 +661,6 @@
                     const option = document.createElement('option');
                     option.value = theme.id;
                     option.textContent = owned ? theme.name : theme.name + ' — Locked';
-                    option.title = theme.description;
                     option.disabled = !owned;
                     optgroup.appendChild(option);
                 });
@@ -664,24 +670,19 @@
 
             const theme = NexusTheme.byId(current) || NexusTheme.byId(NexusTheme.DEFAULT_THEME);
             if (themePreviewSwatch) themePreviewSwatch.style.background = NexusTheme.previewFor(theme, mode);
-            if (themePreviewName) {
-                themePreviewName.textContent = theme.name;
-                themePreviewName.style.color = NexusTheme.nameColorFor(theme, mode);
-            }
-            if (themePreviewDesc) themePreviewDesc.textContent = theme.description;
             if (customBackdropRow) customBackdropRow.hidden = current !== 'theme-custom';
-            if (themeLightBtn) {
-                // Midnight and N-Token have permanently dark backdrops, so their
-                // Light button has nothing to switch to; keep that from looking
-                // like a broken toggle and keep the pressed state consistent.
-                const alwaysDark = typeof NexusTheme.isAlwaysDark === 'function'
-                    ? NexusTheme.isAlwaysDark(theme)
-                    : current === 'theme-midnight' || current === 'theme-ntoken';
-                themeLightBtn.disabled = alwaysDark;
-                themeLightBtn.title = alwaysDark ? `${theme.name} is always dark` : '';
-                if (!alwaysDark) themeLightBtn.removeAttribute('title');
+            // Midnight and N-Token have permanently dark backdrops, so there
+            // is no light mode to switch to; disable the toggle instead of
+            // letting it look broken.
+            const alwaysDark = typeof NexusTheme.isAlwaysDark === 'function'
+                ? NexusTheme.isAlwaysDark(theme)
+                : current === 'theme-midnight' || current === 'theme-ntoken';
+            if (themeToggle) {
+                themeToggle.disabled = alwaysDark;
+                if (alwaysDark) themeToggle.title = `${theme.name} is always dark`;
+                else themeToggle.removeAttribute('title');
             }
-            renderThemeMode();
+            renderThemeMode(alwaysDark ? theme.name : '');
         }
 
         if (themeSelect) {
@@ -689,8 +690,15 @@
                 if (!NexusTheme.setEquipped(themeSelect.value)) renderThemes();
                 else renderThemes();
             });
-            if (themeLightBtn) themeLightBtn.addEventListener('click', () => { NexusTheme.setMode('light'); renderThemes(); });
-            if (themeDarkBtn) themeDarkBtn.addEventListener('click', () => { NexusTheme.setMode('dark'); renderThemes(); });
+            if (themeToggle) themeToggle.addEventListener('click', () => {
+                if (themeToggle.disabled) return;
+                const mode = typeof NexusTheme.getEffectiveMode === 'function'
+                    ? NexusTheme.getEffectiveMode()
+                    : NexusTheme.getMode();
+                // setMode dispatches nexus:themechange, whose listener re-renders
+                // the select, swatch and mode pill once.
+                NexusTheme.setMode(mode === 'light' ? 'dark' : 'light');
+            });
             window.addEventListener('nexus:themechange', renderThemes);
             window.addEventListener('nexus-item-unlocked', renderThemes);
             window.addEventListener('nexus-ntoken-change', renderThemes);
@@ -930,9 +938,8 @@
         function renderNameplates() {
             if (!window.NexusWallet) return;
             const select = document.getElementById('select-nameplate');
-            const desc = document.getElementById('nameplate-desc');
             const preview = document.getElementById('nameplate-preview');
-            if (!select || !desc || !preview) return;
+            if (!select || !preview) return;
             const owned = new Set(NexusWallet.unlockedItems());
             // Source order keeps each family together (all Neon variants in a
             // row), then the groups themselves are separated by rarity. Locked
@@ -962,19 +969,12 @@
                     const option = document.createElement('option');
                     option.value = item.id;
                     option.textContent = isOwned ? item.name : item.name + ' — Locked';
-                    option.title = item.description;
                     option.disabled = !isOwned;
                     optgroup.appendChild(option);
                 });
                 select.appendChild(optgroup);
             });
             select.value = plates.some(item => item.id === current && owned.has(item.id)) ? current : 'none';
-            const item = NexusWallet.nameplateById(select.value);
-            desc.textContent = item
-                ? item.description
-                : (owned.size
-                    ? 'No nameplate equipped. Your name keeps its usual colour.'
-                    : 'No nameplates unlocked yet. Open Loot Crates to find one.');
             preview.textContent = previewName;
             NexusWallet.applyNameplate(preview);
         }

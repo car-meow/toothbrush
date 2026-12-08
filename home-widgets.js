@@ -3,6 +3,9 @@
     'use strict';
 
     const STORAGE_KEY = 'tb_home_widgets_v1';
+    // v2 added the N-coins widget to the default layout and to layouts saved
+    // before it existed.
+    const STATE_VERSION = 2;
     const HOLD_DURATION = 1200;
     const SAFE_PADDING = 58;
     const GRID_PADDING = 24;
@@ -81,19 +84,28 @@
         try { storage.setItem(key, value); } catch (_) {}
     }
 
+    // Where N-coins belongs when it is part of the default layout: the cell
+    // directly under the player count, however the grid placed that widget.
+    function ncoinsDefaultAnchor(widgets) {
+        const countWidget = widgetById.get('active-users');
+        const countPos = widgets['active-users'];
+        return countPos
+            ? { col: countPos.col, row: countPos.row + (countWidget ? countWidget.rows : 1) }
+            : { col: 0, row: 1 };
+    }
+
     function defaultState() {
         const widgets = {};
-        const candidates = [
-            ['active-users', 0, 0],
-            ['time', Math.max(0, columns - 3), 0],
-            ['date', Math.max(0, columns - 3), 1],
-            ['version', Math.max(0, columns - 2), Math.max(0, rows - 1)]
-        ];
-        candidates.forEach(([id, col, row]) => {
-            const location = findPlacement(id, { col, row }, widgets);
+        const place = (id, preferred) => {
+            const location = findPlacement(id, preferred, widgets);
             if (location) widgets[id] = location;
-        });
-        return { widgets };
+        };
+        place('active-users', { col: 0, row: 0 });
+        place('ncoins', ncoinsDefaultAnchor(widgets));
+        place('time', { col: Math.max(0, columns - 3), row: 0 });
+        place('date', { col: Math.max(0, columns - 3), row: 1 });
+        place('version', { col: Math.max(0, columns - 2), row: Math.max(0, rows - 1) });
+        return { version: STATE_VERSION, widgets };
     }
 
     function loadState() {
@@ -121,11 +133,20 @@
                     ...(Number.isFinite(y) ? { y: clamp(y, 0, 1) } : {})
                 };
             });
-            return { widgets };
+            // v2 adds N-coins to the default layout, directly under the player
+            // count. Add it once to layouts saved before v2; if the player
+            // already placed it, or later removes it, respect that.
+            if (!widgets.ncoins && (Number(saved.version) || 1) < STATE_VERSION) {
+                const location = findPlacement('ncoins', ncoinsDefaultAnchor(widgets), widgets);
+                if (location) widgets.ncoins = location;
+            }
+            return { version: STATE_VERSION, widgets };
         } catch (_) { return defaultState(); }
     }
 
-    function saveState() { writeStorage(STORAGE_KEY, JSON.stringify(state)); }
+    function saveState() {
+        writeStorage(STORAGE_KEY, JSON.stringify({ version: STATE_VERSION, widgets: state.widgets }));
+    }
 
     function clamp(value, min, max) {
         return Math.min(max, Math.max(min, value));
@@ -403,7 +424,14 @@
     }
 
     function updateThemeWidget(button) {
-        const light = document.documentElement.classList.contains('light-mode');
+        // Match the Settings mode toggle: a permanently dark theme has no light
+        // mode to switch to, so do not offer an action that silently changes a
+        // saved preference with no visible effect.
+        const theme = window.NexusTheme && typeof window.NexusTheme.byId === 'function'
+            ? window.NexusTheme.byId(window.NexusTheme.getEquipped())
+            : null;
+        const alwaysDark = !!(theme && window.NexusTheme && typeof window.NexusTheme.isAlwaysDark === 'function' && window.NexusTheme.isAlwaysDark(theme));
+        const light = !alwaysDark && document.documentElement.classList.contains('light-mode');
         const icon = button.querySelector('.home-widget-theme-icon');
         const label = button.querySelector('.home-widget-theme-label');
         if (icon) {
@@ -412,8 +440,15 @@
             icon.classList.toggle('is-dark', !light);
         }
         if (label) label.textContent = light ? 'Light' : 'Dark';
-        button.setAttribute('aria-pressed', String(light));
-        button.setAttribute('aria-label', `Switch to ${light ? 'dark' : 'light'} mode`);
+        // The visible label is the current mode, so keep it in the accessible
+        // name; a changing label with aria-pressed would read as a contradiction.
+        button.removeAttribute('aria-pressed');
+        button.disabled = alwaysDark;
+        if (alwaysDark) button.title = `${theme.name} is always dark`;
+        else button.removeAttribute('title');
+        button.setAttribute('aria-label', alwaysDark
+            ? `${theme.name} is always dark. Dark mode.`
+            : `${light ? 'Light' : 'Dark'} mode. Switch to ${light ? 'dark' : 'light'} mode.`);
     }
 
     function applyTheme(theme) {

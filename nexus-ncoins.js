@@ -147,6 +147,7 @@
         token: { key: 'token', label: 'N-Token', color: 'rainbow' }
     });
     const EMPTY_RARITY_COUNTS = Object.freeze({ legendary: 0, epic: 0, rare: 0, uncommon: 0 });
+    const EMPTY_ITEM_COUNTS = Object.freeze({ theme: 0, nameplate: 0 });
     function formatSignedCoins(value) {
         const number = Math.trunc(Number(value) || 0);
         return `${number > 0 ? '+' : number < 0 ? '-' : ''}${formatNumber(Math.abs(number))}`;
@@ -1340,6 +1341,10 @@
                 epic: summary.querySelector('[data-loot-stat-rarity="epic"]'),
                 rare: summary.querySelector('[data-loot-stat-rarity="rare"]'),
                 uncommon: summary.querySelector('[data-loot-stat-rarity="uncommon"]')
+            },
+            items: {
+                theme: summary.querySelector('[data-loot-stat-items="theme"]'),
+                nameplate: summary.querySelector('[data-loot-stat-items="nameplate"]')
             }
         };
         return crateSummaryUI;
@@ -1382,12 +1387,15 @@
                 <div class="nexus-loot-summary-foot">
                     <div class="nexus-loot-summary-stats" aria-live="polite">
                         <span class="nexus-loot-stat-line is-crates"><span class="nexus-loot-crates-stat">Crates opened: <span data-loot-stat-crates>0</span></span><span class="nexus-loot-economy"><img src="Assets/n-coin.png?v=2" alt="N-coins"><span data-loot-stat-economy aria-label="0 net N-coins">0</span></span></span>
-                        <span class="nexus-loot-stat-line">Rarities obtained:
+                        <span class="nexus-loot-stat-line is-rarities"><span class="nexus-loot-rarities">Rarities obtained:
                             <span class="nexus-loot-rarity-count is-legendary" data-loot-stat-rarity="legendary" aria-label="0 legendaries" title="Legendary">0</span>;
                             <span class="nexus-loot-rarity-count is-epic" data-loot-stat-rarity="epic" aria-label="0 epics" title="Epic">0</span>;
                             <span class="nexus-loot-rarity-count is-rare" data-loot-stat-rarity="rare" aria-label="0 rares" title="Rare">0</span>;
                             <span class="nexus-loot-rarity-count is-uncommon" data-loot-stat-rarity="uncommon" aria-label="0 uncommons" title="Uncommon">0</span>
-                        </span>
+                        </span><span class="nexus-loot-items-stat">Items obtained:
+                            <span class="nexus-loot-item-count"><span class="nexus-loot-summary-theme-icon" aria-hidden="true"></span><span data-loot-stat-items="theme" aria-label="0 themes">0</span></span>
+                            <span class="nexus-loot-item-count"><img src="Assets/Name.svg?v=2" alt=""><span data-loot-stat-items="nameplate" aria-label="0 nameplates">0</span></span>
+                        </span></span>
                     </div>
                     <button class="nexus-loot-summary-continue" type="button" aria-label="Skip crate reveal animations">Skip</button>
                 </div>
@@ -1508,6 +1516,10 @@
             }
             Object.keys(summaryUI.counts).forEach(key => {
                 summaryUI.counts[key].textContent = '0';
+            });
+            Object.keys(summaryUI.items).forEach(key => {
+                summaryUI.items[key].textContent = '0';
+                summaryUI.items[key].setAttribute('aria-label', `0 ${key === 'theme' ? 'themes' : 'nameplates'}`);
             });
             summaryUI.button.textContent = 'Skip';
             summaryUI.button.disabled = false;
@@ -1695,10 +1707,15 @@
         const scene = crateScene;
         if (!scene || generation !== crateGeneration) return;
         const rarity = RARITIES[drop.rarity] || RARITIES.uncommon;
+        // A duplicate is paid in coins and shows no rarity anywhere, so its
+        // reveal gets a neutral black fill instead of the rarity colour.
+        const isDuplicate = !!drop.duplicateOf;
         const glowClass = drop.rarity === 'token' ? 'nexus-loot-glow is-token' : 'nexus-loot-glow';
         const glowBackground = drop.rarity === 'token'
             ? ''
-            : `radial-gradient(circle, ${rarity.color} 0%, ${rarity.color} 48%, transparent 72%)`;
+            : isDuplicate
+                ? 'radial-gradient(circle, #000 0%, #000 48%, transparent 72%)'
+                : `radial-gradient(circle, ${rarity.color} 0%, ${rarity.color} 48%, transparent 72%)`;
         if (!await openChestVisual(scene, generation, glowClass, glowBackground)) return;
         if (drop.rarity === 'token') {
             const glow = scene.querySelector('.nexus-loot-glow');
@@ -1777,10 +1794,12 @@
                 <div class="nexus-loot-reward-note">${phraseFor('token')}</div>`;
         }
         if (drop.type === 'coins') {
-            const coinImage = COIN_IMAGES[rarity.key] || COIN_IMAGES.uncommon;
-            const note = drop.duplicateOf ? DUPLICATE_LABEL : phraseFor(rarity.key);
+            const isDuplicate = !!drop.duplicateOf;
+            const coinImage = isDuplicate ? COIN_IMAGES.uncommon : (COIN_IMAGES[rarity.key] || COIN_IMAGES.uncommon);
+            // The single reveal has room to say which cosmetic came back.
+            const note = isDuplicate ? `${DUPLICATE_LABEL} — ${drop.duplicateOf}` : phraseFor(rarity.key);
             return `
-                <img class="nexus-loot-reward-image" src="${coinImage}" alt="${rarity.label} N-coins">
+                <img class="nexus-loot-reward-image" src="${coinImage}" alt="${isDuplicate ? 'Duplicate' : rarity.label} N-coins">
                 <div class="nexus-loot-reward-name">+${formatNumber(drop.amount)} N-coins</div>
                 <div class="nexus-loot-reward-note">${note}</div>`;
         }
@@ -1923,10 +1942,13 @@
 
     function buildSummaryRow(drop) {
         const rarity = RARITIES[drop.rarity] || RARITIES.uncommon;
+        // A duplicate is paid out as coins and carries no rarity at all: no
+        // rarity fill, no rarity count in the stat line, just a black row.
+        const isDuplicate = !!drop.duplicateOf;
         const row = doc.createElement('div');
         row.className = 'nexus-loot-summary-row';
         row.setAttribute('role', 'listitem');
-        row.dataset.rarity = rarity.key;
+        if (!isDuplicate) row.dataset.rarity = rarity.key;
         row.dataset.coins = String(dropCoinValue(drop));
         let imageSrc = CHEST_ART.closed;
         let label = String(drop.name || 'Loot');
@@ -1937,11 +1959,15 @@
             alt = 'N-Token';
             row.classList.add('is-token');
         } else if (drop.type === 'coins') {
-            imageSrc = COIN_IMAGES[rarity.key] || COIN_IMAGES.uncommon;
+            imageSrc = isDuplicate ? COIN_IMAGES.uncommon : (COIN_IMAGES[rarity.key] || COIN_IMAGES.uncommon);
             label = `+${formatNumber(drop.amount)} N-coins`;
-            alt = `${rarity.label} N-coins`;
+            alt = isDuplicate ? 'Duplicate N-coins' : `${rarity.label} N-coins`;
             row.classList.add('is-coins');
-            row.style.backgroundColor = rarity.color;
+            if (isDuplicate) {
+                row.classList.add('is-duplicate');
+            } else {
+                row.style.backgroundColor = rarity.color;
+            }
         } else {
             imageSrc = drop.item && drop.item.image ? drop.item.image : imageSrc;
             row.style.backgroundColor = rarity.color;
@@ -1949,6 +1975,7 @@
                 // The row keeps the rarity colour; the inset black outline and
                 // black icon in CSS separate it from every other row.
                 row.classList.add('is-nameplate');
+                row.dataset.item = 'nameplate';
                 imageSrc = 'Assets/Name.svg?v=2';
             } else if (drop.type === THEME_TYPE) {
                 // Theme rows use a parchment plate so the brown outline, brown
@@ -1956,6 +1983,7 @@
                 // CSS owns those colours; nothing here depends on the rarity
                 // fill that other rows use.
                 row.classList.add('is-theme');
+                row.dataset.item = 'theme';
                 row.style.backgroundColor = 'var(--theme-row-paper, #f7f0e3)';
                 const theme = (drop.item && drop.item.themeId && global.NexusTheme)
                     ? global.NexusTheme.byId(drop.item.themeId)
@@ -1966,7 +1994,9 @@
             }
         }
         const isTheme = row.classList.contains('is-theme');
-        if (drop.rarity !== 'token' && !isTheme) {
+        if (isDuplicate) {
+            row.style.color = '#ffffff';
+        } else if (drop.rarity !== 'token' && !isTheme) {
             row.style.color = rarity.key === 'uncommon' || rarity.key === 'legendary' ? '#10131a' : '#ffffff';
         }
         const plate = drop.type === NAMEPLATE_TYPE ? (drop.item || nameplateById(drop.itemId)) : null;
@@ -1990,7 +2020,7 @@
         phrase.textContent = plate ? plate.description : (drop.duplicateOf ? DUPLICATE_LABEL : (isTheme && drop.item && drop.item.description ? drop.item.description : phraseFor(rarity.key)));
         phrase.title = phrase.textContent;
         row.append(image, name, phrase);
-        row.setAttribute('aria-label', `${label}, ${rarity.label}: ${phrase.textContent}`);
+        row.setAttribute('aria-label', `${label}, ${isDuplicate ? 'duplicate' : rarity.label}: ${phrase.textContent}`);
         return row;
     }
 
@@ -2031,7 +2061,18 @@
         return counts;
     }
 
-    function updateSummaryStats(ui, crates, counts, economy) {
+    // Themes and nameplates actually added to the collection. Duplicates are
+    // paid in coins and never carry a data-item mark, so they never count.
+    function summaryItemCounts(rows) {
+        const counts = { theme: 0, nameplate: 0 };
+        rows.forEach(row => {
+            const kind = row.dataset.item;
+            if (Object.prototype.hasOwnProperty.call(counts, kind)) counts[kind] += 1;
+        });
+        return counts;
+    }
+
+    function updateSummaryStats(ui, crates, counts, economy, items) {
         if (!ui) return;
         ui.crates.textContent = String(crates);
         if (ui.economy) {
@@ -2044,6 +2085,15 @@
             if (!node) return;
             node.textContent = String(counts[key]);
             node.setAttribute('aria-label', `${counts[key]} ${RARITIES[key].label}`);
+        });
+        const itemCounts = items || EMPTY_ITEM_COUNTS;
+        Object.keys(itemCounts).forEach(key => {
+            const node = ui.items && ui.items[key];
+            if (!node) return;
+            const total = itemCounts[key];
+            node.textContent = String(total);
+            const label = key === 'theme' ? 'theme' : 'nameplate';
+            node.setAttribute('aria-label', `${total} ${label}${total === 1 ? '' : 's'}`);
         });
     }
 
@@ -2062,7 +2112,7 @@
             row.classList.remove('is-revealing');
             row.classList.add('is-revealed');
         });
-        updateSummaryStats(ui, rows.length, summaryRarityCounts(rows), summaryEconomy(rows));
+        updateSummaryStats(ui, rows.length, summaryRarityCounts(rows), summaryEconomy(rows), summaryItemCounts(rows));
         // If the tab paused the scroll animation, complete on the last row
         // instead of leaving it below the viewport.
         cancelSummaryScroll();
@@ -2087,7 +2137,7 @@
             row.classList.remove('is-revealing');
             row.classList.add('is-revealed');
         });
-        updateSummaryStats(ui, rows.length, summaryRarityCounts(rows), summaryEconomy(rows));
+        updateSummaryStats(ui, rows.length, summaryRarityCounts(rows), summaryEconomy(rows), summaryItemCounts(rows));
         ui.list.scrollTop = ui.list.scrollHeight;
         completeOpenAllSummary(scene, generation);
     }
@@ -2108,6 +2158,7 @@
         }
         let index = 0;
         const counts = { legendary: 0, epic: 0, rare: 0, uncommon: 0 };
+        const items = { theme: 0, nameplate: 0 };
         let economy = -CRATE_COST * rows.length;
         const ui = getSummaryUI(scene);
         const revealNext = () => {
@@ -2141,8 +2192,10 @@
             scrollSummaryRowIntoView(ui, row);
             const rarity = row.dataset.rarity;
             if (Object.prototype.hasOwnProperty.call(counts, rarity)) counts[rarity] += 1;
+            const itemKind = row.dataset.item;
+            if (Object.prototype.hasOwnProperty.call(items, itemKind)) items[itemKind] += 1;
             economy += Number(row.dataset.coins) || 0;
-            updateSummaryStats(ui, index + 1, counts, economy);
+            updateSummaryStats(ui, index + 1, counts, economy, items);
             shakeSummaryScene(scene, generation);
             index += 1;
             if (index >= rows.length) {
@@ -2310,7 +2363,7 @@
         ui.list.appendChild(fragment);
         crateSummaryRowCount = rows.length + 1;
         setSummaryRowHeight(ui.summary, crateSummaryRowCount);
-        updateSummaryStats(ui, 0, EMPTY_RARITY_COUNTS, -CRATE_COST * rows.length);
+        updateSummaryStats(ui, 0, EMPTY_RARITY_COUNTS, -CRATE_COST * rows.length, EMPTY_ITEM_COUNTS);
         ui.button.textContent = 'Skip';
         ui.button.disabled = false;
         ui.button.setAttribute('aria-label', 'Skip crate reveal animations');

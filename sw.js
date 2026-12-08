@@ -1,5 +1,5 @@
 // nexus-version: 4.59.4
-const CACHE_NAME = 'nexus-cache-v192';
+const CACHE_NAME = 'nexus-cache-v197';
 self.__NEXUS_BASE = new URL('./', self.location).pathname;
 
 // Proxy middleware & dual-engine (Scramjet + Ultraviolet) imports
@@ -222,10 +222,10 @@ const ASSETS_TO_CACHE = [
     './style.css?v=141',
     './style.css?v=152',
     './style.css?v=134',
-    './home-widgets.css?v=11',
-    './home-widgets.js?v=16',
-    './nexus-ncoins.css?v=27',
-    './nexus-ncoins.js?v=30',
+    './home-widgets.css?v=13',
+    './home-widgets.js?v=19',
+    './nexus-ncoins.css?v=32',
+    './nexus-ncoins.js?v=31',
     './perf-boot.js?v=1',
     './online-presence.js?v=9',
     './app.js',

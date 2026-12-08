@@ -222,6 +222,7 @@ html.light-mode .home-widget-native-pill:focus-visible {
 }
 
 .home-widget-theme-toggle { gap: 8px; }
+.home-widget-theme-toggle:disabled { opacity: .42; cursor: default; }
 .home-widget-theme-icon {
     display: inline-grid;
     place-items: center;

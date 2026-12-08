@@ -767,6 +767,56 @@ html.light-mode .nexus-loot-heading { text-shadow: none; }
     min-width: 0;
 }
 
+.nexus-loot-stat-line.is-rarities {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .1em .3em;
+    min-width: 0;
+}
+
+.nexus-loot-rarities {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Items obtained sits to the right of the rarity counts, with the same theme
+   and nameplate marks the reward rows use. */
+.nexus-loot-items-stat {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: .32em;
+    margin-left: 1em;
+    white-space: nowrap;
+}
+
+.nexus-loot-item-count {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: .18em;
+    font-weight: 900;
+    line-height: 1;
+}
+
+.nexus-loot-item-count .nexus-loot-summary-theme-icon {
+    width: 1.05em;
+    height: 1.05em;
+    background-color: currentColor;
+}
+
+.nexus-loot-item-count img {
+    display: block;
+    width: 1.05em;
+    height: 1.05em;
+    object-fit: contain;
+    filter: brightness(0) invert(1);
+    opacity: .92;
+}
+
 .nexus-loot-crates-stat {
     min-width: 0;
     overflow: hidden;
@@ -795,6 +845,19 @@ html.light-mode .nexus-loot-heading { text-shadow: none; }
 .nexus-loot-rarity-count.is-epic { color: #ff4646; }
 .nexus-loot-rarity-count.is-rare { color: #3b9dff; }
 .nexus-loot-rarity-count.is-uncommon { color: #35d07f; }
+
+/* On a phone the two stat lines wrap and the continuation pill keeps its
+   fixed width, so the text has to step down with the viewport rather than
+   running past the hidden edge of the foot. */
+@media (max-width: 600px) {
+    .nexus-loot-summary-stats {
+        font-size: min(
+            clamp(6px, calc(var(--nexus-summary-row-h) * .18), 22px),
+            clamp(6px, 3.2vw, 16px)
+        );
+    }
+    .nexus-loot-items-stat { margin-left: 0; }
+}
 
 .nexus-loot-summary-continue {
     flex: 0 0 auto;
@@ -1103,6 +1166,16 @@ html.light-mode .nexus-np-pink { color: #d61f7a !important; -webkit-text-fill-co
     -webkit-line-clamp: 2;
 }
 .nexus-loot-summary-row.is-coins .nexus-loot-summary-phrase {
+    color: #fff;
+}
+
+/* A duplicate pays coins and carries no rarity: the whole row reads black,
+   with the plain coin mark and its N-coin text. */
+.nexus-loot-summary-row.is-duplicate {
+    background: #000 !important;
+    color: #fff;
+}
+.nexus-loot-summary-row.is-duplicate .nexus-loot-summary-phrase {
     color: #fff;
 }
 
